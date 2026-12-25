@@ -1,8 +1,8 @@
 // Small parts the news lists share (TASK-0906), the old reader's (app/components/ui/Tabs.tsx PillTabs,
 // Presence.tsx Collapse, Page.tsx EmptyState, IntentLink.tsx) with the same markup. Addresses are Chinese site paths;
 // each part puts them in the page's language.
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNavigation } from "react-router";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { useLocation, useNavigation } from "react-router";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { still } from "../lib/motion.ts";
 import { Link } from "../parts/link.tsx";
@@ -26,12 +26,15 @@ export const THUMB = "rounded-full bg-surface shadow-[var(--shadow-thumb)] ring-
 const SIZES = {
   // As tall as a finger needs, edge to edge: the track's margin is inside each option (TASK-1043).
   lg: "h-11 px-[17px] text-[15px]",
-  md: "h-9 px-4 text-[14px]",
-  sm: "h-8 px-3.5 text-[13px]",
-  xs: "h-7 px-3 text-[12.5px]",
+  /** Many of them in a panel, on a wide screen. */
+  md: "h-9 px-4 text-[15px]",
 } as const;
 
-export type PillLink = { key: string; label: ReactNode; to: string; resetScroll?: boolean };
+/** On a wide screen, over the end of a track that has more to that side. */
+const ARROW =
+  "float absolute inset-y-0 z-10 my-auto hidden size-9 place-items-center rounded-full bg-surface text-ink-3 shadow-[var(--shadow-thumb)] ring-1 ring-line hover:text-ink lg:grid dark:bg-raised";
+
+export type PillLink = { key: string; label: ReactNode; to: string };
 export type PillChoice = { key: string; label: ReactNode };
 
 /**
@@ -60,6 +63,7 @@ export function PillTabs({
   locale: Locale;
   words: FeedWords;
 }) {
+  const { pathname } = useLocation();
   const asked = useNavigation().location;
   const aim = asked && (items as PillLink[]).find((item) => item.to && localizedPath(item.to, locale) === asked.pathname + asked.search);
   const active = aim ? aim.key : standing;
@@ -114,18 +118,7 @@ export function PillTabs({
   const links = items.some((t) => "to" in t);
   const Track = links ? "nav" : "div";
   return (
-    <div ref={wrapper} className="flex max-w-full items-center gap-1">
-      {scroll.overflow && (
-        <button
-          type="button"
-          aria-label={fill(words.scrollLeft, { label: name })}
-          disabled={!scroll.left}
-          onClick={() => move(-1)}
-          className="hidden size-9 shrink-0 place-items-center rounded-full border border-line text-ink-3 disabled:opacity-30 lg:grid"
-        >
-          <Icon name="chevronLeft" size={18} />
-        </button>
-      )}
+    <div ref={wrapper} className="relative flex max-w-full">
       <div ref={viewport} className={`scrollbar-none min-w-0 max-w-full overflow-x-auto ${stretch ? "max-lg:flex-1" : ""}`}>
         <Track
           data-pill-track=""
@@ -143,11 +136,13 @@ export function PillTabs({
                 <span className="relative inline-flex items-center gap-1">{t.label}</span>
               </>
             );
-            return "to" in t ? (
+            const to = "to" in t && localizedPath(t.to, locale);
+            return to ? (
               <Link
                 key={t.key}
-                to={localizedPath(t.to, locale)}
-                preventScrollReset={!t.resetScroll}
+                to={to}
+                // Another page starts at its top; the same one stays where it is.
+                preventScrollReset={to.split("?")[0] === pathname}
                 aria-current={on ? "page" : undefined}
                 data-chosen={on ? "" : undefined}
                 className={cls}
@@ -170,22 +165,20 @@ export function PillTabs({
           })}
         </Track>
       </div>
-      {scroll.overflow && (
-        <button
-          type="button"
-          aria-label={fill(words.scrollRight, { label: name })}
-          disabled={!scroll.right}
-          onClick={() => move(1)}
-          className="hidden size-9 shrink-0 place-items-center rounded-full border border-line text-ink-3 disabled:opacity-30 lg:grid"
-        >
-          <Icon name="chevronRight" size={18} />
-        </button>
-      )}
+      {scroll.overflow &&
+        (["left", "right"] as const).map((side) => (
+          <button
+            key={side}
+            type="button"
+            aria-label={fill(side === "left" ? words.scrollLeft : words.scrollRight, { label: name })}
+            disabled={!scroll[side]}
+            data-on={scroll[side]}
+            onClick={() => move(side === "left" ? -1 : 1)}
+            className={`${ARROW} ${side === "left" ? "left-0" : "right-0"}`}
+          >
+            <Icon name={side === "left" ? "chevronLeft" : "chevronRight"} size={18} />
+          </button>
+        ))}
     </div>
   );
-}
-
-/** The same address in the page's language, memoised for a component's lifetime of one locale. */
-export function useLocalized(locale: Locale) {
-  return useMemo(() => (to: string) => localizedPath(to, locale), [locale]);
 }

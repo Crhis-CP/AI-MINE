@@ -1,7 +1,8 @@
 // The rewritten 全部动态 (TASK-0906) beside the old one: both production builds read the same answers
 // (fixtures/reader-feed, made by tests/reader-feed-fixtures.test.ts from the real reads) and one Chromium page opens
-// each list in both, in both languages, on a wide screen and a phone. The page must read the same, with the lists a card
-// opens; the search tags must be the same; and the new page must read the list from v3, never the site pool.
+// each list in both, in both languages, on a wide screen and a phone. The same cards must stand under the same days and say
+// and link to the same, with the lists a card opens; the same choices, board and pages must be there; the search tags must
+// be the same; and the new page must read the list from v3, never the site pool.
 // Run after `npm run build --workspace @amp/web`. Delete the comparison with the old page when the old reader goes.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -40,6 +41,9 @@ const keyOf = (sp: URLSearchParams) =>
       .filter(([name, value]) => value !== null && !(name === "page" && value === "1") && !(name === "tab" && value === "time")),
   );
 const byConditions = new Map(Object.entries(CONDITIONS).map(([name, conditions]) => [keyOf(new URLSearchParams(conditions)), lists[name]!]));
+// Words that stand in no title and no summary, only in the texts.
+byConditions.set(keyOf(new URLSearchParams({ q: "尾矿" })), lists.empty!);
+byConditions.set(keyOf(new URLSearchParams({ q: "尾矿", tab: "relevance" })), lists.relevance!);
 
 const reads: string[] = [];
 const api = createServer((req, res) => {
@@ -132,32 +136,45 @@ after(async () => {
 });
 
 /**
- * What names the filters and what they are set to on a phone, which the two readers draw in their own ways since
- * TASK-1043 (the rewrite's: reader-fixes-browser.test.ts). Everything else of the page is compared.
+ * What a reader sees of the list, part by part. The rewrite has its own words and shapes around these parts (the filters
+ * since TASK-1043, the laws a search finds since TASK-1071, the head of a day, the sort): the last test names them.
  */
-const FILTERS = [
-  "span:has(+ [data-country-select])",
-  "button:is([aria-label^='筛选'], [aria-label^='Filter'])",
-  "a:is([aria-label^='取消筛选'], [aria-label^='Remove filter'])",
-].join(", ");
-
-/** What a reader sees of the page: the content under the shell, line by line, and the country choices once loaded. */
 async function readPage(page: Page) {
-  return page.evaluate((filters) => {
-    const content = document.querySelector("section[aria-busy]") as HTMLElement | null;
-    for (const own of content?.querySelectorAll(filters) ?? []) own.remove();
-    // Two things the new page says in its own way since TASK-1071: the laws a search finds come from the laws' own list,
-    // and a list of a few pages has no field to jump to one.
-    for (const own of ["section:has(a[href*='/policies?q='])", "nav form:has(input[name=jump])"]) content?.querySelector(own)?.remove();
-    return {
-      lines: (content?.innerText ?? "")
+  return page.evaluate(() => {
+    const content = document.querySelector("section[aria-busy]") as HTMLElement;
+    const linesOf = (el: HTMLElement | null) =>
+      (el?.innerText ?? "")
         .split("\n")
-        .map((line) => line.replace(/\s+/g, " ").trim())
-        .filter(Boolean),
-      links: [...(content?.querySelectorAll("a[href]") ?? [])].map((a) => a.getAttribute("href")),
+        // One other source is “1 more source” now.
+        .map((line) =>
+          line
+            .replace(/\s+/g, " ")
+            .trim()
+            .replace(/^1 more sources$/, "1 more source"),
+        )
+        .filter(Boolean);
+    const hrefs = (from: Element | null | undefined, which = "a[href]") => [...(from?.querySelectorAll(which) ?? [])].map((a) => a.getAttribute("href"));
+    const board = document.querySelector("#hot-topics")?.closest("section") as HTMLElement | null;
+    return {
+      days: [...content.querySelectorAll<HTMLElement>("section[aria-label^='20']")].map((day) => ({
+        day: day.ariaLabel,
+        // On a wide screen the old page says “星期日 · 7 条” where the new one says “周日 7 条”; and one is an “item” now.
+        head: [linesOf(day)[0], day.innerText.match(/(\d+) (?:条|items?)/)?.[1]],
+        cards: [...day.querySelectorAll<HTMLElement>("article")].map((card) => ({ id: card.dataset.itemId, lines: linesOf(card), links: hrefs(card) })),
+      })),
+      board: { lines: linesOf(board), links: hrefs(board) },
+      categories: [...new Set(hrefs(content, "a[href*='category=']"))],
+      countries: [...content.querySelectorAll<HTMLOptionElement>("[data-country-select] option")]
+        .filter((option) => /^[A-Z]{2}$/.test(option.value))
+        .map((option) => `${option.value} ${option.text}`),
+      pages: hrefs(content, "nav:is([aria-label='分页'], [aria-label='Pagination']) a[href]"),
     };
-  }, FILTERS);
+  });
 }
+type Read = Awaited<ReturnType<typeof readPage>>;
+/** A card with its lists open: another report has its title over its source, and is marked once read instead of until then. */
+const opened = ({ days }: Read) =>
+  days.flatMap(({ cards }) => cards.map((card) => ({ ...card, lines: card.lines.filter((line) => line !== "未读" && line !== "Unread").sort() })));
 
 /** The search tags as the server sends them. */
 async function headOf(url: string) {
@@ -170,7 +187,7 @@ async function headOf(url: string) {
   ).sort();
 }
 
-async function open(page: Page, url: string, expand: boolean) {
+async function open(page: Page, url: string) {
   await page.goto(url, { waitUntil: "load" });
   await page.waitForFunction(
     () => document.querySelector("section[aria-busy=false]") && document.querySelector("[data-country-select] option[value=CL]"),
@@ -179,8 +196,10 @@ async function open(page: Page, url: string, expand: boolean) {
       timeout: 10_000,
     },
   );
-  if (!expand) return;
-  // Open every list a card can open, and wait for them to arrive.
+}
+
+/** Opens every list a card can open, and waits for them to arrive. */
+async function openLists(page: Page) {
   for (const toggle of await page.locator("article button[aria-expanded=false]").all()) await toggle.click();
   await page.waitForFunction(() => !document.querySelector("article .skeleton"), undefined, { timeout: 10_000 });
 }
@@ -191,10 +210,12 @@ const query = (conditions: Record<string, string>) => {
   return sp ? `?${sp}` : "";
 };
 const ADDRESSES = Object.entries(CONDITIONS).flatMap(([name, conditions]) =>
-  ["/all", "/en/all"].map((path) => ({ name, address: `${path}${query(conditions)}`, expand: name === "first" })),
+  ["/all", "/en/all"].map((path) => ({ name, address: `${path}${query(conditions)}` })),
 );
 
-test("every list reads the same in the rewrite as on the old page, in both languages, wide and on a phone", { timeout: 300_000 }, async (t) => {
+test("every list has the same cards, days, choices and pages in the rewrite as on the old page, in both languages, wide and on a phone", {
+  timeout: 300_000,
+}, async (t) => {
   for (const width of [1600, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
     t.after(() => context.close());
@@ -203,11 +224,19 @@ test("every list reads the same in the rewrite as on the old page, in both langu
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    for (const { address, expand } of ADDRESSES) {
-      await open(page, `${webs.old.origin}${address}`, expand);
-      const old = await readPage(page);
-      await open(page, `${webs.new.origin}${address}`, expand);
-      const rewritten = await readPage(page);
+    for (const { name, address } of ADDRESSES) {
+      const reading = async (web: Web) => {
+        await open(page, `${web.origin}${address}`);
+        const closed = await readPage(page);
+        if (name !== "first") return { closed, opened: null };
+        await openLists(page);
+        return { closed, opened: opened(await readPage(page)) };
+      };
+      const old = await reading(webs.old);
+      const rewritten = await reading(webs.new);
+      if (name !== "empty") assert.ok(old.closed.days.length > 0 && old.closed.categories.length > 0 && old.closed.countries.length > 0, address);
+      // The board stands over the first page of the list alone.
+      if (name === "second") old.closed.board = { lines: [], links: [] };
       assert.deepEqual(rewritten, old, `${address} at ${width}px`);
       if (width === 390) continue;
       assert.deepEqual(await headOf(`${webs.new.origin}${address}`), await headOf(`${webs.old.origin}${address}`), `${address} head`);
@@ -219,14 +248,14 @@ test("every list reads the same in the rewrite as on the old page, in both langu
 test("the rewrite reads the list from v3 and the post's quote from the site, never the site pool", async () => {
   const page = await browser.newPage();
   reads.length = 0;
-  await open(page, `${webs.new.origin}/all?page=2`, false);
+  await open(page, `${webs.new.origin}/all?page=2`);
   assert.ok(reads.includes("/api/v3/feed"), reads.join(","));
   assert.ok(!reads.includes("/api/site/pool"), reads.join(","));
   assert.ok(reads.includes("/api/site/items/fx-feed-23"), reads.join(","));
   assert.match(await page.locator("article[data-item-id=fx-feed-23]").innerText(), /产量将上升。/);
   // The board's heat is the site's: the list reads it beside v3.
   reads.length = 0;
-  await open(page, `${webs.new.origin}/all`, false);
+  await open(page, `${webs.new.origin}/all`);
   assert.ok(reads.includes("/api/site/hot"), reads.join(","));
   assert.match(await page.locator("#hot-topics").innerText(), /热点榜/);
   await page.close();
@@ -250,7 +279,7 @@ test("old links move (the channel switch is dropped, a retired category goes to 
 
 test("back from an article finds the list where the reader left it", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  await open(page, `${webs.new.origin}/all`, false);
+  await open(page, `${webs.new.origin}/all`);
   const card = page.locator("article[data-item-id=fx-feed-12]");
   await card.evaluate((el) => {
     el.scrollIntoView();
@@ -265,5 +294,30 @@ test("back from an article finds the list where the reader left it", async () =>
   await page.waitForTimeout(400);
   const after = await card.evaluate((el) => Math.round(el.getBoundingClientRect().top));
   assert.ok(Math.abs(after - before) <= 2, `${before} → ${after}`);
+  await page.close();
+});
+
+test("around its cards the list says what was asked for, how much was found, and what to do when nothing was", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  const content = page.locator("section[aria-busy]");
+  await open(page, `${webs.new.origin}/all?q=%E9%93%9C%E7%9F%BF`);
+  assert.equal(await content.getByRole("heading", { level: 1 }).innerText(), "搜索“铜矿”");
+  assert.deepEqual(await content.getByRole("navigation", { name: "搜索排序" }).getByRole("link").allInnerTexts(), ["最新", "最相关"]);
+  assert.match(await content.innerText(), /找到 22 条/);
+  await open(page, `${webs.new.origin}/all?category=safety_environment`);
+  assert.match(await content.innerText(), /没有符合这些条件的动态/);
+  assert.deepEqual(await content.getByRole("link", { name: "清除筛选" }).evaluateAll((links) => links.map((a) => a.getAttribute("href"))), ["/all", "/all"]);
+  await page.close();
+});
+
+test("a search that no title or summary answers shows what the texts say, and says so", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await open(page, `${webs.new.origin}/all?q=%E5%B0%BE%E7%9F%BF`);
+  const content = page.locator("section[aria-busy]");
+  assert.match(await content.innerText(), /标题和摘要里没有，下面是正文里提到的/);
+  assert.equal(await content.locator("article").count(), 20);
+  assert.equal(await content.getByRole("navigation", { name: "搜索排序" }).count(), 0);
+  // The next page goes on in the same reading.
+  assert.match((await content.getByRole("link", { name: "下一页" }).getAttribute("href"))!, /tab=relevance/);
   await page.close();
 });

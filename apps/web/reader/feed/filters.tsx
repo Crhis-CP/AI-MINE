@@ -1,76 +1,92 @@
-// The news lists' filters and search (TASK-0906), the old lists' markup and words (app/features/feed/Filters.tsx,
-// jurisdictions.ts, app/components/shell/PhoneBar.tsx): the desktop head with the categories, the country and the
-// advanced filters; the phone bar with the scope switch, the filter sheet and the chips of what is chosen; the search
-// field. Addresses are Chinese site paths until a link puts them in the page's language. The phone's search button and
-// the bar's search pill open the phone search layer (reader/search, TASK-0908).
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Form, useLocation, useNavigate, useNavigation, useSearchParams } from "react-router";
+// What the news lists are narrowed to (TASK-0906, TASK-1043). On a wide screen 全部动态 has its conditions in a panel at
+// its head (the home page's are its own, home/filters.tsx); on a phone both lists have them in the bar: what is chosen,
+// the sheet it is changed in, and the rest as chips. A choice applies as it is made. Addresses are Chinese site paths
+// until a link puts them in the page's language.
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type NavigateOptions, useLocation, useNavigate, useNavigationType } from "react-router";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import type { schemas as publicSchemas } from "@amp/contracts/http/public";
-import { CATEGORY_KEYS, type CategoryFilterKey } from "@amp/contracts/taxonomy";
+import { CATEGORY_KEYS, type CategoryFilterKey, canonicalCategoryFilter } from "@amp/contracts/taxonomy";
+import { isValidDate } from "@amp/contracts/time";
 import type { z } from "zod";
+import { beijingDate } from "../../app/lib/format.ts";
 import { apiFetch } from "../../app/lib/http.ts";
-import { addRecentSearch } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath, scopeLabel, wordsFor } from "../i18n/locale.ts";
 import { Link } from "../parts/link.tsx";
 import { Sheet } from "../parts/sheet.tsx";
 import { type Place, placeNamer, tagLabel } from "../item/words.ts";
+import { useAsked } from "../lib/asked.ts";
+import { dayLabel } from "../lib/dates.ts";
+import { track } from "../lib/motion.ts";
 import { siteShapes } from "../lib/shapes.ts";
+import { BackButton } from "../parts/back.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { ChoiceGrid, FilterCapsule, SheetField } from "../parts/filters.tsx";
+import { Collapse, usePresence } from "../parts/motion.tsx";
 import { Select } from "../parts/select.tsx";
 import { useOpenSearch } from "../search/overlay.tsx";
 import { Icon } from "../shell/icons.tsx";
+import { useRetrying } from "../shell/Offline.tsx";
 import { ListBar, SearchButton } from "../shell/Phone.tsx";
-import { FILTER_KEYS, hrefWith, scopePath, withoutFilters } from "./address.ts";
+import { hrefWith, MORE_KEYS, scopePath, withoutFilters } from "./address.ts";
 import { categoryName } from "./card.tsx";
 import { PillTabs } from "./ui.tsx";
 import type { FeedWords } from "./words.ts";
 
 type Choice = z.infer<typeof publicSchemas.PolicyJurisdictionList>[number];
 type Facets = { sources: Array<{ id: string; name: string; count: number }>; minerals: string[] };
+type Patch = Record<string, string | null>;
 
 export const categoryOf = (key: string, locale: Locale) => categoryName(key, (CATEGORY_LABELS as Record<string, string>)[key] ?? key, locale);
 
-// ── The country list: read once per page view and shared by every control (after hydration only; not in the HTML).
+// ── The country list: read once per tab and shared by every control (after hydration only; not in the HTML).
 
-let shared: Promise<Choice[]> | null = null;
-function loadChoices(): Promise<Choice[]> {
-  shared ??= Promise.all([apiFetch("/api/site/jurisdictions", { baseUrl: window.location.origin }), siteShapes()])
-    .then(async ([response, shapes]) => {
-      if (!response.ok) throw new Error("jurisdictions unavailable");
-      return shapes.PolicyJurisdictionList.parse(await response.json());
-    })
-    .catch((error: unknown) => {
-      shared = null; // a later mount may try again
-      throw error;
+type Countries = { choices: Choice[] | null; failed: boolean; busy: boolean };
+const NOT_READ: Countries = { choices: null, failed: false, busy: false };
+let countries = NOT_READ;
+const listeners = new Set<() => void>();
+const listen = (changed: () => void) => {
+  listeners.add(changed);
+  return () => void listeners.delete(changed);
+};
+function setCountries(next: Countries) {
+  countries = next;
+  for (const changed of listeners) changed();
+}
+async function fetchChoices(): Promise<Choice[]> {
+  const [response, shapes] = await Promise.all([apiFetch("/api/site/jurisdictions", { baseUrl: window.location.origin }), siteShapes()]);
+  if (!response.ok) throw new Error("jurisdictions unavailable");
+  return shapes.PolicyJurisdictionList.parse(await response.json());
+}
+let reading = false;
+function readCountries() {
+  if (countries.choices || reading) return;
+  reading = true;
+  // The first read says nothing until it is over: a page that draws itself again as its scripts arrive would set a
+  // control back that the reader has just used.
+  if (countries.failed) setCountries({ ...countries, busy: true });
+  fetchChoices()
+    // One quiet second try before it is said that they could not be read (TASK-0568 Q2).
+    .catch(() => new Promise((resolve) => setTimeout(resolve, 2500)).then(fetchChoices))
+    .then(
+      (choices) => ({ choices, failed: false, busy: false }),
+      () => ({ choices: null, failed: true, busy: false }),
+    )
+    .then((read) => {
+      reading = false;
+      setCountries(read);
     });
-  return shared;
 }
 
-export function useJurisdictionChoices(): { choices: Choice[] | null; failed: boolean } {
-  const [choices, setChoices] = useState<Choice[] | null>(null),
-    [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let live = true,
-      timer: ReturnType<typeof setTimeout> | undefined;
-    // One quiet retry before the select and the chips give up (TASK-0568 Q2).
-    const attempt = (retries: number) =>
-      loadChoices().then(
-        (list) => live && setChoices(list),
-        () => {
-          if (!live) return;
-          if (retries > 0) timer = setTimeout(() => attempt(retries - 1), 2500);
-          else setFailed(true);
-        },
-      );
-    attempt(1);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, []);
-  return { choices, failed };
+export function useJurisdictionChoices(): Countries & { again: () => void } {
+  const read = useSyncExternalStore(
+    listen,
+    () => countries,
+    () => NOT_READ,
+  );
+  useEffect(readCountries, []);
+  useRetrying(read.failed, readCountries);
+  return { ...read, again: readCountries };
 }
 
 /** Names places in the page's language. */
@@ -83,24 +99,23 @@ export function usePlaceName(code: string | null, given: string | null | undefin
   const { choices } = useJurisdictionChoices();
   const nameOf = useRegionName(locale);
   if (!code) return null;
-  if (code === "unknown") return words.countryUnknown;
-  if (code === "none") return words.countryNone;
+  if (code === "unknown" || code === "none") return words.otherPlace;
   const place = choices?.find((choice) => choice.code === code);
-  return place ? nameOf(place) : (given ?? words.chipRegion);
+  return place ? nameOf(place) : (given ?? words.country);
 }
 
 /**
  * The places a list can be narrowed to, with how many reports each has: those with the most first, a country's provinces
- * under its name. `value` stays among them whatever was read.
+ * under its name, and last what belongs to no country. `value` stays among them whatever was read.
  */
 export function CountryOptions({ value, words, locale }: { value: string | null; words: FeedWords; locale: Locale }) {
   const { choices } = useJurisdictionChoices();
   const nameOf = useRegionName(locale);
   const places = [...(choices ?? [])].sort((a, b) => b.news_count - a.news_count);
-  const countries = places.filter((place) => place.kind === "country");
+  const nations = places.filter((place) => place.kind === "country");
   const groups = [
-    { key: "country", label: words.groupCountry, places: countries },
-    ...countries.map((country) => ({
+    { key: "country", label: words.groupCountry, places: nations },
+    ...nations.map((country) => ({
       key: country.code,
       label: `${nameOf(country)} · ${words.groupSubdivision}`,
       places: places.filter((place) => place.kind === "subdivision" && place.parent === country.code),
@@ -122,111 +137,313 @@ export function CountryOptions({ value, words, locale }: { value: string | null;
           ))}
         </optgroup>
       ))}
-      <optgroup label={words.groupOther}>
-        <option value="unknown">{words.countryUnknown}</option>
-        <option value="none">{words.countryNone}</option>
-      </optgroup>
+      <option value={value === "unknown" ? "unknown" : "none"}>{words.otherPlace}</option>
     </>
   );
 }
 
-/** The desktop panel's country selector (event or impact geography; publication-source tags are not an input). */
-function JurisdictionFilter({ base, value, words, locale }: { base: string; value: string | null; words: FeedWords; locale: Locale }) {
-  const [params] = useSearchParams(),
-    navigation = useNavigation();
-  const [draft, setDraft] = useState(value ?? "");
-  useEffect(() => setDraft(value ?? ""), [value]);
-  const { failed } = useJurisdictionChoices();
-  // A choice applies at once; the button stays for readers without scripts.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const keep = [...new Set(params.keys())]
-    .filter((key) => !["jurisdiction", "page", "cursor", "deep", "anchorAt", "_routes"].includes(key))
-    .map((key) => [key, params.get(key)!] as const);
+/** Said beside the countries' control while there are none to choose from; they are read again by themselves. */
+function CountriesFailed({ words, locale }: { words: FeedWords; locale: Locale }) {
+  const { failed, busy, again } = useJurisdictionChoices();
+  if (!failed) return null;
   return (
-    <Form method="get" action={localizedPath(base, locale)} className="flex flex-wrap items-center gap-2 text-[14px]">
-      {keep.map(([key, v]) => (
-        <input key={key} type="hidden" name={key} value={v} />
-      ))}
-      <select
-        name="jurisdiction"
-        data-country-select=""
-        aria-label={words.country}
-        value={draft}
-        title={words.countryHint}
-        onChange={(event) => {
-          setDraft(event.currentTarget.value);
-          if (mounted) event.currentTarget.form?.requestSubmit();
-        }}
-        className={`h-9 max-w-[220px] rounded-control border bg-surface px-3 text-[13.5px] ${draft ? "border-accent/60 text-accent" : "border-line text-ink"}`}
-      >
-        <option value="">{words.allCountries}</option>
-        <CountryOptions value={draft || null} words={words} locale={locale} />
-      </select>
-      <button
-        type="submit"
-        disabled={navigation.state === "loading"}
-        className={`rounded-md border border-line-strong px-3 py-2 text-ink disabled:opacity-50 ${mounted ? "hidden" : ""}`}
-      >
-        {words.apply}
+    <span className="fade-in inline-flex flex-wrap items-center gap-x-3 text-[15px] leading-[22px] text-ink-3">
+      {words.countriesFailed}
+      <button type="button" onClick={again} disabled={busy} className={`${TEXT_BUTTON} disabled:opacity-50`}>
+        {wordsFor(locale).retry}
       </button>
-      {failed && <span className="text-ink-4">{words.countryFailed}</span>}
-    </Form>
+    </span>
   );
 }
 
-/** The desktop feed head: the title with an optional search on one line, then one filter panel. Phones use FeedBar. */
+const hasMore = (params: URLSearchParams) => MORE_KEYS.some((key) => params.get(key));
+/** Whether anything narrows the list; a category there is none of, or the retired channel, does not. */
+export const isNarrowed = (params: URLSearchParams): boolean =>
+  !!canonicalCategoryFilter(params.get("category")) || !!params.get("jurisdiction") || !!params.get("tag") || hasMore(params);
+
+/** The conditions a page was asked for, those on their way first. A place's name stands only for the place it was read with. */
+function useConditions(read: { category: CategoryFilterKey | null; jurisdiction: string | null; place?: string | null }, words: FeedWords, locale: Locale) {
+  const { params, pending } = useAsked();
+  const category = pending ? canonicalCategoryFilter(params.get("category")) : read.category;
+  const jurisdiction = pending ? params.get("jurisdiction") : read.jurisdiction;
+  const placeName = usePlaceName(jurisdiction, jurisdiction === read.jurisdiction ? read.place : null, words, locale);
+  return { params, category, jurisdiction, placeName, narrowed: isNarrowed(params) };
+}
+
+// ── The source, commodity and days of 全部动态.
+
+const dayIn = (params: URLSearchParams, name: string) => {
+  const day = params.get(name);
+  return day && isValidDate(day) ? day : "";
+};
+/** The days a list is narrowed to; one day by itself (`on`) is both ends of them. */
+const daysOf = (params: URLSearchParams) => ({ from: dayIn(params, "on") || dayIn(params, "from"), to: dayIn(params, "on") || dayIn(params, "to") });
+
+/** A day typed figure by figure is a date long before it is the one that is meant. */
+const TYPED = 700;
+function DayField({ name, label, value, onChoose }: { name: "from" | "to"; label: string; value: string; onChoose: (day: string) => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  const typed = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // For as long as the reader is in it, it holds what they are putting there.
+  useEffect(() => {
+    if (field.current !== document.activeElement) field.current!.value = value;
+  }, [value]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const settle = () => {
+    clearTimeout(timer.current);
+    const { value: day, validity } = field.current!;
+    if (validity.valid && day !== value) onChoose(day);
+  };
+  return (
+    <label className="flex min-h-11 min-w-0 items-center gap-2 rounded-full bg-surface px-4 text-[15px] text-ink-3 ring-1 ring-inset ring-line focus-within:ring-accent">
+      <span className="shrink-0">{label}</span>
+      <input
+        ref={field}
+        type="date"
+        name={name}
+        min="2000-01-01"
+        defaultValue={value}
+        onPointerDown={() => {
+          typed.current = false;
+        }}
+        onKeyDown={() => {
+          typed.current = true;
+        }}
+        onChange={() => {
+          clearTimeout(timer.current);
+          if (typed.current) timer.current = setTimeout(settle, TYPED);
+          else settle();
+        }}
+        onBlur={() => {
+          settle();
+          if (!field.current!.validity.valid) field.current!.value = value;
+        }}
+        className="num h-11 min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none lg:text-[15px]"
+      />
+    </label>
+  );
+}
+
+/** `onChosen`: what holds these goes away once something is chosen in it, but not for a day, which often takes two. */
+export function SourceDateFields({ facets, onChosen, words, locale }: { facets?: Facets | null; onChosen?: () => void; words: FeedWords; locale: Locale }) {
+  const { params } = useAsked();
+  const navigate = useNavigate();
+  const choose = (patch: Patch, options?: NavigateOptions) =>
+    void navigate(localizedPath(hrefWith("/all", params, patch), locale), { preventScrollReset: !onChosen, ...options });
+  const source = params.get("source"),
+    mineral = params.get("mineral"),
+    days = daysOf(params);
+  const pick = (name: "source" | "mineral") => (event: { currentTarget: HTMLSelectElement }) => {
+    choose({ [name]: event.currentTarget.value });
+    onChosen?.();
+  };
+  // One end moved past the other takes it along. The days are one step back, however often they are changed.
+  const pickDay = (name: "from" | "to", day: string) => {
+    const next = { ...days, [name]: day };
+    if (next.from && next.to && next.from > next.to) next[name === "from" ? "to" : "from"] = day;
+    choose({ on: null, ...next }, { replace: !!(days.from || days.to) });
+  };
+  const known = facets?.sources.find((one) => one.id === source);
+  return (
+    <div className="grid gap-2.5 lg:flex lg:flex-wrap">
+      <Select
+        name="source"
+        label={words.source}
+        shown={source ? (known?.name ?? words.currentSourceNoMatch) : words.allSources}
+        look={source ? "chosen" : "pill"}
+        value={source ?? ""}
+        onChange={pick("source")}
+        className="justify-between lg:max-w-[260px]"
+      >
+        <option value="">{words.allSources}</option>
+        {source && !known && <option value={source}>{words.currentSourceNoMatch}</option>}
+        {facets?.sources.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.name}
+            {fill(words.countValue, { value: one.count })}
+          </option>
+        ))}
+      </Select>
+      <Select
+        name="mineral"
+        label={words.commodity}
+        shown={mineral ?? words.allCommodities}
+        look={mineral ? "chosen" : "pill"}
+        value={mineral ?? ""}
+        onChange={pick("mineral")}
+        className="justify-between"
+      >
+        <option value="">{words.allCommodities}</option>
+        {mineral && !facets?.minerals.includes(mineral) && <option value={mineral}>{mineral}</option>}
+        {facets?.minerals.map((one) => (
+          <option key={one} value={one}>
+            {one}
+          </option>
+        ))}
+      </Select>
+      <DayField name="from" label={words.from} value={days.from} onChoose={(day) => pickDay("from", day)} />
+      <DayField name="to" label={words.to} value={days.to} onChoose={(day) => pickDay("to", day)} />
+    </div>
+  );
+}
+
+function MoreToggle({ open, onToggle, words }: { open: boolean; onToggle: () => void; words: FeedWords }) {
+  return (
+    <button type="button" aria-expanded={open} onClick={onToggle} className={`${TEXT_BUTTON} noscript:hidden`}>
+      {words.moreConditions}
+      <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
+    </button>
+  );
+}
+
+/** Comes and goes where nothing else has to move for it. */
+function Passing({ show, className = "", children }: { show: boolean; className?: string; children: ReactNode }) {
+  const { ref, mounted, on } = usePresence<HTMLSpanElement>(show);
+  const last = useRef(children);
+  if (show) last.current = children;
+  if (!mounted) return null;
+  return (
+    <span ref={ref} data-on={on} className={`float inline-flex min-w-0 ${className}`}>
+      {last.current}
+    </span>
+  );
+}
+
+/** The desktop head of 全部动态: its title over the panel of its conditions. Phones use FeedBar. */
 export function FeedToolbar({
   title,
-  base,
-  category,
-  jurisdiction,
-  layoutId,
-  search,
-  advanced,
+  category: read,
+  jurisdiction: readPlace,
+  place,
+  facets,
   words,
   locale,
 }: {
   title: ReactNode;
-  base: string;
   category: CategoryFilterKey | null;
   jurisdiction: string | null;
-  layoutId: string;
-  search?: ReactNode;
-  /** The source, commodity and date controls, folded under the panel. */
-  advanced?: ReactNode;
+  place?: string | null;
+  facets: Facets | null;
   words: FeedWords;
   locale: Locale;
 }) {
-  const [params] = useSearchParams();
-  const items = [
-    { key: "all", label: words.allCategories, resetScroll: true, to: hrefWith(base, params, { category: null }) },
-    ...CATEGORY_KEYS.map((k) => ({ key: k, label: categoryOf(k, locale), resetScroll: true, to: hrefWith(base, params, { category: k }) })),
-  ];
-  const filtered = FILTER_KEYS.some((key) => key !== "channel" && params.get(key));
+  const { params, category, jurisdiction, placeName, narrowed } = useConditions({ category: read, jurisdiction: readPlace, place }, words, locale);
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(() => hasMore(params));
+  const tag = params.get("tag");
+  const to = (patch: Patch) => hrefWith("/all", params, patch);
+  const here = [...params].filter(([key, value]) => value && !["jurisdiction", "page", "cursor", "deep", "anchorAt", ...MORE_KEYS].includes(key));
   return (
-    <div className="hidden lg:block">
-      <div className="flex min-h-10 items-center justify-between gap-4">
-        <h1 className="text-[24px] font-semibold leading-[1.3] text-ink">{title}</h1>
-        {search}
-      </div>
-      <div className="mb-5 mt-3 rounded-card border border-line bg-surface px-3 py-2.5">
-        <PillTabs items={items} active={category ?? "all"} layoutId={layoutId} label={words.categoryTabs} locale={locale} words={words} />
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-soft pt-2.5">
-          <JurisdictionFilter base={base} value={jurisdiction} words={words} locale={locale} />
-          {filtered && (
-            <Link
-              to={localizedPath(withoutFilters(base, params), locale)}
-              className="ml-auto inline-flex h-9 items-center gap-1 rounded-control px-2.5 text-[13.5px] text-ink-3 hover:bg-bg-sunk hover:text-ink"
+    <>
+      <h1 className="text-pretty break-words text-[34px] font-bold leading-[41px] text-ink max-lg:sr-only">{title}</h1>
+      <div className="mb-5 mt-3 rounded-card border border-line bg-surface px-3 py-2.5 max-lg:hidden">
+        <PillTabs
+          items={[
+            { key: "all", label: words.allCategories, to: to({ category: null }) },
+            ...CATEGORY_KEYS.map((key) => ({ key, label: categoryOf(key, locale), to: to({ category: key }) })),
+          ]}
+          active={category ?? "all"}
+          layoutId="all-category"
+          label={words.categoryTabs}
+          locale={locale}
+          words={words}
+        />
+        {/* Every choice applies by itself; the form is sent only where there are no scripts. */}
+        <form method="get" action={localizedPath("/all", locale)} onSubmit={(event) => event.preventDefault()}>
+          {here.map(([key, value]) => (
+            <input key={key} type="hidden" name={key} value={value} />
+          ))}
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-soft pt-2">
+            <Select
+              name="jurisdiction"
+              data-country-select=""
+              label={words.country}
+              shown={placeName ?? words.anyPlace}
+              look={jurisdiction ? "chosen" : "pill"}
+              value={jurisdiction ?? ""}
+              onChange={(event) =>
+                void navigate(localizedPath(to({ jurisdiction: event.currentTarget.value }), locale), {
+                  preventScrollReset: true,
+                })
+              }
+              className="max-w-[240px]"
             >
-              <Icon name="close" size={13} />
-              {words.clearAll}
-            </Link>
-          )}
-        </div>
-        {advanced}
+              <option value="">{words.anyPlace}</option>
+              <CountryOptions value={jurisdiction} words={words} locale={locale} />
+            </Select>
+            <MoreToggle open={open} onToggle={() => setOpen(!open)} words={words} />
+            <Passing show={!!tag}>
+              <Chip label={`#${tagLabel(tag ?? "", locale)}`} to={localizedPath(to({ tag: null }), locale)} words={words} />
+            </Passing>
+            <CountriesFailed words={words} locale={locale} />
+            <Passing show={narrowed} className="ml-auto">
+              <Link to={localizedPath(withoutFilters("/all", params), locale)} preventScrollReset className={TEXT_BUTTON}>
+                <Icon name="close" size={16} />
+                {words.clearAll}
+              </Link>
+            </Passing>
+          </div>
+          <Collapse open={open}>
+            <div className="pb-1 pt-2">
+              <SourceDateFields facets={facets} words={words} locale={locale} />
+            </div>
+          </Collapse>
+          <noscript>
+            {!open && <SourceDateFields facets={facets} words={words} locale={locale} />}
+            <button type="submit" className="mt-2.5 min-h-11 rounded-full bg-accent px-5 text-[15px] font-semibold text-accent-contrast">
+              {words.apply}
+            </button>
+          </noscript>
+        </form>
       </div>
-    </div>
+    </>
+  );
+}
+
+/** One condition a list is under, and the way out of it. */
+function Chip({ label, to, onPress, words }: { label: string; to: string; onPress?: () => void; words: FeedWords }) {
+  return (
+    <Link
+      to={to}
+      preventScrollReset
+      onClick={onPress}
+      aria-label={fill(words.clearFilter, { label })}
+      className="press inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-accent-soft pl-4 pr-3 text-[15px] font-semibold text-accent-ink ring-1 ring-inset ring-accent/25"
+    >
+      <span className="truncate">{label}</span>
+      <Icon name="close" size={16} className="shrink-0 opacity-70" />
+    </Link>
+  );
+}
+
+/** The conditions the bar itself does not say. One that is taken away goes, and the others close up. */
+function Chips({ chips, words }: { chips: Array<{ key: string; label: string; to: string }>; words: FeedWords }) {
+  const area = useRef<HTMLDivElement>(null);
+  const play = useRef<(() => void) | null>(null);
+  const keys = chips.map(({ key }) => key).join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what was pressed plays once there are other chips.
+  useLayoutEffect(() => {
+    play.current?.();
+    play.current = null;
+  }, [keys]);
+  return (
+    <Collapse open={chips.length > 0} className="lg:hidden">
+      <div ref={area} className="relative flex flex-wrap gap-2 py-2">
+        {chips.map(({ key, label, to }) => (
+          <span key={key} data-glide={key} className="inline-flex max-w-full">
+            <Chip
+              label={label}
+              to={to}
+              onPress={() => {
+                play.current = track(area.current);
+              }}
+              words={words}
+            />
+          </span>
+        ))}
+      </div>
+    </Collapse>
   );
 }
 
@@ -236,8 +453,8 @@ export function FeedToolbar({
  */
 export function FeedBar({
   base,
-  category,
-  jurisdiction,
+  category: read,
+  jurisdiction: readPlace,
   place,
   facets,
   words,
@@ -252,16 +469,15 @@ export function FeedBar({
   words: FeedWords;
   locale: Locale;
 }) {
-  const [params] = useSearchParams();
+  const { params, category, jurisdiction, placeName, narrowed } = useConditions({ category: read, jurisdiction: readPlace, place }, words, locale);
   const location = useLocation();
-  const [sheetKey, setSheetKey] = useState<string | null>(null);
-  const placeName = usePlaceName(jurisdiction, place, words, locale);
-  const sheet = sheetKey === location.key;
-  const setSheet = (open: boolean) => setSheetKey(open ? location.key : null);
+  const how = useNavigationType();
+  /** Sent here from the picks' sheet for the conditions only this list has. */
+  const sent = how === "PUSH" && location.state === MORE;
+  const [sheet, setSheet] = useState(sent);
   const search = useOpenSearch();
   const legacyOpened = useRef(false);
   const query = params.get("q");
-  const filtered = FILTER_KEYS.some((key) => key !== "channel" && params.get(key));
   const shown = [placeName ?? words.anyPlace, ...(category ? [categoryOf(category, locale)] : [])].join(" · ");
   const to = (path: string) => localizedPath(path, locale);
   // The search address (`search=1`, what the search button links to without scripts) opens the layer on phones.
@@ -271,92 +487,79 @@ export function FeedBar({
       search(query ?? "");
     }
   }, [params, search, query]);
+  // A choice of days keeps the sheet; going back puts it away.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each step back, also from one list to the same one.
+  useEffect(() => {
+    if (how === "POP") setSheet(false);
+  }, [location.key, how]);
   useEffect(() => {
     const media = matchMedia("(min-width: 961px)");
     const close = () => {
-      if (media.matches) setSheetKey(null);
+      if (media.matches) setSheet(false);
     };
+    close();
     media.addEventListener("change", close);
     return () => media.removeEventListener("change", close);
   }, []);
+  const tag = params.get("tag"),
+    source = params.get("source"),
+    mineral = params.get("mineral"),
+    days = daysOf(params),
+    today = beijingDate(Date.now()),
+    day = (date: string) => dayLabel(date, today, locale === "en");
   const chips = [
     // The bar says these two itself, unless a search has its words there.
-    ...(query && category ? [{ key: "category", label: categoryOf(category, locale), patch: { category: null } }] : []),
-    ...(query && placeName ? [{ key: "jurisdiction", label: placeName, patch: { jurisdiction: null } }] : []),
-    ...["tag", "source", "mineral", "on", "from", "to"].flatMap((key) => {
-      const value = params.get(key);
-      if (!value) return [];
-      const label =
-        key === "source"
-          ? words.chipSource
-          : key === "tag"
-            ? `#${tagLabel(value, locale)}`
-            : key === "from"
-              ? fill(words.chipFrom, { value })
-              : key === "to"
-                ? fill(words.chipTo, { value })
-                : value;
-      return [{ key, label, patch: { [key]: null } }];
-    }),
-  ];
+    query && category && { key: "category", label: categoryOf(category, locale) },
+    query && placeName && { key: "jurisdiction", label: placeName },
+    tag && { key: "tag", label: `#${tagLabel(tag, locale)}` },
+    source && { key: "source", label: facets?.sources.find((one) => one.id === source)?.name ?? words.source },
+    mineral && { key: "mineral", label: mineral },
+    (days.from || days.to) && {
+      key: "days",
+      label:
+        days.from === days.to
+          ? day(days.from)
+          : days.from && days.to
+            ? `${day(days.from)}–${day(days.to)}`
+            : days.from
+              ? fill(words.dayFrom, { day: day(days.from) })
+              : fill(words.dayTo, { day: day(days.to) }),
+    },
+  ]
+    .filter((chip) => !!chip)
+    .map(({ key, label }) => ({ key, label, to: to(hrefWith(base, params, key === "days" ? { on: null, from: null, to: null } : { [key]: null })) }));
   return (
     <>
       <ListBar
         locale={locale}
         words={wordsFor(locale)}
-        leading={
-          query && (
-            <Link
-              to={to(hrefWith("/all", params, { q: null, tab: null, search: null }))}
-              onClick={(event) => {
-                // Back to the list the search started from, when it is the page before this one in the tab.
-                if (
-                  event.button === 0 &&
-                  !event.metaKey &&
-                  !event.ctrlKey &&
-                  !event.altKey &&
-                  !event.shiftKey &&
-                  typeof history.state?.idx === "number" &&
-                  history.state.idx > 0
-                ) {
-                  event.preventDefault();
-                  history.back();
-                }
-              }}
-              aria-label={words.backToFeed}
-              className="flex min-h-11 items-center px-1 text-[16px] text-accent"
-            >
-              <Icon name="chevronLeft" size={23} />
-              {words.back}
-            </Link>
-          )
-        }
+        leading={query && <BackButton to={hrefWith("/all", params, { q: null, tab: null, search: null })} name={words.back} className="!ml-0" />}
         center={
           query ? (
             <button
               type="button"
               aria-label={fill(words.editSearch, { query })}
-              className="mx-auto flex h-9 min-w-0 items-center gap-2 rounded-full bg-bg-sunk px-3 text-left text-[15px]"
+              className="press hit mx-auto flex h-9 min-w-0 items-center gap-2 rounded-full bg-bg-sunk px-3 text-left text-[15px]"
               onClick={(event) => search?.(query, event.currentTarget)}
             >
               <Icon name="search" size={16} className="shrink-0" />
               <span className="truncate">{query}</span>
             </button>
           ) : (
-            <FilterCapsule shown={shown} chosen={filtered} label={fill(words.filteredBy, { shown })} open={sheet} onOpen={() => setSheet(true)} />
+            <FilterCapsule shown={shown} chosen={narrowed} label={fill(words.filteredBy, { shown })} open={sheet} onOpen={() => setSheet(true)} />
           )
         }
         actions={
           query ? (
             <button
               type="button"
-              aria-label={filtered ? words.filterActive : words.filter}
+              aria-label={narrowed ? words.filterActive : words.filter}
               aria-expanded={sheet}
               onClick={() => setSheet(true)}
-              className={`relative press grid size-11 shrink-0 place-items-center rounded-full ${filtered ? "text-accent" : "text-ink-2"}`}
+              className={`relative press grid size-11 shrink-0 place-items-center rounded-full ${narrowed ? "text-accent" : "text-ink-2"}`}
             >
               <Icon name="filter" size={21} />
-              {filtered && <span aria-hidden="true" className="absolute right-2 top-2 size-1.5 rounded-full bg-accent" />}
+              <span data-on={narrowed} aria-hidden="true" className="mark absolute right-2 top-2 size-1.5 rounded-full bg-accent" />
             </button>
           ) : (
             <SearchButton to={hrefWith("/all", params, { search: "1" })} locale={locale} words={wordsFor(locale)} />
@@ -381,66 +584,66 @@ export function FeedBar({
           />
         </div>
       )}
-      {chips.length > 0 && (
-        <div className="flex flex-wrap gap-2 py-2 lg:hidden">
-          {chips.map((chip) => (
-            <Link
-              key={chip.key}
-              aria-label={fill(words.clearFilter, { label: chip.label })}
-              to={to(hrefWith(base, params, chip.patch))}
-              className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-full bg-accent-soft px-3 text-[14px] text-accent"
-            >
-              <span className="truncate">{chip.label}</span>
-              <Icon name="close" size={14} />
-            </Link>
-          ))}
-        </div>
-      )}
+      <Chips chips={chips} words={words} />
       <Sheet open={sheet} onClose={() => setSheet(false)} title={words.filter}>
-        {sheet && (
-          <FilterSheet
-            base={base}
-            category={category}
-            jurisdiction={jurisdiction}
-            placeName={placeName}
-            facets={facets}
-            onChosen={() => setSheet(false)}
-            words={words}
-            locale={locale}
-          />
-        )}
+        <FilterSheet
+          base={base}
+          params={params}
+          category={category}
+          jurisdiction={jurisdiction}
+          placeName={placeName}
+          narrowed={narrowed}
+          facets={facets}
+          sent={sent}
+          onChosen={() => setSheet(false)}
+          words={words}
+          locale={locale}
+        />
       </Sheet>
     </>
   );
 }
 
+/** What the way from the picks' sheet to this list's own conditions carries, for the sheet to open there on arrival. */
+const MORE = "more-conditions";
+
 /** The phone's conditions: the place over the categories. A choice applies as it is made, which puts the sheet away. */
 function FilterSheet({
   base,
+  params,
   category,
   jurisdiction,
   placeName,
+  narrowed,
   facets,
+  sent,
   onChosen,
   words,
   locale,
 }: {
   base: "/" | "/all";
+  params: URLSearchParams;
   category: CategoryFilterKey | null;
   jurisdiction: string | null;
   placeName: string | null;
+  narrowed: boolean;
   facets?: Facets | null;
+  sent: boolean;
   onChosen: () => void;
   words: FeedWords;
   locale: Locale;
 }) {
-  const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { failed } = useJurisdictionChoices();
+  const [more, setMore] = useState(() => sent || hasMore(params));
+  const own = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the sheet comes up.
+  useLayoutEffect(() => {
+    if (sent) own.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const to = (path: string) => localizedPath(path, locale);
   return (
     <>
-      <SheetField name={words.country} note={failed ? words.countryFailed : words.countryHint}>
+      <SheetField name={words.country} note={<CountriesFailed words={words} locale={locale} />}>
         <Select
           name="jurisdiction"
           data-country-select=""
@@ -469,232 +672,31 @@ function FilterSheet({
           onChosen={onChosen}
         />
       </SheetField>
-      {base === "/all" && <SourceDateFilters base="/all" facets={facets} words={words} locale={locale} />}
-      <div className="flex flex-wrap items-center justify-between gap-x-5">
-        {FILTER_KEYS.some((key) => params.get(key)) && (
-          <Link to={to(withoutFilters(base, params))} onClick={onChosen} className={TEXT_BUTTON}>
-            <Icon name="close" size={16} />
-            {words.clearAll}
-          </Link>
-        )}
-        {base === "/" && (
-          <Link to={to(scopePath("/all", params))} className={TEXT_BUTTON}>
-            {words.moreFilters} <Icon name="chevronRight" size={16} />
-          </Link>
-        )}
-      </div>
-    </>
-  );
-}
-
-function useSlashFocus(ref: React.RefObject<HTMLInputElement | null>) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "/" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement)?.isContentEditable)) {
-        e.preventDefault();
-        ref.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [ref]);
-}
-
-/**
- * The search field (GET /all?q=…). Desktop ("track"): the grey track at the end of the title row, with a "/" hint.
- * Phones ("bar"): full width with a separate 搜索 button.
- */
-export function SearchField({
-  defaultValue = "",
-  keep = {},
-  variant = "track",
-  autoFocus = false,
-  words,
-  locale,
-}: {
-  defaultValue?: string;
-  keep?: Record<string, string | null>;
-  variant?: "track" | "bar";
-  autoFocus?: boolean;
-  words: FeedWords;
-  locale: Locale;
-}) {
-  const [value, setValue] = useState(defaultValue);
-  const navigation = useNavigation();
-  const target = localizedPath("/all", locale);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => setValue(defaultValue), [defaultValue]);
-  useSlashFocus(inputRef);
-  useEffect(() => {
-    if (autoFocus) inputRef.current?.focus();
-  }, [autoFocus]);
-  const searching = navigation.state === "loading" && navigation.location?.pathname === target && !!new URLSearchParams(navigation.location.search).get("q");
-  const hidden = Object.entries(keep).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null));
-  const clear = (className: string, size: number) => (
-    <button
-      type="button"
-      aria-label={words.clear}
-      onClick={() => {
-        setValue("");
-        inputRef.current?.focus();
-      }}
-      className={className}
-    >
-      <Icon name="close" size={size} />
-    </button>
-  );
-
-  if (variant === "bar") {
-    return (
-      <Form onSubmit={() => addRecentSearch(value)} method="get" action={target} role="search" className="flex gap-2">
-        {hidden}
-        <label className="relative flex-1">
-          <span className="sr-only">{words.searchAll}</span>
-          <Icon name="search" size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-4" />
-          <input
-            ref={inputRef}
-            name="q"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={words.searchPlaceholder}
-            maxLength={200}
-            autoComplete="off"
-            enterKeyHint="search"
-            className="h-11 w-full rounded-full border border-line-strong bg-surface pl-10 pr-9 text-[16px] lg:text-[16px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-4 focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)]"
-          />
-          {value && clear("absolute right-2.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-ink-4", 15)}
-        </label>
-        <button
-          type="submit"
-          className={`h-11 shrink-0 rounded-full bg-accent px-5 text-[15.5px] font-semibold text-accent-contrast press ${searching ? "opacity-60" : ""}`}
-        >
-          {words.search}
-        </button>
-      </Form>
-    );
-  }
-
-  return (
-    <Form onSubmit={() => addRecentSearch(value)} method="get" action={target} role="search" className="group relative w-full shrink-0 lg:w-60">
-      {hidden}
-      <label htmlFor="site-search" className="sr-only">
-        {words.searchAll}
-      </label>
-      <Icon
-        name="search"
-        size={16}
-        className={`pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${searching ? "text-accent" : "text-ink-4 group-focus-within:text-ink-3"}`}
-      />
-      <input
-        ref={inputRef}
-        id="site-search"
-        name="q"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder={words.searchPlaceholder}
-        maxLength={200}
-        autoComplete="off"
-        className="h-[42px] w-full rounded-full bg-bg-sunk pl-10 pr-10 text-[15px] text-ink outline-none ring-1 ring-inset ring-line-soft transition-[background-color,box-shadow] placeholder:text-ink-4 hover:ring-line-strong focus:bg-surface focus:shadow-[0_0_0_3px_var(--accent-soft)] focus:ring-accent dark:bg-bg-muted/60 dark:focus:bg-surface"
-      />
-      {value ? (
-        clear("absolute right-3 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-ink-4 hover:bg-bg-sunk hover:text-ink", 13)
-      ) : (
-        <kbd className="mono pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 rounded-mark border border-line-strong bg-surface px-1.5 text-[11.5px] leading-4 text-ink-4 lg:block">
-          /
-        </kbd>
+      {base === "/all" && (
+        <div ref={own}>
+          <MoreToggle open={more} onToggle={() => setMore(!more)} words={words} />
+          <Collapse open={more}>
+            <div className="pb-3 pt-2">
+              <SourceDateFields facets={facets} onChosen={onChosen} words={words} locale={locale} />
+            </div>
+          </Collapse>
+        </div>
       )}
-    </Form>
-  );
-}
-
-/** Shareable source, commodity and calendar-day conditions; submitting resets only pagination. */
-export function SourceDateFilters({
-  base,
-  facets,
-  flat = false,
-  words,
-  locale,
-}: {
-  base: string;
-  facets?: Facets | null;
-  /** Folded inside the desktop filter panel rather than as its own bordered box. */
-  flat?: boolean;
-  words: FeedWords;
-  locale: Locale;
-}) {
-  const [params] = useSearchParams();
-  const controls = ["source", "mineral", "on", "from", "to"];
-  const field = "min-w-0 rounded-control border border-line-strong bg-surface px-2 py-2 text-[16px] text-ink sm:text-[14px]";
-  const source = params.get("source");
-  const mineral = params.get("mineral");
-  return (
-    <details
-      className={flat ? "group mt-2.5 border-t border-line-soft pt-2" : "my-3 rounded-control border border-line px-3 py-2"}
-      open={controls.some((name) => params.get(name)) || undefined}
-    >
-      <summary className={`cursor-pointer text-ink-3 hover:text-ink ${flat ? "w-fit rounded-control px-1 py-1 text-[13.5px]" : "text-[14px]"}`}>
-        {words.advancedFilters}
-      </summary>
-      <Form
-        key={params.toString()}
-        method="get"
-        action={localizedPath(base, locale)}
-        className="mt-3 flex flex-wrap items-end gap-3"
-        aria-label={words.comboLabel}
-      >
-        {[...params]
-          .filter(([name]) => ![...controls, "page", "cursor", "_routes"].includes(name))
-          .map(([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-        <label className="flex max-w-full flex-col gap-1 text-[13px] text-ink-3">
-          {words.source}
-          <select name="source" defaultValue={source ?? ""} className={field}>
-            <option value="">{words.allSources}</option>
-            {source && !facets?.sources.some((s) => s.id === source) && <option value={source}>{words.currentSourceNoMatch}</option>}
-            {facets?.sources.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-                {fill(words.countValue, { value: s.count })}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-[13px] text-ink-3">
-          {words.commodity}
-          <select name="mineral" defaultValue={mineral ?? ""} className={field}>
-            <option value="">{words.allCommodities}</option>
-            {mineral && !facets?.minerals.includes(mineral) && <option value={mineral}>{mineral}</option>}
-            {facets?.minerals.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-        {(
-          [
-            ["on", words.dateOn],
-            ["from", words.dateFrom],
-            ["to", words.dateTo],
-          ] as const
-        ).map(([name, label]) => (
-          <label key={name} className="flex flex-col gap-1 text-[13px] text-ink-3">
-            {label}
-            <input type="date" name={name} defaultValue={params.get(name) ?? ""} className={field} />
-          </label>
-        ))}
-        <button type="submit" className={`${field} text-accent`}>
-          {words.applyFilters}
-        </button>
-        <Link
-          to={localizedPath(hrefWith(base, params, { source: null, mineral: null, on: null, from: null, to: null }), locale)}
-          className="py-2 text-[14px] text-ink-3"
-        >
-          {words.clearThese}
-        </Link>
-        <p className="w-full text-[13px] text-ink-4">{words.dateHelp}</p>
-      </Form>
-    </details>
+      <Collapse open={narrowed || base === "/"}>
+        <div className="flex flex-wrap items-center justify-between gap-x-5">
+          {narrowed && (
+            <Link to={to(withoutFilters(base, params))} onClick={onChosen} className={TEXT_BUTTON}>
+              <Icon name="close" size={16} />
+              {words.clearAll}
+            </Link>
+          )}
+          {base === "/" && (
+            <Link to={to(scopePath("/all", params))} state={MORE} className={TEXT_BUTTON}>
+              {words.moreFilters} <Icon name="chevronRight" size={16} />
+            </Link>
+          )}
+        </div>
+      </Collapse>
+    </>
   );
 }
