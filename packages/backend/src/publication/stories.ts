@@ -22,7 +22,7 @@ import { loadTopicTags } from "./topics.ts";
 // v1 / MCP / Skill only see ranks and counts.
 import type { HeatPoint, HotResponse, StoryDetail, StoryReportView } from "@amp/contracts/site";
 import { sql, withCustomPlans } from "../db.ts";
-import { latestHotRanking, rankingChecks, rankingExtras, storyParticipation, type RankingChecks } from "../events/hot-read.ts";
+import { latestHotRanking, rankingExtras, storyParticipation, type RankingChecks } from "../events/hot-read.ts";
 import { storyTextNeedsRefresh, storyWithdrawalAffected, storiesWithdrawalAffected, originalPostAffectedStories } from "./withdrawals.ts";
 import { readDigestDetail, storyStatusFor } from "../events/digest.ts";
 import { siteUrl, storyUrl } from "./links.ts";
@@ -410,9 +410,9 @@ async function sparklines(storyIds: number[], at: Date): Promise<Map<number, Arr
 
 /**
  * Each story's newest development title (storyLine), named as on the story page (developmentTitle). Exported for tests.
- * `known` passes checks this request already made for these stories (the hot ranking's, rankingChecks), so they are not read again.
+ * `known` passes checks this request already made for these stories (the hot ranking's), so they are not read again.
  */
-export async function newestDevelopments(storyIds: number[], now: Date, known?: RankingChecks | null): Promise<Map<number, string>> {
+export async function newestDevelopments(storyIds: number[], now: Date, known?: RankingChecks): Promise<Map<number, string>> {
   const ids = [...new Set(storyIds)];
   if (!ids.length) return new Map();
   const [rows, admission, withdrawn] = await Promise.all([
@@ -444,7 +444,7 @@ export async function loadHot(): Promise<HotResponse> {
     newestDevelopments(
       ranking.entries.map((e) => e.storyId),
       new Date(),
-      rankingChecks(ranking),
+      ranking.checks,
     ),
   ]);
   return {

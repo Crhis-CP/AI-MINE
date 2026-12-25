@@ -43,6 +43,17 @@ interface HotRanking {
   ruleVersion: string;
   entries: HotEntry[];
   coverage: Record<string, unknown> | null;
+  checks: RankingChecks;
+}
+
+/**
+ * The current public checks a ranking read made, for the rest of the request that holds the ranking: the stories whose
+ * text an original post's grant fences (originalPostAffectedStories) and those touched by a withdrawal
+ * (storiesWithdrawalAffected). They cover every story the ranking lists. Each read makes its own.
+ */
+export interface RankingChecks {
+  admission: ReadonlySet<number>;
+  withdrawn: ReadonlySet<number>;
 }
 
 let rankingPending: Promise<HotRanking | null> | null = null;
@@ -105,76 +116,34 @@ async function queryLatestHotRanking(): Promise<HotRanking | null> {
     const safeTitle = storyTextNeedsRefresh(story) || (story.origin === "manual" && withdrawn.has(Number(story.id)));
     return { ...entry, title: safeTitle ? representative.title : story.title };
   });
-  const ranking: HotRanking = { id: row.id, computedAt: row.computed_at.toISOString(), ruleVersion: row.rule_version, entries, coverage: row.evidence };
-  checks.set(ranking, { admission: admissionAffected, withdrawn });
-  return ranking;
-}
-
-/**
- * The current public checks a ranking read made, kept for the rest of the request that holds the ranking: the stories
- * whose text an original post's grant fences (originalPostAffectedStories) and those touched by a withdrawal
- * (storiesWithdrawalAffected). They cover every story the ranking lists. Nothing is kept across reads: each
- * latestHotRanking() call that starts a read makes its own checks.
- */
-export interface RankingChecks {
-  admission: ReadonlySet<number>;
-  withdrawn: ReadonlySet<number>;
-}
-const checks = new WeakMap<HotRanking, RankingChecks>();
-export function rankingChecks(ranking: HotRanking): RankingChecks | null {
-  return checks.get(ranking) ?? null;
-}
-
-// The words change only with the ranking, so they are read once per ranking.
-interface Extras {
-  texts: Map<number, { summary: string | null; latest: string | null }>;
-}
-const extrasPending = new Map<number, Promise<Extras>>();
-
-async function readExtras(ranking: HotRanking): Promise<Extras> {
-  const pending = extrasPending.get(ranking.id);
-  if (pending) return pending;
-  const load = queryExtras(ranking);
-  extrasPending.set(ranking.id, load);
-  try {
-    return await load;
-  } finally {
-    extrasPending.delete(ranking.id);
-  }
-}
-
-async function queryExtras(ranking: HotRanking): Promise<Extras> {
-  const ids = ranking.entries.map((e) => e.storyId);
-  const texts = await sql<
-    { id: number; digest: string | null; summary: string | null; latest: string | null; version: number; updated_at: Date; digest_updated_at: Date | null }[]
-  >`
-    SELECT id, digest, summary, latest,version,updated_at,digest_updated_at,((digest_updated_at IS NULL AND version>1) OR coalesce(updated_at>digest_updated_at,false)) AS text_stale FROM stories WHERE id = ANY(${ids}::bigint[])`;
-  const extras: Extras = {
-    texts: new Map(
-      texts.map((t) => [Number(t.id), storyTextNeedsRefresh(t) ? { summary: null, latest: null } : { summary: t.digest ?? t.summary, latest: t.latest }]),
-    ),
+  return {
+    id: row.id,
+    computedAt: row.computed_at.toISOString(),
+    ruleVersion: row.rule_version,
+    entries,
+    coverage: row.evidence,
+    checks: { admission: admissionAffected, withdrawn },
   };
+}
+
+/** What the web adds to a ranking entry: the digest and the latest turn, both empty while an original post's grant fences the story. */
+export async function rankingExtras(ranking: HotRanking) {
+  const rows = await sql<{ id: number; digest: string | null; summary: string | null; latest: string | null; text_stale: boolean }[]>`
+    SELECT id,digest,summary,latest,((digest_updated_at IS NULL AND version>1) OR coalesce(updated_at>digest_updated_at,false)) AS text_stale
+    FROM stories WHERE id=ANY(${ranking.entries.map((e) => e.storyId)}::bigint[])`;
+  const own = new Map(rows.filter((row) => !row.text_stale).map((row) => [row.id, { summary: row.digest ?? row.summary, latest: row.latest }]));
   // A story without its own text (a single report gets no digest, TASK-0765; or its text awaits a rewrite) shows its
   // representative report's summary, read now and only while that report is public, eligible, not withdrawn by an
   // operator and not an original post (whose summary has its own grant). One statement for the whole board.
-  const wanting = ranking.entries.filter((e) => e.representativeItemId && !extras.texts.get(Number(e.storyId))?.summary);
-  if (wanting.length) {
-    const summaries = await representativeSummaries(wanting.map((e) => e.representativeItemId!));
-    for (const e of wanting) {
-      const summary = summaries.get(e.representativeItemId!);
-      if (summary) extras.texts.set(Number(e.storyId), { summary, latest: extras.texts.get(Number(e.storyId))?.latest ?? null });
-    }
-  }
-  return extras;
-}
-
-/** What the web adds to a ranking entry: the digest and the latest turn. */
-export async function rankingExtras(ranking: HotRanking) {
-  const { texts } = await readExtras(ranking);
-  const admissionAffected = rankingChecks(ranking)?.admission ?? (await originalPostAffectedStories(ranking.entries.map((entry) => Number(entry.storyId))));
+  const summaries = await representativeSummaries(
+    ranking.entries.flatMap((e) => (e.representativeItemId && !own.get(e.storyId)?.summary ? [e.representativeItemId] : [])),
+  );
   return {
-    text: (e: HotEntry) =>
-      admissionAffected.has(Number(e.storyId)) ? { summary: null, latest: null } : (texts.get(e.storyId) ?? { summary: null, latest: null }),
+    text: (e: HotEntry) => {
+      if (ranking.checks.admission.has(e.storyId)) return { summary: null, latest: null };
+      const text = own.get(e.storyId);
+      return { summary: text?.summary || summaries.get(e.representativeItemId ?? "") || null, latest: text?.latest ?? null };
+    },
   };
 }
 
