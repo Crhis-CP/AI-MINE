@@ -21,6 +21,7 @@ import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, 
 import { useLocation, useNavigate, useNavigation, useNavigationType, useRevalidator } from "react-router";
 import { apiFetch } from "../../app/lib/http.ts";
 import { basePath, fill, localeOf, wordsFor } from "../i18n/locale.ts";
+import { forget } from "../lib/last-read.ts";
 import { arrivalKeys, LIVE_TOP, liveList, markArrivals } from "../lib/live.ts";
 import { type ListSnapshot, readSnapshot, restoreAnchor, saveSnapshot } from "../lib/restore.ts";
 import { track } from "../lib/motion.ts";
@@ -236,6 +237,7 @@ export function ContentGuard({ children }: { children: ReactNode }) {
         const previous = seen.current;
         if (!previous) {
           const first = seed.current;
+          if (first?.withdrawals !== now.withdrawals) forget(false);
           if (!first || first.withdrawals !== now.withdrawals || first.arrivals !== now.arrivals) {
             setStatus("checking");
             await reval.current.revalidate();
@@ -261,7 +263,9 @@ export function ContentGuard({ children }: { children: ReactNode }) {
           const confirmed = article.current?.visit === visit ? article.current.state : null;
           const ownChanged = ownState !== undefined && (ownState === "unavailable" || (confirmed === null ? ownState !== "public" : ownState !== confirmed));
           if (own && ownState) article.current = { visit, state: ownState };
-          if (gone === null || gone.length || ownChanged) {
+          const reads = gone === null || gone.length > 0 || ownChanged;
+          forget(reads);
+          if (reads) {
             if (screen.size) setHeld({ routeKey, ids: screen });
             setStatus(gone?.length || ownState === "unavailable" ? "withdrawn" : "checking");
             await reval.current.revalidate();
@@ -356,7 +360,7 @@ export function ContentGuard({ children }: { children: ReactNode }) {
     if (first.has("page") || first.has("cursor")) {
       first.delete("page");
       first.delete("cursor");
-      return void navigate({ pathname: location.pathname, search: first.size ? `?${first}` : "" });
+      return void navigate({ pathname: location.pathname, search: first.toString() });
     }
     setAsked(asked + 1);
     const near = window.scrollY < LIVE_TOP;
