@@ -21,8 +21,8 @@ import { track } from "../lib/motion.ts";
 import { siteShapes } from "../lib/shapes.ts";
 import { BackButton } from "../parts/back.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
-import { ChoiceGrid, FilterCapsule, SheetField } from "../parts/filters.tsx";
-import { Collapse, usePresence } from "../parts/motion.tsx";
+import { ChoiceGrid, FilterCapsule, SheetField, toFilters } from "../parts/filters.tsx";
+import { Collapse, Swap, usePresence } from "../parts/motion.tsx";
 import { Select } from "../parts/select.tsx";
 import { useOpenSearch } from "../search/overlay.tsx";
 import { Icon } from "../shell/icons.tsx";
@@ -94,19 +94,22 @@ export function useRegionName(locale: Locale): (place: Place) => string {
   return useMemo(() => placeNamer(locale), [locale]);
 }
 
+/** What is under no country's name: all of it, or, in addresses kept from before, one part of it. */
+const OTHER = ["other", "unknown", "none"];
+
 /** What the place a list is narrowed to is called: `given` is what the server read, for as long as the browser has no list. */
 export function usePlaceName(code: string | null, given: string | null | undefined, words: FeedWords, locale: Locale): string | null {
   const { choices } = useJurisdictionChoices();
   const nameOf = useRegionName(locale);
   if (!code) return null;
-  if (code === "unknown" || code === "none") return words.otherPlace;
+  if (OTHER.includes(code)) return words.otherPlace;
   const place = choices?.find((choice) => choice.code === code);
   return place ? nameOf(place) : (given ?? words.country);
 }
 
 /**
  * The places a list can be narrowed to, with how many reports each has: those with the most first, a country's provinces
- * under its name, and last what belongs to no country. `value` stays among them whatever was read.
+ * under its name, and last what is under none of them. `value` stays among them whatever was read.
  */
 export function CountryOptions({ value, words, locale }: { value: string | null; words: FeedWords; locale: Locale }) {
   const { choices } = useJurisdictionChoices();
@@ -124,9 +127,7 @@ export function CountryOptions({ value, words, locale }: { value: string | null;
   ].filter((group) => group.places.length > 0);
   return (
     <>
-      {value && !["unknown", "none"].includes(value) && !choices?.some((place) => place.code === value) && (
-        <option value={value}>{words.currentCountry}</option>
-      )}
+      {value && !OTHER.includes(value) && !choices?.some((place) => place.code === value) && <option value={value}>{words.currentCountry}</option>}
       {groups.map(({ key, label, places: listed }) => (
         <optgroup key={key} label={label}>
           {listed.map((place) => (
@@ -137,7 +138,7 @@ export function CountryOptions({ value, words, locale }: { value: string | null;
           ))}
         </optgroup>
       ))}
-      <option value={value === "unknown" ? "unknown" : "none"}>{words.otherPlace}</option>
+      <option value={value && OTHER.includes(value) ? value : "other"}>{words.otherPlace}</option>
     </>
   );
 }
@@ -178,6 +179,24 @@ const dayIn = (params: URLSearchParams, name: string) => {
 };
 /** The days a list is narrowed to; one day by itself (`on`) is both ends of them. */
 const daysOf = (params: URLSearchParams) => ({ from: dayIn(params, "on") || dayIn(params, "from"), to: dayIn(params, "on") || dayIn(params, "to") });
+
+/** The source, commodity and days a list is narrowed to, each by its name. */
+function moreChosen(params: URLSearchParams, facets: Facets | null | undefined, words: FeedWords, locale: Locale) {
+  const source = params.get("source"),
+    mineral = params.get("mineral"),
+    { from, to } = daysOf(params),
+    today = beijingDate(Date.now()),
+    day = (date: string) => dayLabel(date, today, locale === "en");
+  return [
+    source && { key: "source", label: facets?.sources.find((one) => one.id === source)?.name ?? words.source },
+    mineral && { key: "mineral", label: mineral },
+    (from || to) && {
+      key: "days",
+      label:
+        from === to ? day(from) : from && to ? `${day(from)}–${day(to)}` : from ? fill(words.dayFrom, { day: day(from) }) : fill(words.dayTo, { day: day(to) }),
+    },
+  ].filter((one) => !!one);
+}
 
 /** A day typed figure by figure is a date long before it is the one that is meant. */
 const TYPED = 700;
@@ -288,10 +307,14 @@ export function SourceDateFields({ facets, onChosen, words, locale }: { facets?:
   );
 }
 
-function MoreToggle({ open, onToggle, words }: { open: boolean; onToggle: () => void; words: FeedWords }) {
+/** Folded, it says what of these is in force. */
+function MoreToggle({ open, onToggle, chosen, words }: { open: boolean; onToggle: () => void; chosen: Array<{ label: string }>; words: FeedWords }) {
+  const shown = (!open && chosen.map(({ label }) => label).join(" · ")) || words.moreConditions;
   return (
-    <button type="button" aria-expanded={open} onClick={onToggle} className={`${TEXT_BUTTON} noscript:hidden`}>
-      {words.moreConditions}
+    <button type="button" aria-expanded={open} onClick={onToggle} className={`${TEXT_BUTTON} min-w-0 max-w-full noscript:hidden`}>
+      <span className="truncate">
+        <Swap id={shown}>{shown}</Swap>
+      </span>
       <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
     </button>
   );
@@ -330,7 +353,14 @@ export function FeedToolbar({
 }) {
   const { params, category, jurisdiction, placeName, narrowed } = useConditions({ category: read, jurisdiction: readPlace, place }, words, locale);
   const navigate = useNavigate();
-  const [open, setOpen] = useState(() => hasMore(params));
+  // Conditions that come into force, on the way back too, are seen; those there are may be folded away.
+  const more = hasMore(params);
+  const [open, setOpen] = useState(more);
+  const [had, setHad] = useState(more);
+  if (had !== more) {
+    setHad(more);
+    if (more) setOpen(true);
+  }
   const tag = params.get("tag");
   const to = (patch: Patch) => hrefWith("/all", params, patch);
   const here = [...params].filter(([key, value]) => value && !["jurisdiction", "page", "cursor", "deep", "anchorAt", ...MORE_KEYS].includes(key));
@@ -358,6 +388,7 @@ export function FeedToolbar({
             <Select
               name="jurisdiction"
               data-country-select=""
+              data-filters=""
               label={words.country}
               shown={placeName ?? words.anyPlace}
               look={jurisdiction ? "chosen" : "pill"}
@@ -372,13 +403,13 @@ export function FeedToolbar({
               <option value="">{words.anyPlace}</option>
               <CountryOptions value={jurisdiction} words={words} locale={locale} />
             </Select>
-            <MoreToggle open={open} onToggle={() => setOpen(!open)} words={words} />
+            <MoreToggle open={open} onToggle={() => setOpen(!open)} chosen={moreChosen(params, facets, words, locale)} words={words} />
             <Passing show={!!tag}>
               <Chip label={`#${tagLabel(tag ?? "", locale)}`} to={localizedPath(to({ tag: null }), locale)} words={words} />
             </Passing>
             <CountriesFailed words={words} locale={locale} />
             <Passing show={narrowed} className="ml-auto">
-              <Link to={localizedPath(withoutFilters("/all", params), locale)} preventScrollReset className={TEXT_BUTTON}>
+              <Link to={localizedPath(withoutFilters("/all", params), locale)} preventScrollReset onClick={toFilters} className={TEXT_BUTTON}>
                 <Icon name="close" size={16} />
                 {words.clearAll}
               </Link>
@@ -407,7 +438,10 @@ function Chip({ label, to, onPress, words }: { label: string; to: string; onPres
     <Link
       to={to}
       preventScrollReset
-      onClick={onPress}
+      onClick={(event) => {
+        onPress?.();
+        toFilters(event);
+      }}
       aria-label={fill(words.clearFilter, { label })}
       className="press inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-accent-soft pl-4 pr-3 text-[15px] font-semibold text-accent-ink ring-1 ring-inset ring-accent/25"
     >
@@ -496,30 +530,13 @@ export function FeedBar({
     media.addEventListener("change", close);
     return () => media.removeEventListener("change", close);
   }, []);
-  const tag = params.get("tag"),
-    source = params.get("source"),
-    mineral = params.get("mineral"),
-    days = daysOf(params),
-    today = beijingDate(Date.now()),
-    day = (date: string) => dayLabel(date, today, locale === "en");
+  const tag = params.get("tag");
   const chips = [
     // The bar says these two itself, unless a search has its words there.
     query && category && { key: "category", label: categoryOf(category, locale) },
     query && placeName && { key: "jurisdiction", label: placeName },
     tag && { key: "tag", label: `#${tagLabel(tag, locale)}` },
-    source && { key: "source", label: facets?.sources.find((one) => one.id === source)?.name ?? words.source },
-    mineral && { key: "mineral", label: mineral },
-    (days.from || days.to) && {
-      key: "days",
-      label:
-        days.from === days.to
-          ? day(days.from)
-          : days.from && days.to
-            ? `${day(days.from)}–${day(days.to)}`
-            : days.from
-              ? fill(words.dayFrom, { day: day(days.from) })
-              : fill(words.dayTo, { day: day(days.to) }),
-    },
+    ...moreChosen(params, facets, words, locale),
   ]
     .filter((chip) => !!chip)
     .map(({ key, label }) => ({ key, label, to: to(hrefWith(base, params, key === "days" ? { on: null, from: null, to: null } : { [key]: null })) }));
@@ -548,6 +565,7 @@ export function FeedBar({
           query ? (
             <button
               type="button"
+              data-filters=""
               aria-label={narrowed ? words.filterActive : words.filter}
               aria-expanded={sheet}
               onClick={() => setSheet(true)}
@@ -669,7 +687,7 @@ function FilterSheet({
       </SheetField>
       {base === "/all" && (
         <div ref={own}>
-          <MoreToggle open={more} onToggle={() => setMore(!more)} words={words} />
+          <MoreToggle open={more} onToggle={() => setMore(!more)} chosen={moreChosen(params, facets, words, locale)} words={words} />
           <Collapse open={more}>
             <div className="pb-3 pt-2">
               <SourceDateFields facets={facets} onChosen={onChosen} words={words} locale={locale} />

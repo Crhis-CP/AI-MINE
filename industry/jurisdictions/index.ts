@@ -47,5 +47,5 @@ export function jurisdictionDescendants(code: string): string[] {
 }
 
 export function validNewsJurisdiction(value: string) {
-  return value === "unknown" || value === "none" || JURISDICTIONS.some((j) => j.id === value);
+  return ["unknown", "none", "other"].includes(value) || JURISDICTIONS.some((j) => j.id === value);
 }

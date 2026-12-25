@@ -642,7 +642,7 @@ test("the English story page and news cards use English dates, word order and pu
     await expect(steps.getByRole("link", { name: /合成报道 s-official/ })).toContainText("合成公司公告 · ");
     await expect(steps.getByRole("link", { name: /合成报道 s-official/ })).toContainText("· Official");
     assert.match(await steps.innerText(), /^[A-Z][a-z]{2} \d{1,2}$/m, "a step's day is English");
-    await steps.getByRole("tab", { name: "3 reports" }).click();
+    await steps.getByRole("button", { name: "3 reports" }).click();
     await expect(steps.getByRole("button", { name: "Newest first" })).toBeVisible();
     await expect(page.locator("#event-heat")).toContainText("4 outlets in 48 hours, 1 of them in the last 6; 2 reports in 24 hours");
     await page.locator("#event-heat").getByRole("button", { name: "See the last 7 days" }).click();

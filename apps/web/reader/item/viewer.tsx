@@ -209,8 +209,8 @@ export function Viewer({
     const { m41, m42 } = matrix(picture);
     hand.current = { x, y, way: null, from: { x: 0, y: 0 }, trail: [{ x, y, time }] };
     if (!caught) return;
-    moved.current = true;
     if (Math.abs(aside) > 1) {
+      moved.current = true;
       move(row, { transform: placeOf(at, aside) }, 0);
       Object.assign(hand.current, { way: "x", from: { x: aside, y: 0 } });
     } else if (m41 || m42) {
@@ -221,10 +221,10 @@ export function Viewer({
   const follow = ({ isPrimary, clientX: x, clientY: y, timeStamp: time }: PointerEvent) => {
     const held = hand.current;
     if (!held || !isPrimary) return;
+    const [dx, dy] = [Math.abs(x - held.x), y - held.y];
+    if (Math.max(dx, Math.abs(dy)) >= TURN) moved.current = true;
     if (!held.way) {
-      const [dx, dy] = [Math.abs(x - held.x), y - held.y];
-      if (Math.max(dx, Math.abs(dy)) < TURN) return;
-      moved.current = true;
+      if (!moved.current) return;
       if (dx > Math.abs(dy) ? !several : dy < 0) {
         hand.current = null;
         return settle();
@@ -256,7 +256,11 @@ export function Viewer({
     const held = hand.current;
     if (!held || !isPrimary) return;
     hand.current = null;
-    if (!moved.current) return;
+    if (!moved.current) {
+      // It was caught on its way: it goes on, and a tap, whose click comes next, closes it from there.
+      if (held.way) settle();
+      return;
+    }
     const [first, end] = [held.trail[0], held.trail.at(-1)];
     const spent = first && end ? end.time - first.time : 0;
     // A finger that came to rest before it let go has no speed left.

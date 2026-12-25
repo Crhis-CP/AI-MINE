@@ -10,6 +10,7 @@ import { fill } from "../i18n/locale.ts";
 import { tagLabel } from "../item/words.ts";
 import { useAsked } from "../lib/asked.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { toFilters } from "../parts/filters.tsx";
 import { Link } from "../parts/link.tsx";
 import { Swap, usePresence } from "../parts/motion.tsx";
 import { Select } from "../parts/select.tsx";
@@ -32,6 +33,7 @@ export function HomeFilters({ base, place }: { base: "/" | "/all"; place: { code
     <Select
       name={key}
       data-country-select={key === "jurisdiction" ? "" : undefined}
+      data-filters={key === "jurisdiction" ? "" : undefined}
       label={label}
       shown={<Swap id={shown}>{shown}</Swap>}
       look={value ? "chosen" : "pill"}
@@ -51,6 +53,7 @@ export function HomeFilters({ base, place }: { base: "/" | "/all"; place: { code
           <input type="hidden" name="tag" value={tag} />
           <Link
             to={to(hrefWith("/", params, { tag: null }))}
+            onClick={toFilters}
             aria-label={fill(feed.clearFilter, { label: `#${tagLabel(tag, locale)}` })}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft pl-4 pr-3 text-[15px] font-semibold text-accent-ink ring-1 ring-inset ring-accent/25"
           >
@@ -61,7 +64,7 @@ export function HomeFilters({ base, place }: { base: "/" | "/all"; place: { code
       )}
       {clear.mounted && (
         <span ref={clear.ref} data-on={clear.on} className="mr-2 transition-opacity data-[on=false]:opacity-0">
-          <Link to={to(withoutFilters("/", params))} className={TEXT_BUTTON}>
+          <Link to={to(withoutFilters("/", params))} onClick={toFilters} className={TEXT_BUTTON}>
             <Icon name="close" size={16} />
             {feed.clearAll}
           </Link>

@@ -39,7 +39,7 @@ export type PillChoice = { key: string; label: ReactNode };
 
 /**
  * The site's switch control: a grey pill track with a white thumb that glides to the chosen option. Links when the
- * options lead somewhere, otherwise tabs that call `onSelect`; the thumb goes with the press, before the page has been
+ * options lead somewhere, otherwise buttons that call `onSelect`; the thumb goes with the press, before the page has been
  * read. Scrolls sideways when it runs out of room. With `stretch` its options share the whole row on a phone.
  */
 export function PillTabs({
@@ -95,18 +95,20 @@ export function PillTabs({
       el.removeEventListener("scroll", measure);
     };
   }, [items.length]);
-  // What is chosen is in sight, with something of its neighbours beside it.
-  const first = useRef(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it is brought into sight when the choice moves.
-  useLayoutEffect(() => {
+  /** Brings an option into sight, with something of its neighbours beside it, clear of the arrows. */
+  const show = (option: HTMLElement | null | undefined, behavior: ScrollBehavior) => {
     const el = viewport.current;
-    const chosen = el?.querySelector<HTMLElement>("[data-chosen]");
-    if (!el || !chosen || el.scrollWidth <= el.clientWidth) return;
+    if (!el || !option || el.scrollWidth <= el.clientWidth) return;
     const room = 40;
-    const left = chosen.offsetLeft - room,
-      right = chosen.offsetLeft + chosen.offsetWidth + room - el.clientWidth;
+    const left = option.offsetLeft - room,
+      right = option.offsetLeft + option.offsetWidth + room - el.clientWidth;
     const to = el.scrollLeft > left ? left : el.scrollLeft < right ? right : null;
-    if (to !== null) el.scrollTo({ left: to, behavior: first.current || still() ? "instant" : "smooth" });
+    if (to !== null) el.scrollTo({ left: to, behavior: still() ? "instant" : behavior });
+  };
+  const first = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what is chosen is brought into sight when the choice moves.
+  useLayoutEffect(() => {
+    show(viewport.current?.querySelector<HTMLElement>("[data-chosen]"), first.current ? "instant" : "smooth");
     first.current = false;
   }, [active]);
   const move = (direction: number) => {
@@ -127,7 +129,9 @@ export function PillTabs({
           data-pill-track=""
           data-glide-track=""
           aria-label={label}
-          role={links ? undefined : "tablist"}
+          role={links ? undefined : "group"}
+          // A keyboard's next option; what a pointer presses does not move from under it.
+          onFocus={({ target }: { target: HTMLElement }) => target.matches(":focus-visible") && show(target, "smooth")}
           className={`relative inline-flex w-max rounded-full bg-bg-sunk ring-1 ring-inset ring-line-soft dark:bg-bg-muted/60 ${size === "lg" ? "" : "gap-0.5 p-[3px]"} ${stretch ? "max-lg:min-w-full max-lg:*:flex-1" : ""}`}
         >
           {items.map((t) => {
@@ -154,15 +158,7 @@ export function PillTabs({
                 {inner}
               </Link>
             ) : (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                data-chosen={on ? "" : undefined}
-                onClick={() => onSelect?.(t.key)}
-                className={cls}
-              >
+              <button key={t.key} type="button" aria-pressed={on} data-chosen={on ? "" : undefined} onClick={() => onSelect?.(t.key)} className={cls}>
                 {inner}
               </button>
             );

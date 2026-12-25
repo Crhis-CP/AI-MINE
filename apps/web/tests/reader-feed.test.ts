@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { type Browser, chromium, type Page } from "@playwright/test";
+import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { V3Feed } from "@amp/contracts/http/v3";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { headOf } from "./head.ts";
@@ -41,6 +41,11 @@ const byConditions = new Map(Object.entries(CONDITIONS).map(([name, conditions])
 // Words that stand in no title and no summary, only in the texts.
 byConditions.set(keyOf(new URLSearchParams({ q: "尾矿" })), lists.empty!);
 byConditions.set(keyOf(new URLSearchParams({ q: "尾矿", tab: "relevance" })), lists.relevance!);
+
+// A card that opens two lists: the reports of its fact, and what else happened in the event.
+const both = structuredClone(lists.first!) as { site: unknown; v3: { cards: Array<{ fact_group?: { development_count: number } | null }> } };
+for (const { fact_group: fact } of both.v3.cards) if (fact) fact.development_count = 2;
+byConditions.set(keyOf(new URLSearchParams({ tag: "两个" })), both);
 
 const reads: string[] = [];
 const api = createServer((req, res) => {
@@ -227,6 +232,46 @@ test("back from an article finds the list where the reader left it", async () =>
   await page.close();
 });
 
+test("what a card's button opens stands right under it, whatever else is open there", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await open(page, `${webs.new.origin}/all?tag=${encodeURIComponent("两个")}`);
+  const card = page.locator("article[data-item-id=fx-feed-03]");
+  const reports = { button: card.getByRole("button", { name: /家信源报道/ }), row: card.locator("ul > li").first() };
+  const developments = { button: card.getByRole("button", { name: /条进展/ }), row: card.locator("ol > li").first() };
+  const near = async ({ button, row }: typeof reports) => {
+    await button.click();
+    await expect.poll(async () => (await row.boundingBox())!.y - (await button.boundingBox())!.y).toBeLessThan(80);
+  };
+  await near(reports);
+  await near(developments);
+  await expect(reports.row).toBeVisible();
+  await reports.button.click();
+  await expect(reports.row).toHaveCount(0);
+  await near(reports);
+  await expect(developments.row).toBeVisible();
+  await page.close();
+});
+
+test("a condition in force is seen: folded away, its button says it, and coming back to it opens the panel again", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await open(page, `${webs.new.origin}/all?mineral=%E9%93%9C`);
+  const fold = page.locator("form:has([data-country-select]) button[aria-expanded]");
+  const minerals = page.getByRole("combobox", { name: "矿种" });
+  await expect(minerals).toBeVisible();
+  await fold.click();
+  await expect(fold).toHaveText("铜");
+  const clear = page.getByRole("link", { name: "清除筛选" }).first();
+  await clear.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/all$/);
+  await expect(page.getByRole("combobox", { name: "国家 / 地区" })).toBeFocused();
+  await expect(fold).toHaveText("来源、矿种与日期");
+  await expect(minerals).toHaveCount(0);
+  await page.goBack();
+  await expect(minerals).toBeVisible();
+  await page.close();
+});
+
 test("around its cards the list says what was asked for, how much was found, and what to do when nothing was", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const content = page.locator("section[aria-busy]");
@@ -234,6 +279,8 @@ test("around its cards the list says what was asked for, how much was found, and
   assert.equal(await content.getByRole("heading", { level: 1 }).innerText(), "搜索“铜矿”");
   assert.deepEqual(await content.getByRole("navigation", { name: "搜索排序" }).getByRole("link").allInnerTexts(), ["最新", "最相关"]);
   assert.match(await content.innerText(), /找到 22 条/);
+  await open(page, `${web.origin}/all?category=capital_ma`, false);
+  assert.match(await content.innerText(), /找到 6 条/);
   await open(page, `${web.origin}/all?category=safety_environment`, false);
   assert.match(await content.innerText(), /没有符合这些条件的动态/);
   assert.deepEqual(await content.getByRole("link", { name: "清除筛选" }).evaluateAll((links) => links.map((a) => a.getAttribute("href"))), ["/all", "/all"]);

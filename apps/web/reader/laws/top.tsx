@@ -14,7 +14,7 @@ import { Link } from "../parts/link.tsx";
 import { Swap, usePresence } from "../parts/motion.tsx";
 import { Sheet } from "../parts/sheet.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
-import { ChoiceGrid, FilterCapsule, SheetField } from "../parts/filters.tsx";
+import { ChoiceGrid, FilterCapsule, SheetField, toFilters } from "../parts/filters.tsx";
 import { Select } from "../parts/select.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { ListBar, SearchButton } from "../shell/Phone.tsx";
@@ -113,7 +113,7 @@ export function LawsTop({ list, places, themes, statuses }: { list: LawList } & 
         <form method="get" action={to(LAW_LISTS[list])} className="hidden flex-wrap items-center gap-2.5 lg:flex noscript:flex">
           {clear.mounted && (
             <span ref={clear.ref} data-on={clear.on} className="float mr-2">
-              <Link to={cleared} className={TEXT_BUTTON}>
+              <Link to={cleared} onClick={toFilters} className={TEXT_BUTTON}>
                 <Icon name="close" size={16} />
                 {words.clearFilters}
               </Link>
@@ -124,6 +124,7 @@ export function LawsTop({ list, places, themes, statuses }: { list: LawList } & 
             <Select
               key={field.key}
               name={field.key}
+              data-filters={field.key === "jurisdiction" ? "" : undefined}
               label={field.label}
               shown={<Swap id={field.value ?? ""}>{nameOf(field)}</Swap>}
               look={field.value ? "chosen" : "pill"}

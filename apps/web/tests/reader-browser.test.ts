@@ -1648,17 +1648,17 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     const sheet = page.getByRole("dialog", { name: "筛选", exact: true });
     const country = sheet.getByRole("combobox", { name: "国家 / 地区" });
     // A choice applies as it is made, here before the list of countries has come.
-    await country.selectOption("none");
+    await country.selectOption("other");
     await expect(sheet).not.toBeVisible();
-    await expect(page).toHaveURL(/jurisdiction=none/);
+    await expect(page).toHaveURL(/jurisdiction=other/);
     filterPhase = "combine category and source";
     await narrowed("其他").click();
     releaseChoices();
-    await expect(country).toHaveValue("none");
+    await expect(country).toHaveValue("other");
     await sheet.getByRole("link", { name: "项目建设", exact: true }).click();
     await expect(page).toHaveURL(/category=project_development/);
     await expect(sheet).not.toBeVisible();
-    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "none");
+    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "other");
     // The source-scope switch is gone (TASK-0587, Owner 2026-11-07: aggregated news needs no “一手来源” filter).
     await narrowed("其他 · 项目建设").click();
     await expect(sheet.getByRole("link", { name: "项目建设", exact: true })).toHaveAttribute("aria-current", "true");
@@ -1670,7 +1670,7 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     await narrowed("其他 · 项目建设").click();
     await sheet.getByRole("link", { name: "全部分类", exact: true }).click();
     await expect(page).not.toHaveURL(/category=/);
-    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "none");
+    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "other");
     await narrowed("其他").click();
     await sheet.getByRole("link", { name: "项目建设", exact: true }).click();
     await expect(page).toHaveURL(/category=project_development/);
@@ -1711,7 +1711,7 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     filterPhase = "desktop category";
     await categories.getByRole("link", { name: "政策监管", exact: true }).click();
     await expect(page).toHaveURL(/category=policy_regulation/);
-    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "none");
+    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "other");
     filterPhase = "old first-party link";
     // An old link with ?channel=firstParty still opens the list (the condition is simply not applied).
     const old = await page.goto(`${origin}/all?channel=firstParty`);

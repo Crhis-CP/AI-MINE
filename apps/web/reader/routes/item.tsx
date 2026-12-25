@@ -443,7 +443,9 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
                   </button>
                 </p>
               )}
-              {bodyLoading && <BodyPending state={bodyState} busy={busy} original={item.original_url} onRetry={retry} words={words} />}
+              {bodyLoading && (
+                <BodyPending state={bodyState} busy={busy} brief={!!item.social_post} original={item.original_url} onRetry={retry} words={words} />
+              )}
               {text && bodyHtml && (
                 <KeepReading of={text.key}>
                   <div className="waiting" data-waiting={stale && bodyState === "loading"}>

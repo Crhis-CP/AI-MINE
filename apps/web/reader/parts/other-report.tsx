@@ -1,5 +1,6 @@
 // One other report of the same thing, in the list a card or an article opens: its title over who it is from, and the
-// original beside them.
+// original beside them. And how more of them come.
+import { flushSync } from "react-dom";
 import type { z } from "zod";
 import type { V3GroupReports } from "@amp/contracts/http/v3";
 import { shortSourceName } from "../../shared/format.ts";
@@ -8,6 +9,18 @@ import { Icon } from "../shell/icons.tsx";
 import { Link } from "./link.tsx";
 
 export type Report = z.infer<typeof V3GroupReports>["reports"][number];
+
+/**
+ * Makes `change`, which brings rows to a list in `area`, at once. Where a button there asked for them, which now goes or
+ * moves on, the keyboard goes on with the first of them; the page itself does not move.
+ */
+export function bring(area: Element | null, change: () => void): void {
+  const links = () => area?.querySelectorAll<HTMLElement>("li a") ?? [];
+  const before = links().length;
+  const pressed = area?.querySelector("button:focus");
+  flushSync(change);
+  if (pressed) links()[before]?.focus({ preventScroll: true });
+}
 
 export function OtherReport({ report, read, words, locale }: { report: Report; read: boolean; words: { read: string; openOriginal: string }; locale: Locale }) {
   return (

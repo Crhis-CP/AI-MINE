@@ -21,13 +21,18 @@ function offerAgain(image: HTMLImageElement, words: ItemWords): void {
   action.textContent = words.retry;
   again.append(words.pictureFailed, action);
   again.onclick = () => {
+    const held = document.activeElement === again;
     again.remove();
     image.hidden = false;
+    // The keyboard goes with the one that takes the other's place.
+    if (held) image.focus({ preventScroll: true });
     image.dataset.coming = "";
     image.src = image.getAttribute("src")!;
   };
+  const held = document.activeElement === image;
   image.hidden = true;
   image.after(again);
+  if (held) again.focus({ preventScroll: true });
 }
 
 /** Enhance only the permitted, sanitised body already returned by the site API, or a post's own pictures (children). */
