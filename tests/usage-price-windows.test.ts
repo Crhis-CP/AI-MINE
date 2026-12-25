@@ -48,7 +48,7 @@ async function pending(quote: UsageQuote, legacyTask?: { key: string; limit_micr
       tx,
       a!.id,
       Number(r!.id),
-      { context: { lane: "news", capability: "fixture_capability", sourceIds: [], object: null }, logicalKey: key, quote, configVersion: 0 },
+      { context: { lane: "news", capability: "fixture_capability", sourceIds: [], object: null }, logicalKey: key, quote },
       new Date(quote.quoted_at!),
     ),
   );

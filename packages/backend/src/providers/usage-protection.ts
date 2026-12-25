@@ -36,7 +36,6 @@ export type UsageReservation = {
   context: UsageContext;
   logicalKey: string;
   quote: UsageQuote;
-  configVersion: number;
 };
 export const usageLock = async (db: Db) => {
   await db`SELECT pg_advisory_xact_lock(hashtext('usage-protection'))`;
@@ -228,13 +227,7 @@ export async function settleUsageAttempt(
     reserved: -before.reserved,
   });
   const configuration = await usageConfiguration(db);
-  if (configuration) {
-    await evaluateInput(db, configuration, contextOf(row), row.logical_key, now);
-    if (!(await usageCoverageGap(db, configuration, now))) {
-      await evaluateDaily(db, configuration, now);
-      await evaluateNotices(db, configuration, now);
-    }
-  }
+  if (configuration) await evaluateInput(db, configuration, contextOf(row), row.logical_key, now);
   return cost ? { amount: centsText(cost.micros), currency: "CNY", basis: cost.basis } : null;
 }
 type Configuration = NonNullable<Awaited<ReturnType<typeof usageConfiguration>>>;
@@ -324,7 +317,7 @@ async function evaluateDaily(db: Db, configuration: Configuration, now: Date) {
     if (BigInt(g.amount) === 0n || (!open && index >= 3) || (open && covered * 2n >= today)) break;
     const recent = await db<
       { id: string }[]
-    >`SELECT receipt_id::text AS id FROM ai.usage_attempts WHERE lane=${g.context.lane} AND capability=${g.context.capability} AND occurred_at>=${beijingMidnight(day)} ORDER BY occurred_at DESC LIMIT 5`;
+    >`SELECT receipt_id::text AS id FROM ai.usage_attempts WHERE lane=${g.context.lane} AND capability=${g.context.capability} AND occurred_at>=${beijingMidnight(day)} AND occurred_at<=${now} ORDER BY occurred_at DESC LIMIT 5`;
     await raise(
       db,
       capabilityScope(g.context.lane, g.context.capability),
@@ -490,14 +483,9 @@ export async function admitUsage(
   now = new Date(),
 ): Promise<{ reservation: UsageReservation | null; blocked: string | null; code?: string }> {
   await usageLock(db);
-  let configuration: Configuration | null = null;
-  try {
-    configuration = await usageConfiguration(db);
-  } catch {
-    /* Reporting configuration does not impose a payment quota. */
-  }
-  const missing = !configuration ? "用量提醒配置缺失或不可读取" : null;
-  if (missing)
+  // A missing configuration is reported; it only governs reminders, so it does not stop the call.
+  if (!(await usageConfiguration(db))) {
+    const missing = "用量提醒配置缺失或不可读取";
     await usageEvent(
       db,
       `usage-missing:${beijingDate(now)}:${sha256(missing)}`,
@@ -506,13 +494,10 @@ export async function admitUsage(
       input.context?.lane ?? null,
       input.context?.capability ?? null,
     );
+  }
   if (!input.context) return { reservation: null, blocked: "缺少真实业务线及费用归属" };
   const c = input.context;
   await activeUsageBlocker(db, c);
-  if (configuration) {
-    await evaluateInput(db, configuration, c, input.logicalKey, now);
-    if (!(await usageCoverageGap(db, configuration, now, true))) await evaluateDaily(db, configuration, now);
-  }
   let priced = await priceQuote(db, input, now);
   // An evaluation's own price stands in only where none is registered: its calls would otherwise leave the spend of the
   // whole site unknown, and with it every spending notice silent (usageCoverageGap).
@@ -542,7 +527,6 @@ export async function admitUsage(
       context: c,
       logicalKey: input.logicalKey,
       quote,
-      configVersion: configuration?.version ?? 0,
     },
     blocked: null,
   };
@@ -554,13 +538,7 @@ export async function authorizeUsageSend(db: Db, attemptId: string, clock: () =>
     (AttemptUsage & { submitted: boolean })[]
   >`SELECT lane,capability,source_ids,object_kind,object_id,logical_key,reserved_micros::text,settled_micros::text,state,quote,occurred_at,submitted FROM ai.usage_attempts WHERE attempt_id=${attemptId}`;
   if (!row) return "缺少费用预留证据";
-  const c = contextOf(row),
-    configuration = await usageConfiguration(db);
-  if (configuration) {
-    const now = clock();
-    await evaluateInput(db, configuration, c, row.logical_key, now);
-    if (!(await usageCoverageGap(db, configuration, now))) await evaluateDaily(db, configuration, now);
-  }
+  const c = contextOf(row);
   const open = await activeUsageBlocker(db, c);
   if (open) return `费用熔断等待恢复：${open}`;
   if (!row.submitted && row.quote.quoted_at) {
@@ -573,6 +551,14 @@ export async function authorizeUsageSend(db: Db, attemptId: string, clock: () =>
     await applySums(db, c, beijingDate(row.occurred_at), { settled: 0n, unknown: 0n, reserved: delta });
   }
   await db`UPDATE ai.usage_attempts SET submitted=true WHERE attempt_id=${attemptId}`;
+  return null;
+}
+/** The day's and month's reminders. While a call's cost is unknown the totals say nothing, and that gap is returned. */
+async function evaluateTotals(db: Db, configuration: Configuration, now: Date) {
+  const gap = await usageCoverageGap(db, configuration, now, true);
+  if (gap) return gap;
+  await evaluateDaily(db, configuration, now);
+  await evaluateNotices(db, configuration, now);
   return null;
 }
 /** Observe timed-out placeholders and evaluate without sending. The scheduler calls delivery separately. */
@@ -596,11 +582,11 @@ export async function evaluateUsageProtection(now = new Date()) {
       await usageEvent(db, `usage-price-expiry:${p.id}:${p.version}`, "configuration_missing", {
         reason: `计费依据临期或已过期：${p.price.service}${p.price.model ? ` / ${p.price.model}` : ""}，有效至${p.price.valid_until}。请核对官方依据并登记有效日期；历史费用保持原依据。`,
       });
-    const gap = await usageCoverageGap(db, config, now, true);
-    if (!gap) {
-      await evaluateDaily(db, config, now);
-      await evaluateNotices(db, config, now);
-    }
+    // The last calls before midnight count towards the day and month they were made in. Only for an hour: a limit
+    // changed later must not warn about a day that is over.
+    const midnight = beijingMidnight(beijingDate(now)).getTime();
+    if (now.getTime() - midnight < 3600000) await evaluateTotals(db, config, new Date(midnight - 1));
+    const gap = await evaluateTotals(db, config, now);
     if (gap) await usageEvent(db, `usage-coverage:${beijingDate(now)}`, "configuration_missing", { reason: gap });
     const open = await db<{ id: string; scope: Scope; opened_at: Date }[]>`SELECT id,scope,opened_at FROM ai.usage_breakers WHERE state='open'`;
     for (const row of open)

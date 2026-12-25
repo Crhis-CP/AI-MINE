@@ -8,6 +8,7 @@ import { chatJson, type ChatJsonOptions } from "../packages/backend/src/provider
 import { environmentModelMetadata } from "../packages/backend/src/providers/model-presets.ts";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
+import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import defaults from "../industry/usage-controls.json" with { type: "json" };
 import { sql, closeDb } from "@amp/backend/db";
 import { sha256 } from "@amp/backend/lib/ids";
@@ -116,7 +117,10 @@ const send = async () => {
 };
 async function charge(key: string, amount: string, opts: Parameters<typeof request>[1] = {}) {
   await price(amount);
-  return paidRequest(request(key, opts), send);
+  const receipt = await paidRequest(request(key, opts), send);
+  // The scheduled run is what adds up the day and the month.
+  await evaluateUsageProtection();
+  return receipt;
 }
 
 test("an empty protection table receives the controlled initial version once and does not overwrite a later change", async () => {
@@ -247,6 +251,18 @@ test("daily cost increases notify without pausing either business lane", async (
   await paidRequest(request("a-again", { capability: "cap-a" }), send);
   await paidRequest(request("policy-still-open", { capability: "cap-c", lane: "policy" }), send);
 });
+test("a call made just before midnight still counts for its own day in the first run after it, not hours later", async () => {
+  await install();
+  await price("200000000");
+  await paidRequest(request("late"), send);
+  const day = beijingDate(new Date()),
+    midnight = beijingMidnight(day).getTime() + 86400000;
+  const days = async () => (await sql`SELECT window_key FROM ai.usage_breakers WHERE trigger='daily_total'`).map((row) => row.window_key);
+  await evaluateUsageProtection(new Date(midnight + 2 * 3600000));
+  assert.deepEqual(await days(), []);
+  await evaluateUsageProtection(new Date(midnight + 5 * 60000));
+  assert.deepEqual(await days(), [day]);
+});
 test("unknown keeps its reservation; known unbilled release adjusts only its amount, and monthly notices never impose a cap", async () => {
   await install();
   await price("150000000");
@@ -257,6 +273,7 @@ test("unknown keeps its reservation; known unbilled release adjusts only its amo
     }),
   );
   const [unknown] = await sql<{ attempt_id: string }[]>`SELECT attempt_id::text FROM ai.usage_attempts WHERE state='unknown'`;
+  await evaluateUsageProtection();
   let notice = (await readUsageProtection()).events.filter((e) => e.kind === "usage_notice");
   assert.equal(notice.length, 1);
   assert.equal(notice[0]!.payload.crossed_through_micros, "100000000");
