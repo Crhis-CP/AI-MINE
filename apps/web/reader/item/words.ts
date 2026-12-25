@@ -4,6 +4,7 @@
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import type { Locale } from "../i18n/locale.ts";
+import { countryName } from "../lib/countries.ts";
 
 const ZH = {
   viewLarger: "查看大图",
@@ -303,8 +304,10 @@ export function jurisdictionLabel(label: string, locale: Locale): string {
   return JURISDICTIONS.find((row) => row.name_zh === label)?.name_en ?? label;
 }
 export type Place = { code: string; label: string; kind?: string };
-/** Names places in the page's language: countries by the runtime's English names, the others by the dictionary's. */
+/** Names places in the page's language; one the site has no name for keeps the one it came with. */
 export function placeNamer(locale: Locale): (place: Place) => string {
-  const countries = locale === "en" && typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
-  return (place) => ((place.kind ?? "country") === "country" ? (countries?.of(place.code) ?? place.label) : jurisdictionLabel(place.label, locale));
+  return ({ code, label }) => {
+    const name = countryName(code, locale);
+    return name === code ? label : name;
+  };
 }
