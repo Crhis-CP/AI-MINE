@@ -5,7 +5,7 @@ import "./setup.ts";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { catchUpReports, composeWeekly, dueDaily, dueWeekly, dueMonthly, editionTime, periodReportQualification } from "@amp/backend/reports/compose";
-import { installModules, serverModules } from "@amp/backend/modules";
+import { refuseWrites } from "./refused-write-fixture.ts";
 import { expectedReportKey } from "../apps/web/reader/report/report-period.ts";
 
 after(async () => {
@@ -28,7 +28,7 @@ test("scheduler and reader agree at Beijing daily, weekly and monthly boundaries
   }
   assert.equal(editionTime("2026-10-12").toISOString(), "2026-10-12T00:00:00.000Z");
 });
-test("catch-up writes current issues while incomplete old periods remain waiting without a retry failure", async (t) => {
+test("catch-up writes current issues while incomplete old periods remain waiting without a retry failure", async () => {
   await sql`INSERT INTO sources(id,name,kind,participation_mode) VALUES('catch-up-test','合成补刊来源','rss','editorial')`;
   for (const day of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 19, 26]) {
     const at = new Date(`2020-01-${String(day).padStart(2, "0")}T12:00Z`);
@@ -54,22 +54,10 @@ test("catch-up writes current issues while incomplete old periods remain waiting
     0,
     "the shared eight-write allowance also covers the current issue",
   );
-  const installed = serverModules();
-  t.after(() => installModules(installed));
-  installModules([
-    ...installed,
-    {
-      name: "fixture-report-failure",
-      on: {
-        reportsChanged: async () => {
-          throw Error("synthetic write failure");
-        },
-      },
-    },
-  ]);
+  const allow = await refuseWrites("BEFORE INSERT ON reports", "NEW.kind = 'daily'");
   await assert.rejects(catchUpReports(new Date("2020-01-27T01:00Z")), /daily:2020-01-27/, "actual write failures still fail the run");
   assert.equal((await sql`SELECT 1 FROM reports WHERE kind='daily' AND key='2020-01-27'`).length, 0);
-  installModules(installed);
+  await allow();
   const receipts = await sql`SELECT id FROM receipts ORDER BY id`;
   await sql`UPDATE reports.reconciliation_jobs SET state='retry',result='waiting',attempts=3,next_attempt_at='2100-01-01T00:00:00Z'
     WHERE kind='weekly' AND key='2020-W03'`;

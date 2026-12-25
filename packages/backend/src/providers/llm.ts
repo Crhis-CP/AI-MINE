@@ -1,13 +1,11 @@
 import { enterModelCircuit, recordModelHealth, modelCircuitKey, type CircuitPermit } from "./circuit.ts";
 import { isConnectFailure, providerRejection } from "./provider-errors.ts";
-import { PRESETS, DEFAULTS } from "@amp/site/models";
+import { PRESETS } from "@amp/site/models";
 import { modelBudgetService, registeredQuotaAliases } from "./model-budget.ts";
 import { modelOutputContract } from "./model-fallback-contract.ts";
 import type { FallbackPermitPort } from "./model-fallback-permit.ts";
 import type { PolicyFallbackContext } from "./model-fallback.ts";
-import { CAPABILITIES } from "../editorial/models.ts";
-import { serverModules } from "../modules.ts";
-import { buildModelCatalog } from "../model-catalog.ts";
+import { capabilities, CAPABILITIES } from "../editorial/models.ts";
 import { RuntimeControlPaused, RuntimeControlStale } from "../operations/lane-controls.ts";
 import type { RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // OpenAI-compatible chat calls, always through receipts. One model is enough: `default` is whatever the
@@ -288,13 +286,10 @@ export function chatRequestBody(
 }
 
 export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): Promise<ChatJsonResult<z.infer<S>>> {
-  const catalog = buildModelCatalog(CAPABILITIES, serverModules(), DEFAULTS);
   const probe = opts.purpose === "model_connection_test";
   if (probe !== !!opts.registeredProbe) throw new Error("Model connection probes require a registered test");
   if (opts.evaluationPrice && opts.usagePurpose !== "evaluation") throw new Error("Only an evaluation may state its own price");
-  if (catalog.blockedPurposes.has(opts.purpose)) throw new Error("Model purpose is disabled by its module declaration");
-  const step = Object.values(catalog.steps).find((c) => c.purposes.includes(opts.purpose));
-  if (step && !step.lane) throw new Error("Model capability requires an explicit lane");
+  const step = Object.values(capabilities()).find((c) => c.purposes.includes(opts.purpose));
   if (step && [opts.policyContext?.lane, opts.runtimeControl?.lane, opts.lane].some((lane) => lane && lane !== step.lane))
     throw new Error("Model capability lane mismatch");
   if (step?.lane === "policy" && (!opts.policyContext || !opts.beforeRequest)) throw new Error("Policy capabilities require the policy gateway");
@@ -302,8 +297,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
   if (probe && !registered) throw new Error("Model connection probes require a validated registered model");
   const spec: ModelSpec | null = registered ? { ...registered, baseUrlEnv: "", apiKeyEnv: "" } : (MODELS[opts.model] ?? null);
   if (!spec) throw new Error(`Unknown model ${opts.model}`);
-  if (step?.vision && (!spec.vision || "messages" in (spec.extra ?? {}) || "model" in (spec.extra ?? {})))
-    throw new Error("This step sends pictures: it needs a model that reads them and leaves the messages as they are");
   if (!config.modelCallsEnabled) throw new Error("Model calls are disabled (MODEL_CALLS_ENABLED=false)");
   const baseUrl = registered?.baseUrl ?? credential("models", spec.baseUrlEnv);
   const apiKey = registered?.apiKey ?? credential("models", spec.apiKeyEnv);

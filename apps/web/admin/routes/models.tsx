@@ -46,7 +46,6 @@ interface Models {
     label: string;
     env: string;
     defaultModel: string;
-    vision: boolean;
     routeRevision: number;
     unevaluated: boolean;
     current: { model: string; source: "admin" | "env" | "default" };
@@ -229,114 +228,109 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
 
       <ModelFallbacks data={m.fallbacks} manage={!!me.modelsManage || !!me.owner} onChange={changeFallback} />
       <div className="grid gap-5">
-        {m.capabilities.map((c) => {
-          const total = c.usage.reduce((a, u) => a + u.calls, 0);
-          return (
-            <Card
-              key={c.key}
-              title={
-                <span className="inline-flex flex-wrap items-center gap-2">
-                  {c.label}
-                  <span className="font-mono text-[12px] font-normal text-ink-3">{modelLabel(c.current.model)}</span>
-                  <Badge tone={c.current.source === "admin" ? "accent" : "muted"}>{SOURCE_LABEL[c.current.source]}</Badge>
-                  {c.unevaluated && <Badge tone="muted">未附对比评测</Badge>}
-                  {me.owner && c.key === "score" && (
-                    <a href="#selection-standard" className="text-[12px] font-normal text-accent underline">
-                      评分标准与校准记录
-                    </a>
-                  )}
-                </span>
-              }
-              right={
-                <Button
-                  size="sm"
-                  disabled={!me.modelsManage && !me.owner}
-                  onClick={() => {
-                    setTarget(c);
-                    setChoice(c.current.source === "admin" ? c.current.model : "__default");
-                  }}
-                >
-                  切换
-                </Button>
-              }
-              pad={false}
-            >
-              {c.usage.length ? (
-                <DataTable
-                  dense
-                  rows={c.usage}
-                  rowKey={(u) => `${u.service}|${u.currency}|${u.purpose}|${u.model}|${u.promptVersion}`}
-                  columns={[
-                    {
-                      key: "m",
-                      label: "模型",
-                      render: (u) => (
-                        <div>
-                          <span className="whitespace-nowrap font-mono text-[12px]">{u.model}</span>
-                          {u.serviceName && <div className="text-[11.5px] text-ink-3">{u.serviceName}</div>}
-                        </div>
-                      ),
+        {m.capabilities.map((c) => (
+          <Card
+            key={c.key}
+            title={
+              <span className="inline-flex flex-wrap items-center gap-2">
+                {c.label}
+                <span className="font-mono text-[12px] font-normal text-ink-3">{modelLabel(c.current.model)}</span>
+                <Badge tone={c.current.source === "admin" ? "accent" : "muted"}>{SOURCE_LABEL[c.current.source]}</Badge>
+                {c.unevaluated && <Badge tone="muted">未附对比评测</Badge>}
+                {me.owner && c.key === "score" && (
+                  <a href="#selection-standard" className="text-[12px] font-normal text-accent underline">
+                    评分标准与校准记录
+                  </a>
+                )}
+              </span>
+            }
+            right={
+              <Button
+                size="sm"
+                disabled={!me.modelsManage && !me.owner}
+                onClick={() => {
+                  setTarget(c);
+                  setChoice(c.current.source === "admin" ? c.current.model : "__default");
+                }}
+              >
+                切换
+              </Button>
+            }
+            pad={false}
+          >
+            {c.usage.length ? (
+              <DataTable
+                dense
+                rows={c.usage}
+                rowKey={(u) => `${u.service}|${u.currency}|${u.purpose}|${u.model}|${u.promptVersion}`}
+                columns={[
+                  {
+                    key: "m",
+                    label: "模型",
+                    render: (u) => (
+                      <div>
+                        <span className="whitespace-nowrap font-mono text-[12px]">{u.model}</span>
+                        {u.serviceName && <div className="text-[11.5px] text-ink-3">{u.serviceName}</div>}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "v",
+                    label: "提示版本",
+                    render: (u) => <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3">{u.promptVersion ?? "—"}</span>,
+                  },
+                  { key: "p", label: "用途", render: (u) => <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3">{u.purpose}</span> },
+                  { key: "c", label: "调用", align: "right", render: (u) => num(u.calls) },
+                  {
+                    key: "ok",
+                    label: "成功率",
+                    align: "right",
+                    render: (u) => {
+                      const rate = u.calls ? u.ok / u.calls : 0;
+                      return (
+                        <span
+                          className={rate < 0.95 ? "text-hot" : ""}
+                          title={`失败 ${u.failed} · 结果未知 ${u.unknown}`}
+                        >{`${Math.round(rate * 1000) / 10}%`}</span>
+                      );
                     },
-                    {
-                      key: "v",
-                      label: "提示版本",
-                      render: (u) => <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3">{u.promptVersion ?? "—"}</span>,
-                    },
-                    { key: "p", label: "用途", render: (u) => <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3">{u.purpose}</span> },
-                    { key: "c", label: "调用", align: "right", render: (u) => num(u.calls) },
-                    {
-                      key: "ok",
-                      label: "成功率",
-                      align: "right",
-                      render: (u) => {
-                        const rate = u.calls ? u.ok / u.calls : 0;
-                        return (
-                          <span
-                            className={rate < 0.95 ? "text-hot" : ""}
-                            title={`失败 ${u.failed} · 结果未知 ${u.unknown}`}
-                          >{`${Math.round(rate * 1000) / 10}%`}</span>
-                        );
-                      },
-                    },
-                    {
-                      key: "l",
-                      label: "耗时 p50 / p95",
-                      align: "right",
-                      render: (u) => <span className="whitespace-nowrap">{`${secs(u.p50)} / ${secs(u.p95)}`}</span>,
-                    },
-                    {
-                      key: "t",
-                      label: "输入 / 输出 token",
-                      align: "right",
-                      render: (u) => <span className="whitespace-nowrap">{`${num(u.tokensIn)} / ${num(u.tokensOut)}`}</span>,
-                    },
-                    {
-                      key: "$",
-                      label: "费用",
-                      align: "right",
-                      render: (u) => (
-                        <div className="whitespace-nowrap">
-                          {u.actualCost !== null && <div>实际 {usageMoney(u.actualCost, u.currency)}</div>}
-                          {u.estimate && (
-                            <div title="仅汇总调用时保存的估算金额；缺失费用不按当前价格补算，估算不等同供应商账单">
-                              估算 ≈ {usageMoney(u.estimate.amount, u.estimate.currency)}
-                            </div>
-                          )}
-                          {u.actualCost === null && !u.estimate && <span className="text-ink-4">费用待核对</span>}
-                          {!!u.unpricedCalls && <div className="text-[11.5px] text-ink-3">{num(u.unpricedCalls)} 次费用记录不完整，待核对</div>}
-                        </div>
-                      ),
-                    },
-                  ]}
-                />
-              ) : (
-                <Empty>
-                  {m.days} 天内没有调用{total === 0 && c.vision ? "（只在有图片时使用）" : ""}
-                </Empty>
-              )}
-            </Card>
-          );
-        })}
+                  },
+                  {
+                    key: "l",
+                    label: "耗时 p50 / p95",
+                    align: "right",
+                    render: (u) => <span className="whitespace-nowrap">{`${secs(u.p50)} / ${secs(u.p95)}`}</span>,
+                  },
+                  {
+                    key: "t",
+                    label: "输入 / 输出 token",
+                    align: "right",
+                    render: (u) => <span className="whitespace-nowrap">{`${num(u.tokensIn)} / ${num(u.tokensOut)}`}</span>,
+                  },
+                  {
+                    key: "$",
+                    label: "费用",
+                    align: "right",
+                    render: (u) => (
+                      <div className="whitespace-nowrap">
+                        {u.actualCost !== null && <div>实际 {usageMoney(u.actualCost, u.currency)}</div>}
+                        {u.estimate && (
+                          <div title="仅汇总调用时保存的估算金额；缺失费用不按当前价格补算，估算不等同供应商账单">
+                            估算 ≈ {usageMoney(u.estimate.amount, u.estimate.currency)}
+                          </div>
+                        )}
+                        {u.actualCost === null && !u.estimate && <span className="text-ink-4">费用待核对</span>}
+                        {!!u.unpricedCalls && <div className="text-[11.5px] text-ink-3">{num(u.unpricedCalls)} 次费用记录不完整，待核对</div>}
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            ) : (
+              <Empty>{m.days} 天内没有调用</Empty>
+            )}
+          </Card>
+        ))}
       </div>
 
       <div className="mt-5">
@@ -456,17 +450,15 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
             <option value="__default">恢复默认（当前部署模型）</option>
             {(m.families ?? []).map((family) => (
               <optgroup key={family.id} label={family.label}>
-                {family.presets
-                  .filter((preset) => !target?.vision || preset.vision)
-                  .map((preset) => (
-                    <option key={preset.key} value={preset.key} disabled={!preset.ready}>
-                      {preset.ready ? `${preset.key}（${preset.model ?? preset.service}）` : `${preset.key}（内置，尚未接入）`}
-                    </option>
-                  ))}
+                {family.presets.map((preset) => (
+                  <option key={preset.key} value={preset.key} disabled={!preset.ready}>
+                    {preset.ready ? `${preset.key}（${preset.model ?? preset.service}）` : `${preset.key}（内置，尚未接入）`}
+                  </option>
+                ))}
               </optgroup>
             ))}
             {m.registry?.connections
-              .filter((x) => x.enabled && x.test_status === "passed" && (!target?.vision || x.vision))
+              .filter((x) => x.enabled && x.test_status === "passed")
               .map((x) => (
                 <option key={x.id} value={x.key}>
                   {x.name} · {x.model}

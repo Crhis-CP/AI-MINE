@@ -1,6 +1,5 @@
 import { PhoneBar } from "../lists/PhoneBar.tsx";
 import { localizedFrom, useTr } from "../i18n/index.ts";
-import { BrandMark } from "../lists/BrandMark.tsx";
 import { apiFetch } from "../../shared/http.ts";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { SITE } from "@amp/industry/site";
@@ -114,7 +113,14 @@ export default function TopicPage() {
       <header className="pb-4 pt-5 lg:pt-1">
         <div className="flex items-start justify-between gap-4">
           <h1 data-page-title="" className="flex items-center gap-2.5 text-[22px] font-bold leading-[1.35] text-ink">
-            {topic.brand && <BrandMark brand={topic.brand} size={32} />}
+            {topic.brand && (
+              <span
+                aria-hidden="true"
+                className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[9px] border border-line bg-accent-soft text-[13px] text-accent"
+              >
+                {topic.brand.monogram}
+              </span>
+            )}
             {topic.name}
           </h1>
           <span className="hidden pt-2 lg:block">

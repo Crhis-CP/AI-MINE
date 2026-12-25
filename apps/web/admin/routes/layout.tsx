@@ -1,4 +1,6 @@
+import type { AdminNavigationCounts } from "@amp/contracts/http/private";
 import { SITE } from "@amp/industry/site";
+import type { z } from "zod";
 import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { redirect, Await, NavLink, Outlet, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
 import type { Route } from "./+types/layout";
@@ -8,7 +10,7 @@ import type { AdminMe } from "../parts/action.ts";
 import { Toaster } from "../parts/toast.tsx";
 import { adminGet } from "../lib/admin.server.ts";
 
-type Counts = import("@amp/contracts/modules").ModuleNavigationCounts;
+type Counts = Partial<z.infer<typeof AdminNavigationCounts>>;
 
 export async function loader({ request }: Route.LoaderArgs) {
   const me = await adminGet<AdminMe>(request, "/api/admin/me");

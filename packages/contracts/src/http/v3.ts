@@ -1,6 +1,5 @@
 import { ReportReading } from "./report-reading.ts";
 import { z } from "zod";
-import { ModuleNotice } from "./module-outputs.ts";
 import { TimeAssertion } from "../time-assertion.ts";
 import { postMediaSourceSet, postMediaUrl } from "./media.ts";
 import { CATEGORY_FILTER_KEYS } from "../taxonomy.ts";
@@ -677,6 +676,8 @@ export const V3StoryDevelopments = z.strictObject({
   ),
   next_cursor: text.nullable(),
 });
+/** Part of the published contract: any answer may carry a note of the site's beside its content. None does now. */
+const ModuleNotice = z.record(z.string(), z.unknown());
 const response = (body: z.ZodObject) => ({
   200: body.safeExtend({ module_notice: ModuleNotice.optional() }),
   304: z.undefined(),
@@ -802,6 +803,7 @@ export const v3Routes = {
   v3PolicyReport: route("v3PolicyReport", "/policies/reports/:id", PolicyReport, PolicyReportDetailQuery),
 };
 export const v3Schemas = {
+  ModuleNotice,
   V3Problem,
   V3ItemCard,
   V3Items,

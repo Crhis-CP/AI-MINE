@@ -24,7 +24,6 @@ import { readDigestDetail, storyStatusFor } from "../events/digest.ts";
 import { TITLE_KEY_MIN_CHARS, titleKey } from "../events/relate.ts";
 import { siteUrl, storyUrl } from "./links.ts";
 import { readerAnchor } from "./source-time.ts";
-import { serverModules } from "../modules.ts";
 import { SITE } from "@amp/industry/site";
 import { beijingDate } from "@amp/contracts/time";
 
@@ -661,21 +660,6 @@ export async function loadHot(): Promise<HotResponse> {
 // v1 shapes (ranks and counts only; no heat values)
 // ---------------------------------------------------------------------------
 
-function v1StoryLink(publicId: string, api = false): string {
-  const path = api ? `/api/v1/stories/${publicId}` : `/story/${publicId}`;
-  for (const module of serverModules()) {
-    const value = module.storyOrigin?.();
-    if (value === null || value === undefined || value === "") continue;
-    if (typeof value !== "string" || !URL.canParse(value) || [...value].some((character) => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127))
-      throw new Error("Invalid module story origin");
-    const url = new URL(value);
-    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
-      throw new Error("Invalid module story origin");
-    return `${url.origin}${path}`;
-  }
-  return siteUrl(path);
-}
-
 /** The public API, MCP and RSS keep the top 10; the web page lists every qualified event (TASK-0642). */
 export const V1_HOT_LIMIT = 10;
 
@@ -688,7 +672,7 @@ export async function v1HotTopics() {
     source: { name: e.representativeSource ?? e.sourceNames[0] ?? SITE.name },
     links: {
       original: e.representativeUrl ?? storyUrl(e.storyPublicId),
-      story: v1StoryLink(e.storyPublicId),
+      story: storyUrl(e.storyPublicId),
     },
     sourceCount: e.sourceCount,
     signalCount: e.signalCount,
@@ -709,7 +693,7 @@ export async function v1Story(storyId: number) {
     publicId: r.public_id,
     title: r.title,
     relation: r.relation,
-    links: { api: v1StoryLink(r.public_id, true) },
+    links: { api: siteUrl(`/api/v1/stories/${r.public_id}`) },
   }));
   return {
     schemaVersion: 1 as const,
