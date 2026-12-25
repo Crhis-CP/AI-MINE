@@ -4,8 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { type LinkProps, PrefetchPageLinks, Link as RouterLink, useHref, useLocation, useNavigation } from "react-router";
 
 const GOING = "[data-going]";
+/** The address of a link pressed by a key. */
+let byKey: string | null = null;
 /** Nothing is on its way any more. */
 export const letGo = (): void => {
+  byKey = null;
   for (const link of document.querySelectorAll(GOING)) link.removeAttribute("data-going");
 };
 export function Link({ onClick, ...props }: LinkProps) {
@@ -18,6 +21,7 @@ export function Link({ onClick, ...props }: LinkProps) {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || pressed.target) return;
         letGo();
         pressed.setAttribute("data-going", "");
+        if (event.detail === 0) byKey = pressed.getAttribute("href");
       }}
     />
   );
@@ -29,8 +33,25 @@ export function useLetGo(): void {
   const { key } = useLocation();
   // biome-ignore lint/correctness/useExhaustiveDependencies: each arrival, too, when nothing had to be waited for.
   useEffect(() => {
-    if (!going) letGo();
+    if (going) return;
+    const address = byKey;
+    letGo();
+    if (!address || document.activeElement !== document.body) return;
+    // Where the page has the same link again, such as the tab that led to it, the keys go on from there.
+    const links = [...document.querySelectorAll<HTMLElement>("#main a")];
+    links.find((link) => link.getAttribute("href") === address && link.getClientRects().length)?.focus({ preventScroll: true });
   }, [going, key]);
+  // Left for a page of the old reader and put back by the browser as it was, it is still on its way there. A step in
+  // the history that leads to where the reader is ends that.
+  useEffect(() => {
+    const back = ({ persisted }: PageTransitionEvent) => {
+      if (!persisted) return;
+      letGo();
+      if (going) window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, [going]);
 }
 
 /** A press can anticipate navigation; hovering or scrolling past a link cannot. `to` is a site path in the page's language. */

@@ -2,7 +2,7 @@
 // out of it, it comes a little from the side on a phone. It is on the page from its first moment, so a reader in a hurry
 // is never held up by it: only its look arrives, not the page.
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useNavigationType } from "react-router";
 import { basePath } from "../i18n/locale.ts";
 import { appear, EASE, still, TIME } from "./motion.ts";
 
@@ -38,6 +38,7 @@ export function blocks(el: Element, bars = false): Element[] {
 export function usePageChange<T extends HTMLElement>(): RefObject<T | null> {
   const page = useRef<T>(null);
   const { pathname } = useLocation();
+  const popped = useNavigationType() === "POP";
   const last = useRef({ pathname, step: 0 });
   const turned = useRef<{ back: boolean; shown: boolean } | null>(null);
   useEffect(() => {
@@ -47,9 +48,11 @@ export function usePageChange<T extends HTMLElement>(): RefObject<T | null> {
     window.addEventListener("popstate", note);
     return () => window.removeEventListener("popstate", note);
   }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: how the page was reached is asked when it is there.
   useLayoutEffect(() => {
     const from = last.current.pathname;
-    const pop = turned.current;
+    // A Back that stayed on the page, or only put a layer away, says nothing about a link pressed after it.
+    const pop = popped ? turned.current : null;
     last.current = { pathname, step: Number(window.history.state?.idx ?? 0) };
     turned.current = null;
     if (same(from) === same(pathname)) return;
