@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { groupArticle, GroupingSupersededError } from "@amp/backend/events/group";
+import { groupArticle } from "@amp/backend/events/group";
+import { GroupingSupersededError } from "@amp/backend/events/grouping-store";
 import { stopBoss } from "@amp/backend/jobs/queue";
 
 after(async () => {

@@ -3,7 +3,7 @@
 // has none) is the dedupe identity per target. Old, backfilled or silenced items are never pushed.
 import { sql, type Db } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
-import { deliverContent } from "./deliver.ts";
+import type { DeliveryRequest } from "./deliver.ts";
 import { selectedDeliveryCandidate, type SelectedDeliveryCandidate } from "@amp/backend/publication/detail";
 import { itemUrl } from "../publication/links.ts";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
@@ -40,11 +40,11 @@ function card(candidate: SelectedDeliveryCandidate) {
   };
 }
 
-// Manual recovery supplies its single-target claim while sharing all current eligibility and card logic.
-export async function pushSelected(
+/** Whether the article may be pushed now, and its card; `deliver` sends it. A manual retry sends to its one target. */
+export async function selectedPush(
   articleId: string,
-  now: Date | undefined = undefined,
-  deliver: typeof deliverContent = deliverContent,
+  now: Date | undefined,
+  deliver: (request: DeliveryRequest) => Promise<Array<{ target: string; status: string }>>,
   db: Db = sql,
 ): Promise<PushOutcome> {
   let leasedTitle: string | null = null;

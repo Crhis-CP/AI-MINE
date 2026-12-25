@@ -4,10 +4,13 @@ import { after, afterEach, before, test } from "node:test";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { completeMaterialGrouping } from "../packages/backend/src/content/grouping.ts";
-import { compareReportGroup, readReportIdentityDecision, detachArticleFromFactTx, requestArticleRegroup } from "@amp/backend/events/group";
+import { compareReportGroup } from "@amp/backend/events/report-groups";
+import { readReportIdentityDecision } from "@amp/backend/events/report-pairs";
+import { detachArticleFromFactTx, requestArticleRegroup } from "@amp/backend/events/group";
 import { recoverReportGroupings } from "../packages/backend/src/events/report-groups.ts";
-import { readReportGroupMembers } from "@amp/backend/publication/groups";
-import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
+import { readReportGroupMembers } from "@amp/backend/publication/report-groups";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { saveSourcePolicy } from "@amp/backend/admin/sources";
 import { ensureQueue, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { recoverUnknownOnce } from "../packages/backend/src/providers/unknown-recovery.ts";
 import { changeSystemLaneControl, laneControlHolderRevisions } from "@amp/backend/operations/lane-controls";
@@ -195,7 +198,7 @@ test("invalid report evidence retains its paid answer across retries, reverse co
         "--input-type=module",
         "-e",
         `await import('./tests/setup.ts');
-      const {compareReportGroup}=await import('@amp/backend/events/group');const {closeDb}=await import('@amp/backend/db');
+      const {compareReportGroup}=await import('@amp/backend/events/report-groups');const {closeDb}=await import('@amp/backend/db');
       try {console.log((await compareReportGroup(process.argv[1])).state);} catch(error){console.log(error.constructor.name);process.exitCode=1;} finally {await closeDb();}`,
         b,
       ],
@@ -241,7 +244,7 @@ test("unknown receipts wait across restarts and resume through the existing boun
       "--input-type=module",
       "-e",
       `await import('./tests/setup.ts');
-    const {compareReportGroup}=await import('@amp/backend/events/group');const {closeDb}=await import('@amp/backend/db');
+    const {compareReportGroup}=await import('@amp/backend/events/report-groups');const {closeDb}=await import('@amp/backend/db');
     try {await compareReportGroup(process.argv[1]);process.exitCode=1;} catch(error){console.log(error.constructor.name);} finally {await closeDb();}`,
       b,
     ],

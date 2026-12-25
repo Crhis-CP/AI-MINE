@@ -2,7 +2,10 @@
 // (industry/topics.json) are built on.
 import { CATEGORY_TAGS, ENTITIES, ENTITY_TAGS, TAG_SYNONYMS, TOPIC_TAGS } from "@amp/industry/taxonomy";
 
-export { CATEGORY_TAGS, ENTITIES, ENTITY_TAGS, ITEM_TYPES, TOPIC_TAGS } from "@amp/industry/taxonomy";
+// analysis-layout.ts takes its words from here. It is left as it is, to the byte: deploy/release-one.sh compares it with
+// the running copy, and a difference asks for the score standard to be confirmed again.
+export { CATEGORY_TAGS, ENTITIES, ENTITY_TAGS, TOPIC_TAGS } from "@amp/industry/taxonomy";
+export { MINING_CATEGORY_GUIDE as CATEGORY_GUIDE } from "@amp/industry/mining-taxonomy";
 
 const ALLOWED_TAGS = new Set<string>([...CATEGORY_TAGS, ...TOPIC_TAGS, ...ENTITY_TAGS]);
 
@@ -26,9 +29,6 @@ export function normalizeTags(v: unknown, opts: { max?: number } = {}): string[]
   const category = categoryIndex >= 0 ? tags[categoryIndex]! : null;
   return [...(category ? [category] : []), ...tags.filter((t) => !isCategory(t))].slice(0, max);
 }
-
-/** The category guide the structure step reads: one line per category. */
-export { MINING_CATEGORY_GUIDE as CATEGORY_GUIDE } from "@amp/industry/mining-taxonomy";
 
 const identityKey = (value: string) => value.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, "");
 /** Exact known identity or alias. A name mentioned in prose does not prove publisher ownership. */

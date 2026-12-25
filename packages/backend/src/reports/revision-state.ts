@@ -2,9 +2,8 @@ import { addDays } from "@amp/contracts/time";
 import { sql, type Db } from "../db.ts";
 import { ackReportChangeNotifications, reportChangeNotifications } from "@amp/backend/publication/groups";
 import { ensureQueue } from "../jobs/queue.ts";
-import { enqueueJob } from "../jobs/module-queues.ts";
-import { dependentPeriods, periodWindow, periodDueAt, type ReportKind } from "./periods.ts";
-import { dueDaily, dueMonthly, dueWeekly } from "./compose.ts";
+import { enqueueJob } from "../jobs/typed-queue.ts";
+import { dependentPeriods, periodWindow, periodDueAt, type ReportKind, dueDaily, dueMonthly, dueWeekly } from "./periods.ts";
 
 export const RECONCILE_QUEUE = "reports.reconcile";
 export const ensureReconciliationQueue = () => ensureQueue(RECONCILE_QUEUE, { policy: "exclusive", retryLimit: 0, expireInSeconds: 900 });

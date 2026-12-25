@@ -1,5 +1,4 @@
 import { identitySql as sql, type Db } from "../db.ts";
-import type { AdminPrincipal } from "./auth.ts";
 
 export class AccountPermissionDenied extends Error {
   readonly statusCode = 403;
@@ -54,4 +53,19 @@ export async function requireCapability(principal: AdminPrincipal, capability: s
 }
 export async function requireOwner(principal: AdminPrincipal, db?: Db) {
   await requireCapability(principal, "owner", db);
+}
+
+export interface AdminPrincipal {
+  userId: number | null;
+  name: string;
+  csrf: string;
+  dev: boolean;
+  accessRevision?: number | null;
+  mustChangePassword?: boolean;
+  /** Set only while resolving an authenticated session; never accepted from an HTTP request body. */
+  legacySharedOperator?: boolean;
+}
+
+export function actorOf(p: AdminPrincipal): string {
+  return p.dev ? `dev:${p.name}` : `admin:${p.userId}`;
 }

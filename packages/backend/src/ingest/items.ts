@@ -3,7 +3,7 @@
 // backfill never count as today's news and are never pushed. Unknown sources are created isolated,
 // awaiting an operator.
 import { sql } from "../db.ts";
-import { readSourceDateContext, recordSourceCollectionSuccess } from "@amp/backend/admin/sources";
+import { readSourceDateContext, recordSourceCollectionSuccess } from "../sources/store.ts";
 import { requireRuntimeRunning, assertRuntimeControl } from "../operations/lane-controls.ts";
 import { upsertMaterial } from "../content/materials.ts";
 import { queueProcessing } from "../jobs/content.ts";

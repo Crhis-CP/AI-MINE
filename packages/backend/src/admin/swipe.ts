@@ -2,15 +2,16 @@
 // (“is this worth a global mining investor's time?”), three answers. Dealing and answering only write the
 // two swipe tables; nothing here publishes, withdraws, re-scores or changes a selection rule.
 import { createHash } from "node:crypto";
-import { swipeJudgments, type SwipeJudgment } from "@amp/backend/editorial/analyze";
+import { swipeJudgments, type SwipeJudgment } from "../enrichment/records.ts";
 import { prefilterAuditMaterialCopies, prefilterAuditMaterialSources } from "@amp/backend/content/materials";
 import { prefilterAuditExclusions } from "@amp/backend/admin/content";
-import { newsAuditSourceNames } from "@amp/backend/admin/sources";
+import { newsAuditSourceNames } from "../sources/store.ts";
 import { addDays, beijingDate } from "@amp/contracts/time";
 import { SwipeAnswer, SwipeAnswerRequest, SwipeDealRequest, SwipeDeck } from "@amp/contracts/http/private";
 import type { z } from "zod";
 import { sql, type Db } from "../db.ts";
-import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
+import { audit } from "../identity/audit.ts";
+import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
 import { selectionCommand, SelectionConflict } from "./selectbench-state.ts";
 
 /** About ten minutes at a few seconds a card. */

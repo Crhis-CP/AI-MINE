@@ -19,7 +19,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { credential } from "@amp/backend/config";
 import { promptVersion } from "@amp/backend/editorial/prompts";
-import { MODELS } from "@amp/backend/providers/llm";
+import { MODELS } from "@amp/backend/providers/model-presets";
 import type { ChainOptions } from "../modules/policy/backend/exam-chain.ts";
 import { examPage, examPorts, type ExamSource } from "../modules/policy/backend/exam-page.ts";
 import { originalText } from "../modules/policy/backend/pipeline/exam/original-text.ts";

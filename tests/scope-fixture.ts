@@ -5,7 +5,7 @@ export const scopeOutput = { prefilter: { label: "PASS", reason: "合成范围�
 
 import { randomUUID } from "node:crypto";
 import { sql as runtimeSql } from "@amp/backend/db";
-import { loadAnalyzeInput } from "@amp/backend/editorial/analyze";
+import { loadAnalyzeInput } from "@amp/backend/editorial/input";
 import { prefilterUser, PREFILTER_SYSTEM } from "@amp/backend/editorial/writing";
 import { sha256 } from "@amp/backend/lib/ids";
 

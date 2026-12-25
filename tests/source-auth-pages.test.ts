@@ -2,10 +2,11 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { readSourceDateContext } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
 import { extractFromUrl, readable } from "@amp/backend/content/extract";
 import { fromHtml, fromMarkdown } from "@amp/backend/sources/web-list";
-import { withSourceCrawl, CrawlDeferred } from "../packages/backend/src/acquisition/crawl.ts";
+import { withSourceCrawl } from "../packages/backend/src/acquisition/crawl.ts";
+import { CrawlDeferred } from "../packages/backend/src/acquisition/pacing.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
 after(closeDb);

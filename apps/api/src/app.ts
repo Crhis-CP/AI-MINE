@@ -11,7 +11,7 @@ import { config, credential } from "@amp/backend/config";
 import { keepPublicAnswers } from "./http/kept.ts";
 import { publicReadLimiter } from "./http/public-limits.ts";
 import { sql } from "@amp/backend/db";
-import { autoUpdateHealth } from "@amp/backend/operations/lane-controls";
+import { autoUpdateHealth } from "@amp/backend/operations/auto-update";
 import { registerSite } from "./routes/site.ts";
 import { registerOg } from "./routes/og.ts";
 import { registerAdminAuth } from "./routes/admin-auth.ts";

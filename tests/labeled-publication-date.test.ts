@@ -3,7 +3,7 @@ import http from "node:http";
 import { test } from "node:test";
 import { beijingDate } from "@amp/contracts/time";
 import { config } from "@amp/backend/config";
-import { decideTimeline } from "@amp/backend/content/materials";
+import { decideTimeline } from "@amp/backend/content/timeline";
 import { labeledPublicationInstant, readLabeledPublicationDate } from "../packages/backend/src/sources/labeled-date.ts";
 import { fetchDetail } from "@amp/backend/sources/web-list";
 

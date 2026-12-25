@@ -18,7 +18,7 @@ export function startHeartbeat(role: string): NodeJS.Timeout {
   return timer;
 }
 
-/** A process that has not beaten for this long is taken to be down (the runs view uses the same three minutes). */
+/** A process that has not beaten for this long is taken to be down. */
 export const STALE_HEARTBEAT_MS = 3 * 60_000;
 
 /** Each process role's last beat, for the admin overview (TASK-0775): read-only, one settings row per role. */

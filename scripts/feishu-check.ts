@@ -2,7 +2,7 @@
 // is in, and says in plain words what is missing. Read-only, no database; only --send, which sends one test message to the alert chat, shows
 // that alerts get through. It never prints the App Secret, the tenant token or request headers. Run it on the server as a deployment step:
 //   docker compose run --rm --no-deps worker node scripts/feishu-check.ts [--send]
-import { feishuSettingsSummary, listBotChats, sendAlert } from "@amp/backend/notify/deliver";
+import { feishuSettingsSummary, listBotChats, sendAlert } from "@amp/backend/notify/feishu";
 
 const USAGE = "用法：node scripts/feishu-check.ts [--send]";
 

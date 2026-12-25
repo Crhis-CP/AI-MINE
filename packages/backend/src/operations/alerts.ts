@@ -1,7 +1,5 @@
 import { ACCOUNT_OUT_SQL, accountOutOfMoney } from "../providers/provider-errors.ts";
 import { BALANCE_FLOOR_YUAN, BALANCE_WARN_DAYS, lowBalances } from "../providers/account-balance.ts";
-// The worker schedules the reading through this module: the backend package takes no new exports.
-export { readAccountBalances } from "../providers/account-balance.ts";
 import { OFF_PEAK_WAIT } from "../providers/peak-hours.ts";
 // Operations alerts. The person reading them is the site owner, not an engineer: each
 // message says what readers see, whether it heals by itself and what, if anything, the owner must do.
@@ -15,18 +13,16 @@ import { manualReviewExceptions } from "@amp/backend/admin/content";
 import { laneControlFindings, runtimeControlSnapshot } from "./lane-controls.ts";
 import { autoUpdateFindings } from "./auto-update.ts";
 import { addDays, beijingDate, beijingMidnight, beijingTime, isoWeekLabel } from "@amp/contracts/time";
-import { sourceIdsOnLane } from "../admin/sources.ts";
+import { sourceIdsOnLane } from "../sources/store.ts";
 import { bodyReaderConfiguration, sourceCollectionEnabled } from "../config.ts";
 import { readSourceTargetEvidence } from "@amp/backend/sources/evidence";
 import { sql } from "../db.ts";
 import { beijingDay, beijingStamp, duration, formatAlert, formatRecovery, sendAlert, type Finding, type Level } from "../notify/feishu.ts";
-import { loadReport, type ReportKind } from "../publication/reports.ts";
+import { loadReport } from "../publication/reports.ts";
+import type { ReportKind } from "@amp/contracts/site";
 import { dailyReportQualification, periodReportQualification } from "../reports/compose.ts";
 import { loadHot } from "../publication/stories.ts";
 import { backupConfigured } from "./backup.ts";
-
-// The metal price runs, for TASK-0076's check script: the backend's entries are frozen, so they go out through this one.
-export { readMetalPriceRuns, type MetalPriceRuns, type MetalPriceSourceRecord } from "./metal-price-runs.ts";
 
 const REPEAT_MS: Record<Exclude<Level, "digest">, number> = { now: 3600_000, today: 24 * 3600_000 };
 

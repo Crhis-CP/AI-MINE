@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { routes } from "@amp/contracts/http/private";
 import { adminHandler } from "@amp/backend/admin/http";
-import { actorOf, requireOwner } from "@amp/backend/admin/auth";
+import { actorOf, requireOwner } from "@amp/backend/identity/access";
 import { sendProblem } from "@amp/backend/http";
 import { changeAdminPolicyPublication, listAdminPolicies } from "./admin.ts";
 

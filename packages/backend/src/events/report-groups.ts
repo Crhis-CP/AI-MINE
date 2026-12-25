@@ -1,31 +1,25 @@
-import { ReportIdentityDecision, ReportMaterialBinding, type ReportGroupDecisionReader } from "@amp/contracts/site";
+import { projectReportGroup, readReportGroupCandidates, readReportGroupMembers, ReportGroupNotPublic } from "../publication/report-groups.ts";
+import { relationInput } from "./relation-input.ts";
+import { GroupingSupersededError } from "./grouping-store.ts";
+import { ReportIdentityDecision, type ReportMaterialBinding } from "@amp/contracts/site";
 import { z } from "zod";
 import { sql, type Db } from "../db.ts";
-import { sha256, stableJson } from "../lib/ids.ts";
-import { promptVersion, promptText } from "../editorial/prompts.ts";
-import { newsMaterialBindings, newsRelationMaterials, lockNewsModelMaterials } from "@amp/backend/content/materials";
-import { confirmedGroupingMaterials } from "../content/grouping.ts";
-import {
-  evaluateSourcePolicy,
-  readCurrentSourcePolicy,
-  readSourceDateContext,
-  lockCurrentSourcePolicies,
-  activeNewsSourceIds,
-} from "@amp/backend/admin/sources";
-import { fetchItemsByIds } from "@amp/backend/publication/groups";
-import { readGroupingEvidencePublications } from "@amp/backend/publication/publish";
+import { stableJson } from "../lib/ids.ts";
+import { promptText } from "../editorial/prompts.ts";
+import { lockNewsModelMaterials } from "@amp/backend/content/materials";
+import { lockCurrentSourcePolicies } from "../sources/permission-store.ts";
+import { activeNewsSourceIds } from "../sources/store.ts";
 import { config } from "../config.ts";
 import { chatJson, ModelOutputError } from "../providers/llm.ts";
 import { ModelContentFiltered } from "../providers/model-fallback.ts";
 import { completeReceipt, receiptWaitingForRecovery } from "../providers/receipts.ts";
 import { requireRuntimeRunning, assertRuntimeControl, RuntimeControlPaused } from "../operations/lane-controls.ts";
-import { modelFor } from "../editorial/models.ts";
-import { GROUP_BODY_CHARS, LEXICAL_RECALL_MIN, RECALL_TOP_FACTS, lexicalSimilarity, reportText, type ReportView } from "./relate.ts";
+import { modelFor } from "../providers/capabilities.ts";
+import { LEXICAL_RECALL_MIN, RECALL_TOP_FACTS, lexicalSimilarity, reportText, type ReportView } from "./relate.ts";
 import { QUEUES } from "../jobs/queue.ts";
-import { enqueueJob, activeGroupingArticleIds } from "../jobs/module-queues.ts";
-
-export const reportGroupRecipe = () => promptVersion("report-group-identity");
-const bindingHash = (article: ReportMaterialBinding, anchor: ReportMaterialBinding) => sha256(stableJson([article, anchor]));
+import { enqueueJob } from "../jobs/typed-queue.ts";
+import { activeGroupingArticleIds } from "../jobs/module-queues.ts";
+import { reportGroupRecipe, bindingHash, currentMaterials, type Material, pairInput, inputFingerprint, readReportIdentityDecision } from "./report-pairs.ts";
 const RECALL_DAYS = 14;
 const RECALL_LIMIT = 1000;
 const ANCHORS_PER_RUN = 3;
@@ -41,139 +35,6 @@ export type ReportGroupOutcome = "not_public" | "unusable_answer" | "superseded"
 export const REPORT_GROUP_RECHECK_HOURS = 24;
 const RECHECKED: readonly (ReportGroupOutcome | null)[] = ["not_public", "superseded"];
 
-/** Only current public, confirmed materials with no current human grouping/content hold can supply a comparison. */
-async function currentMaterials(ids: string[], db: Db = sql) {
-  const unique = [...new Set(ids)].sort();
-  const { manualProcessingExclusions } = await import("@amp/backend/admin/content");
-  const [materials, originals, confirmations, publications, states, held, memberships, standalone] = await Promise.all([
-    newsMaterialBindings(unique, db),
-    newsRelationMaterials(unique, db),
-    confirmedGroupingMaterials(unique, db),
-    fetchItemsByIds(unique, db),
-    readGroupingEvidencePublications(unique, db),
-    manualProcessingExclusions(unique, db),
-    db<{ article_id: string; manual: boolean; role: string }[]>`
-      SELECT article_id,manual,role FROM fact_articles WHERE article_id=ANY(${unique}::text[])`,
-    db<{ article_id: string }[]>`SELECT article_id FROM grouping_overrides WHERE article_id=ANY(${unique}::text[])
-      UNION SELECT article_id FROM regroup_pending WHERE article_id=ANY(${unique}::text[])`,
-  ]);
-  const result = new Map<
-    string,
-    {
-      binding: ReportMaterialBinding;
-      original: (typeof originals)[number];
-      item: NonNullable<ReturnType<typeof publications.get>>;
-      url: string;
-      hasFact: boolean;
-    }
-  >();
-  for (const material of materials) {
-    const item = publications.get(material.id),
-      original = originals.find((row) => row.id === material.id);
-    const own = memberships.filter((row) => row.article_id === material.id);
-    if (
-      !original ||
-      !material.content_hash ||
-      !item ||
-      item.visibility !== "public" ||
-      !item.eligible ||
-      item.source_mode !== "editorial" ||
-      (item.selected && (!item.visible_after || item.visible_after > new Date())) ||
-      states.find((row) => row.article_id === material.id)?.withdrawn ||
-      held.includes(material.id) ||
-      standalone.some((row) => row.article_id === material.id) ||
-      own.some((row) => row.manual) ||
-      !confirmations.some((row) => row.id === material.id && row.revision === material.revision)
-    )
-      continue;
-    const source = await readSourceDateContext(material.source_id, db),
-      policy = await readCurrentSourcePolicy(material.source_id, db);
-    if (source?.lane !== "news" || source.participation_mode !== "editorial" || source.archived_at || !policy) continue;
-    let allowed = true;
-    for (const capability of ["process_locally", "public_summary"] as const) {
-      const permitted = await evaluateSourcePolicy(
-        {
-          source_id: source.id,
-          lane: "news",
-          capability,
-          expected_permission_version: policy.permission_version,
-          resource: { url: material.url, attachment: false, document_type: null },
-        },
-        undefined,
-        db,
-      );
-      allowed &&= permitted.decision === "allow";
-    }
-    if (!allowed) continue;
-    const binding = ReportMaterialBinding.parse({
-      articleId: material.id,
-      sourceId: material.source_id,
-      materialRevision: material.revision,
-      contentHash: material.content_hash,
-      sourceDateVersion: Number(material.source_date_version),
-      permissionVersion: policy.permission_version,
-      manualStateHash: sha256(stableJson({ independent: false, manualMembership: false, contentHeld: false, withdrawn: false })),
-    });
-    result.set(material.id, {
-      binding,
-      original,
-      item,
-      url: material.url,
-      hasFact: own.some((row) => ["primary", "report"].includes(row.role)),
-    });
-  }
-  return result;
-}
-
-type Material = NonNullable<Awaited<ReturnType<typeof currentMaterials>> extends Map<string, infer Value> ? Value : never>;
-const pairMaterial = (material: Material) => ({
-  id: material.binding.articleId,
-  sourceId: material.binding.sourceId,
-  url: material.url,
-  sourceTime: material.original.source_time_label,
-  text: material.original.original_text.slice(0, GROUP_BODY_CHARS),
-  truncated: material.original.original_text.length > GROUP_BODY_CHARS,
-});
-const pairInput = (article: Material, anchor: Material) => {
-  const ordered = [article, anchor].sort((a, b) => a.binding.articleId.localeCompare(b.binding.articleId));
-  return stableJson({ left: pairMaterial(ordered[0]!), right: pairMaterial(ordered[1]!) });
-};
-const inputFingerprint = (article: Material, anchor: Material) =>
-  sha256(stableJson([reportGroupRecipe(), promptText("report-group-identity"), pairInput(article, anchor)]));
-
-export const readReportIdentityDecision: ReportGroupDecisionReader<Db> = async (input, db) => {
-  if (input.recipe !== reportGroupRecipe() || input.lane !== "news") return null;
-  const current = await currentMaterials([input.article.articleId, input.anchor.articleId], db);
-  const article = current.get(input.article.articleId),
-    anchor = current.get(input.anchor.articleId);
-  if (
-    !article ||
-    article.hasFact ||
-    !anchor ||
-    anchor.hasFact ||
-    stableJson(article.binding) !== stableJson(input.article) ||
-    stableJson(anchor.binding) !== stableJson(input.anchor) ||
-    inputFingerprint(article, anchor) !== input.inputFingerprint
-  )
-    return null;
-  const [row] = await db<{ decision: unknown; receipt_id: number; attempt_id: string }[]>`
-    SELECT decision,receipt_id,attempt_id::text FROM events.report_group_decisions
-    WHERE input_fingerprint=${input.inputFingerprint} AND binding_hash=${bindingHash(input.article, input.anchor)} AND recipe=${input.recipe} AND state='complete'`;
-  const parsed = ReportIdentityDecision.safeParse(row?.decision);
-  if (
-    !row ||
-    !parsed.success ||
-    parsed.data.inputFingerprint !== input.inputFingerprint ||
-    parsed.data.recipe !== input.recipe ||
-    parsed.data.receiptId !== Number(row.receipt_id) ||
-    parsed.data.attemptId !== row.attempt_id ||
-    stableJson(parsed.data.article) !== stableJson(input.article) ||
-    stableJson(parsed.data.anchor) !== stableJson(input.anchor)
-  )
-    return null;
-  return parsed.data;
-};
-
 interface Checkpoint {
   article_binding: unknown;
   recipe: string;
@@ -187,7 +48,6 @@ interface Checkpoint {
 type Candidate = { material: Material; groupId: string | null };
 
 async function plan(articleId: string, db: Db = sql, material?: Material) {
-  const { readReportGroupCandidates } = await import("@amp/backend/publication/groups");
   const query = material ?? (await currentMaterials([articleId], db)).get(articleId);
   if (!query || query.hasFact) return null;
   const rows = await readReportGroupCandidates({ excludeArticleId: articleId, since: new Date(Date.now() - RECALL_DAYS * 86400_000), limit: RECALL_LIMIT }, db);
@@ -257,8 +117,6 @@ async function saveCheck(
 
 /** Separate from fact/selection judgement, including an already-kept or roundup result. */
 export async function compareReportGroup(articleId: string) {
-  const { projectReportGroup, readReportGroupMembers, ReportGroupNotPublic } = await import("@amp/backend/publication/groups");
-  const { relationInput, GroupingSupersededError } = await import("./group.ts");
   const publication = await requireRuntimeRunning("news", ["publication"]);
   const material = (await currentMaterials([articleId])).get(articleId);
   if (material?.hasFact) return { examined: 0, matched: false, state: "fact-owned" };

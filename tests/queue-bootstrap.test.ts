@@ -79,7 +79,7 @@ test("the real worker creates every application queue with collection disabled a
       import { setTimeout as delay } from 'node:timers/promises';
       await import('./apps/worker/src/main.ts');
       const { getBoss, QUEUES } = await import('@amp/backend/jobs/queue');
-      const { SOURCE_QUEUES } = await import('@amp/backend/jobs/sources');
+      const { SOURCE_QUEUES } = await import('@amp/backend/jobs/source-queues');
       const boss = await getBoss();
       for (const name of Object.values(QUEUES)) assert.ok(await boss.getQueue(name), name);
       const pending = [];

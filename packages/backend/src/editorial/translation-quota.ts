@@ -6,7 +6,7 @@
 import { sql } from "../db.ts";
 import { ACCOUNT_OUT_SQL } from "../providers/provider-errors.ts";
 import { modelService } from "../providers/model-fallback-admission.ts";
-import { modelFor } from "./models.ts";
+import { modelFor } from "../providers/capabilities.ts";
 
 /** Background translation may use up to this share of each window (hour, day); the rest is kept for core steps. */
 export const BACKGROUND_QUOTA_SHARE = 0.75;

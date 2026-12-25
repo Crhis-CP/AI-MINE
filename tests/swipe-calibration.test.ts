@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import type { AdminPrincipal } from "@amp/backend/admin/auth";
+import type { AdminPrincipal } from "@amp/backend/identity/access";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { answerSwipeCard, chooseSwipeCards, dealSwipeDeck, swipeDeck, SWIPE_DECK } from "@amp/backend/admin/selectbench";
+import { answerSwipeCard, chooseSwipeCards, dealSwipeDeck, swipeDeck, SWIPE_DECK } from "@amp/backend/admin/swipe";
 
 after(closeDb);
 

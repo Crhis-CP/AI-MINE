@@ -4,7 +4,7 @@
  * archived copy. Pure apart from the injected transport: no SQL, no model.
  */
 import { createHash } from "node:crypto";
-import { CrawlDeferred, CrawlObsolete } from "@amp/backend/acquisition/crawl";
+import { CrawlDeferred, CrawlObsolete } from "@amp/backend/acquisition/pacing";
 import type { GuardedFetchOptions, GuardedResponse } from "@amp/backend/lib/http-fetch";
 import { decodeOriginal } from "../core/extraction-parse.ts";
 import { loadPolicyDocument } from "../core/identity-fields.ts";

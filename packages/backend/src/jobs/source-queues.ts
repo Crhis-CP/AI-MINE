@@ -2,8 +2,7 @@ import { runtimeControlSnapshot } from "../operations/lane-controls.ts";
 import type { SendOptions } from "pg-boss";
 import type { Db } from "../db.ts";
 import { ensureQueue, getBoss } from "./queue.ts";
-import { enqueueJob as enqueue } from "./module-queues.ts";
-export { sourceCollectionEnabled as collectionEnabled, sourceCollectionConcurrency as collectionConcurrency } from "../config.ts";
+import { enqueueJob as enqueue } from "./typed-queue.ts";
 
 export type CollectionLane = "news" | "policy";
 export const SOURCE_QUEUES = { news: "news.sources.fetch", policy: "policy.sources.fetch" } as const;

@@ -1,5 +1,6 @@
 import { identitySql as sql } from "@amp/backend/db";
-import { actorOf, audit, requireOwner, type AdminPrincipal } from "@amp/backend/admin/auth";
+import { audit } from "@amp/backend/identity/audit";
+import { actorOf, type AdminPrincipal, requireOwner } from "@amp/backend/identity/access";
 import { sourceTargetExportData } from "./coverage.ts";
 
 export async function exportSourceTargets(principal: AdminPrincipal) {

@@ -1,6 +1,8 @@
 import { HistoricalCandidateRequest, HistoricalBackgroundConfirmation, type HistoricalBackgroundReference } from "@amp/contracts/site";
-import { newsMaterialBindings, newsRelationMaterials } from "@amp/backend/content/materials";
-import { readGroupingEvidencePublications, replaceHistoricalBackgroundProjection } from "@amp/backend/publication/publish";
+import { newsRelationMaterials } from "@amp/backend/content/materials";
+import { newsMaterialBindings } from "../content/bodies.ts";
+import { readGroupingEvidencePublications } from "../publication/items.ts";
+import { replaceHistoricalBackgroundProjection } from "../publication/historical-background.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
 import { stableJson } from "../lib/ids.ts";

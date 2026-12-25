@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { prefilterInput } from "@amp/backend/editorial/analyze";
+import { prefilterInput } from "../editorial/analysis-requests.ts";
 import { sql, type Db } from "../db.ts";
-import { requireOwner, type AdminPrincipal } from "./auth.ts";
+import { requireOwner, type AdminPrincipal } from "../identity/access.ts";
 import { SelectionRunEvidence } from "@amp/contracts/http/private";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { selectionDatasetManifest } from "./selectbench-samples.ts";

@@ -1,13 +1,12 @@
 import { invalidateHistoricalBackgrounds } from "../events/historical-background-store.ts";
-import { invalidInput } from "./invalid.ts";
+import { invalidInput } from "../lib/invalid.ts";
 import { refreshPresentation } from "./content-presentation.ts";
-export { previewPublicationDateCorrection, correctPublicationDate } from "./content-date.ts";
 import { materialGroupingDiagnostic } from "../content/grouping.ts";
-import { manualMaterialSnapshot, resetMaterialProcessing } from "@amp/backend/content/materials";
+import { manualMaterialSnapshot } from "../content/bodies.ts";
+import { resetMaterialProcessing } from "../content/date-correction.ts";
 import { detachArticleFromFactTx, factArticleIds, requestArticleRegroup } from "../events/group.ts";
 import { mergeStoryInto } from "../events/merge.ts";
-import { invalidateReportCorrections } from "@amp/backend/reports/compose";
-export { previewWithdrawal, actWithdrawal } from "../editorial/withdrawals.ts";
+import { invalidateReportCorrections } from "../reports/corrections.ts";
 import { manualRevisionHistory } from "../editorial/manual-revisions.ts";
 import { GeographyCandidate } from "../editorial/geography.ts";
 // Content diagnostics and corrections (F19). Find any item by id, URL or title and see its whole
@@ -18,15 +17,15 @@ import { z } from "zod";
 import { ARTICLE_ID_PATTERN, CATEGORY_KEYS } from "@amp/contracts/taxonomy";
 import { sql, type Db } from "../db.ts";
 import { QUEUES } from "../jobs/queue.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { queueProcessing } from "../jobs/content.ts";
 import { normalizeUrl } from "../lib/url.ts";
 import { publishArticle, publishArticleTx, publishedStoryId, republishAddressSiblings } from "../publication/publish.ts";
 
 import { computeHotRanking } from "../events/hot.ts";
 import { latestHotRanking } from "../events/hot-read.ts";
-import { audit, previousAuditedCommand } from "./auth.ts";
-import { Conflict } from "./sources.ts";
+import { audit, previousAuditedCommand } from "../identity/audit.ts";
+import { Conflict } from "../sources/store.ts";
 import { StoryMergeRefused, type StoryMergeRefusal, storyMergeLog, undoStoryMerge } from "../events/story-merges.ts";
 
 export async function searchContent(q: string) {
@@ -381,20 +380,6 @@ export async function manualReviewExceptions() {
     JOIN LATERAL(SELECT state,created_at FROM editorial.manual_revision_events WHERE revision_id=o.manual_revision_id ORDER BY id DESC LIMIT 1)e ON true
     WHERE e.state IN ('needs_review','conflict') ORDER BY e.created_at LIMIT 100`;
 }
-
-/** Same-transaction IDs with current manual content/revision or visibility controls; no private contents leave this port. */
-export type ManualProcessingExclusionsReader = (articleIds: string[], db: Db) => Promise<string[]>;
-
-export const manualProcessingExclusions: ManualProcessingExclusionsReader = async (articleIds, db) => {
-  if (!articleIds.length) return [];
-  const rows = await db<{ article_id: string }[]>`SELECT o.article_id FROM editorial_overrides o
-    WHERE o.article_id=ANY(${articleIds}::text[]) AND (
-      o.visibility IN ('withdrawn','summary-only') OR
-      ((o.fields<>'{}'::jsonb OR o.manual_revision_id IS NOT NULL) AND
-       (o.manual_revision_id IS NULL OR coalesce((SELECT state FROM editorial.manual_revision_events
-        WHERE revision_id=o.manual_revision_id ORDER BY id DESC LIMIT 1),'active') NOT IN ('superseded','withdrawn'))))`;
-  return rows.map((row) => row.article_id);
-};
 
 /** Human takedown/relevance decisions remain authoritative for the private prefilter sample. */
 export async function prefilterAuditExclusions(articleIds: string[], db: Db) {

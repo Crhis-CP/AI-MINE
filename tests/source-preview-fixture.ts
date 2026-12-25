@@ -1,7 +1,8 @@
 // Only loopback/self-authored intake tests: preserve the real worker preview and host pacing.
 import { sql as runtimeSql } from "@amp/backend/db";
 import { setTimeout as delay } from "node:timers/promises";
-import { requestSourcePreview, runSourcePreview, previewSource } from "@amp/backend/admin/sources";
+import { requestSourcePreview, runSourcePreview } from "@amp/backend/admin/source-previews";
+import { previewSource } from "@amp/backend/sources/preview";
 export async function previewSourceFixture(sourceId: string) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const preview = await requestSourcePreview(sourceId, {}, "synthetic-test", { inline: true });

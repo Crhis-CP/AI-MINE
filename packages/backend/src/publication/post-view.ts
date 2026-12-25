@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { XPostDetailView, type XPostFeedView } from "@amp/contracts/http/public";
 import { PermissionScopeSchema } from "@amp/contracts/source-policy";
-import type { XPostData } from "../content/materials.ts";
+import type { XPostData } from "../content/bodies.ts";
 import { escapeHtml } from "../lib/text.ts";
 import { quoteTranslationRecipe } from "../editorial/prompts.ts";
 import { originalPostProjectionAllowed } from "../lib/original-post-admission.ts";

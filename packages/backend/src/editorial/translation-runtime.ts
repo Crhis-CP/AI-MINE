@@ -1,14 +1,6 @@
 import { prepareNewsFallback } from "../providers/news-fallback.ts";
-import type { SourceSegment } from "./translation-readiness.ts";
-// Strict segment runner used by the per-item worker; network calls stay outside content locks. Consecutive blocks go
-// out together up to TRANSLATION_SEGMENT_BYTES (TASK-0711) and every block is still checked and saved on its own.
-import { z } from "zod";
-import { normalizeSourceLanguage } from "../sources/config-keys.ts";
-import { readCurrentBody } from "../content/materials.ts";
-import { chatJson, ModelPostReceiptGuardError, type ChatJsonResult } from "../providers/llm.ts";
-import { ReceiptUnknownError, ReceiptOutputLimitError, ReceiptCooldownError } from "../providers/receipts.ts";
-import { shutdownSignal } from "../jobs/queue.ts";
 import {
+  type SourceSegment,
   isChineseOriginal,
   restoreTranslationText,
   shield,
@@ -20,6 +12,14 @@ import {
   translationLeaves,
   translationReplacement,
 } from "./translation-readiness.ts";
+// Strict segment runner used by the per-item worker; network calls stay outside content locks. Consecutive blocks go
+// out together up to TRANSLATION_SEGMENT_BYTES (TASK-0711) and every block is still checked and saved on its own.
+import { z } from "zod";
+import { normalizeSourceLanguage } from "../sources/config-keys.ts";
+import { readCurrentBody } from "../content/bodies.ts";
+import { chatJson, ModelPostReceiptGuardError, type ChatJsonResult } from "../providers/llm.ts";
+import { ReceiptUnknownError, ReceiptOutputLimitError, ReceiptCooldownError } from "../providers/receipts.ts";
+import { shutdownSignal } from "../jobs/queue.ts";
 import {
   beginTranslation,
   finishTranslation,

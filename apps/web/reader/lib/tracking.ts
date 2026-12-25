@@ -3,7 +3,7 @@
 // What is tracked is on the list of what is saved (local-state.ts); this keeps the reader's place in each. Like that list
 // it stays in this browser: the browser asks the public API with it, and the server never learns who tracks what. No
 // title or other content is kept.
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import {
   cached,
   getStarred,
@@ -84,7 +84,7 @@ export function changeTracking(next: (now: Tracking) => Tracking): void {
 
 const subscribeTracking = subscribeKey(KEYS.tracking);
 const subscribeStarred = subscribeKey(KEYS.starred);
-function subscribe(listener: () => void) {
+export function subscribe(listener: () => void) {
   const off = [subscribeTracking(listener), subscribeStarred(listener)];
   return () => {
     for (const stop of off) stop();
@@ -194,47 +194,4 @@ export function noteVisit(): void {
       check: now.check,
     };
   });
-}
-
-// --- the number beside 追踪 ---
-/** How often they are asked about from the other pages. */
-const CHECK_EVERY_MS = 10 * 60_000;
-let asking = false;
-function checkWhenDue() {
-  if (asking || document.visibilityState !== "visible" || !trackedRefs().length) return;
-  const last = getTracking().check?.at;
-  if (last && Math.abs(Date.now() - Date.parse(last)) < CHECK_EVERY_MS) return;
-  asking = true;
-  // Loaded only where something is tracked: no other reader downloads it.
-  import("./tracking-check.ts")
-    .then((module) => module.checkTracked())
-    .catch(() => {})
-    .finally(() => {
-      asking = false;
-    });
-}
-
-const changedCount = () => {
-  const changed = getTracking().check?.changed;
-  if (!changed?.length) return 0;
-  const saved = new Set(trackedRefs().map((ref) => ref.id));
-  return changed.filter((id) => saved.has(id)).length;
-};
-
-/**
- * How many of those tracked have moved since the reader last looked at them. Asks for it once the page has settled, at most
- * every ten minutes across the site, and never when nothing is tracked.
- */
-export function useTrackedChanges(): number {
-  useEffect(() => {
-    const first = setTimeout(checkWhenDue, 1_500);
-    const timer = setInterval(checkWhenDue, 60_000);
-    document.addEventListener("visibilitychange", checkWhenDue);
-    return () => {
-      clearTimeout(first);
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", checkWhenDue);
-    };
-  }, []);
-  return useSyncExternalStore(subscribe, changedCount, () => 0);
 }

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql, initializeDb } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
-import { requestSourcePreview, runSourcePreview, recoverSourcePreviews, SOURCE_PREVIEW_QUEUE } from "@amp/backend/admin/sources";
+import { requestSourcePreview, runSourcePreview, recoverSourcePreviews, SOURCE_PREVIEW_QUEUE } from "@amp/backend/admin/source-previews";
 import { ensureQueue, stopBoss } from "@amp/backend/jobs/queue";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { saveRobots } from "../packages/backend/src/acquisition/pacing.ts";

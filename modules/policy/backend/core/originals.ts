@@ -1,7 +1,7 @@
 import { runtimeControlSnapshot, assertRuntimeControl, type RuntimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 // Private acquisition snapshots. They never confer identity, extraction or publication approval.
 import { createHash } from "node:crypto";
-import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "@amp/backend/admin/sources";
+import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "@amp/backend/sources/permission-store";
 import { type Db, sql, type Tx } from "@amp/backend/db";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { acquisitionState, PolicyOriginalInput } from "./types.ts";

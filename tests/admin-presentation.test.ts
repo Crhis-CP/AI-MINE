@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { sql, closeDb } from "@amp/backend/db";
 import { contentHash, upsertMaterial } from "@amp/backend/content/materials";
-import { readSourceDateContext } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
 import { withSourceCrawl, crawlStep, crawlFetch } from "@amp/backend/acquisition/crawl";
 import { extractFromUrl } from "@amp/backend/content/extract";
 import { textPdf } from "./pdf-fixture.ts";

@@ -1,9 +1,9 @@
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
-import { directoryMaterialState } from "@amp/backend/sources/collect";
-import { CrawlDeferred } from "@amp/backend/acquisition/crawl";
-import { readSourceDateContext, sourceIdsOnLane } from "@amp/backend/admin/sources";
+import { directoryMaterialState } from "@amp/backend/acquisition/directory-read";
+import { CrawlDeferred } from "@amp/backend/acquisition/pacing";
+import { readSourceDateContext, sourceIdsOnLane } from "@amp/backend/sources/store";
 import { materialDiscoveredVia, policyMaterialReference, policyMaterialReferences } from "@amp/backend/content/materials";
-import { latestSuccessfulRunResult } from "@amp/backend/admin/runs";
+import { latestSuccessfulRunResult } from "@amp/backend/operations/run-context";
 import { config } from "@amp/backend/config";
 import { sql } from "@amp/backend/db";
 import { currentPolicyProcessingRecipe } from "./recipe.ts";

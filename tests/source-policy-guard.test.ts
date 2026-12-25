@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { closeDb, sql, type Tx } from "@amp/backend/db";
-import { readCurrentSourcePolicy, saveSourcePolicy, sourceDetail } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { saveSourcePolicy, sourceDetail } from "@amp/backend/admin/sources";
 import { sourcePolicyExample } from "./permission-fixture.ts";
 
 after(closeDb);

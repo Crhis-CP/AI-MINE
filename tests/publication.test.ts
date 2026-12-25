@@ -27,7 +27,7 @@ import { upsertMaterial } from "@amp/backend/content/materials";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { itemUrl, siteUrl, storyUrl } from "@amp/backend/publication/links";
 import { publishArticle, republishSource } from "@amp/backend/publication/publish";
-import { relatedNewsForPolicy } from "@amp/backend/publication/news-links";
+import { relatedNewsForPolicy } from "@amp/backend/publication/news-policy-links";
 import { computeHotRanking } from "@amp/backend/events/hot";
 import { latestHotRanking } from "@amp/backend/events/hot-read";
 import { effectiveWatermark } from "@amp/backend/publication/v1";
@@ -536,7 +536,7 @@ test("share images keep detail metadata and access rules while conditional reads
   const d = JSON.parse((await get(`/api/site/items/${id}`)).body);
   const kicker = d.category ? CATEGORY_LABELS[d.category as keyof typeof CATEGORY_LABELS] : "AI 动态";
   const source = d.source.name.replace(/（[^）]*）\s*$/, "");
-  const { articlePoster, posterEtag } = await import("@amp/backend/media/images");
+  const { articlePoster, posterEtag } = await import("@amp/backend/media/poster");
   const { loadItemShare } = await import("@amp/backend/publication/og");
   const poster = articlePoster((await loadItemShare(id))!);
   const date = poster.date;

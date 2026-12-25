@@ -2,7 +2,8 @@ import { installTestConnections } from "./direct-db-fixture.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SESSION_COOKIE, sessionPrincipal, requireOwner, requireCapability } from "@amp/backend/admin/auth";
+import { SESSION_COOKIE, sessionPrincipal } from "@amp/backend/admin/auth";
+import { requireOwner, requireCapability } from "@amp/backend/identity/access";
 import {
   provisionFirstOwner,
   recoverOwnerPassword,

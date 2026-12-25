@@ -1,7 +1,7 @@
 import { sql } from "../db.ts";
 import { sourceCollectionWaits, sourceFetchHealth, sourcePresentationFailures } from "../acquisition/source-health.ts";
 import { sourceMaterialHealth, sourceOutputRhythm, presentationMaterialRevisions } from "../content/source-health.ts";
-import { presentationRefreshTimes } from "../admin/auth.ts";
+import { presentationRefreshTimes } from "../identity/audit.ts";
 import { runtimeControlSnapshot } from "../operations/lane-controls.ts";
 import { sourceCollectionEnabled } from "../config.ts";
 

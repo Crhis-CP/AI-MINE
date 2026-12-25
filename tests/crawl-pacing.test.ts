@@ -3,9 +3,11 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { readSourceDateContext, readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
-import { crawlExternal, crawlFetch, crawlStep, retryAfter, withSourceCrawl, CrawlDeferred, CrawlBlocked } from "../packages/backend/src/acquisition/crawl.ts";
-import { saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
+import { saveSourcePolicy } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { crawlExternal, crawlFetch, crawlStep, retryAfter, withSourceCrawl } from "../packages/backend/src/acquisition/crawl.ts";
+import { CrawlDeferred, CrawlBlocked, saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import type { GuardedResponse } from "../packages/backend/src/lib/http-fetch.ts";
 
@@ -383,7 +385,7 @@ test("a deferred extraction keeps its reason without using an attempt", async ()
   const a = await source();
   const { upsertMaterial } = await import("@amp/backend/content/materials");
   const { recordExtractDeferral } = await import("@amp/backend/jobs/content");
-  const { CrawlDeferred: Deferred } = await import("../packages/backend/src/acquisition/crawl.ts");
+  const { CrawlDeferred: Deferred } = await import("../packages/backend/src/acquisition/pacing.ts");
   const m = await upsertMaterial({
     sourceId: a.id,
     url: `${a.config.url}/waiting`,

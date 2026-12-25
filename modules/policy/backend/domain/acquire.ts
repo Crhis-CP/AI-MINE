@@ -1,6 +1,6 @@
 import { requireRuntimeRunning, type RuntimeControlSnapshot } from "@amp/backend/operations/lane-controls";
-import { CrawlDeferred, CrawlBlocked } from "@amp/backend/acquisition/crawl";
-import { evaluateSourcePolicy } from "@amp/backend/admin/sources";
+import { CrawlDeferred, CrawlBlocked } from "@amp/backend/acquisition/pacing";
+import { evaluateSourcePolicy } from "@amp/backend/sources/permission-store";
 import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from "@amp/backend/lib/http-fetch";
 import { recordPolicyOriginal } from "../core/originals.ts";
 import type { PolicyOriginalInput } from "../core/types.ts";

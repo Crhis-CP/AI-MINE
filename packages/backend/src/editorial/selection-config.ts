@@ -5,8 +5,8 @@
 // and with a confirmed value, so the release note can say which non-score sections changed and whether the confirmed
 // value still holds.
 import { createHash } from "node:crypto";
-import { SELECTION_RULESETS } from "@amp/industry/selection";
-import type { AnalysisPromptLayout, SelectionRuleset } from "../config.ts";
+import { SELECTION_RULESETS, type SelectionRuleset } from "@amp/industry/selection";
+import type { AnalysisPromptLayout } from "../config.ts";
 import {
   promptVersionsFor,
   scoreConfirmationVersion,

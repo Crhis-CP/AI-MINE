@@ -1,10 +1,10 @@
 import { articleJobLane } from "./content.ts";
 // Content pushes: selected items after their release gate, each with its share image rendered first.
 import type { PgBoss } from "pg-boss";
-import { pushSelected } from "../notify/selected.ts";
+import { pushSelected } from "../notify/deliver.ts";
 import { warmShareImage } from "../media/prepare.ts";
 import { ensureQueue, QUEUES } from "./queue.ts";
-import { enqueueJob as enqueue, work } from "./module-queues.ts";
+import { enqueueJob as enqueue, work } from "./typed-queue.ts";
 
 const MAX_RETRIES = 6;
 

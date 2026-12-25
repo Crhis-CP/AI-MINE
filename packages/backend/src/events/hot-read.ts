@@ -1,10 +1,9 @@
-import { reportPublicInputs, originalPostAffectedStories, representativeSummaries } from "../publication/groups.ts";
-import { storiesWithdrawalAffected } from "../publication/stories.ts";
+import { reportPublicInputs, representativeSummaries } from "../publication/groups.ts";
+import { originalPostAffectedStories, storiesWithdrawalAffected, storyTextNeedsRefresh } from "../publication/withdrawals.ts";
 import { publicParticipation, participationHash } from "./participation-read.ts";
 // Reading the latest published hot ranking. The web shows heat values; machine exits only ranks.
 import type { HotStripEntry } from "@amp/contracts/site";
 import { sql } from "../db.ts";
-import { storyTextNeedsRefresh } from "@amp/backend/publication/reports";
 
 export interface HotEntry {
   evidenceHash?: string;

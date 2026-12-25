@@ -1,6 +1,6 @@
 // One automatic retry after an unknown outcome; uncertainty remains in the cost ledger.
 import { sql, type Db } from "../db.ts";
-import { audit } from "../admin/auth.ts";
+import { audit } from "../identity/audit.ts";
 import { requireRuntimeRunning, RuntimeControlPaused, runtimeControlSnapshot } from "../operations/lane-controls.ts";
 
 export const UNKNOWN_AUTO_RELEASE_NOTE = "自动放行：结果未知超过 30 分钟，未核对是否计费";

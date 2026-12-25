@@ -1,7 +1,8 @@
 import { analysisPromptLayout, config } from "../config.ts";
 import { SELECTION } from "@amp/industry/selection";
-import { prefilterSystem, promptVersionsFor, scoreConfirmationVersion, scoreStandardVersion, scoreSystem } from "@amp/backend/editorial/analyze";
-import * as modelPorts from "@amp/backend/admin/models";
+import { prefilterSystem } from "../editorial/writing.ts";
+import { promptVersionsFor, scoreConfirmationVersion, scoreStandardVersion, scoreSystem } from "../editorial/analysis-layout.ts";
+import { currentModelConfiguration, modelConfigurationIdentity } from "../providers/model-configuration.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import type { Db } from "../db.ts";
 import type { z } from "zod";
@@ -10,20 +11,16 @@ export type ModelIdentityPort = (
   capability: "score",
   db?: Db,
 ) => Promise<{ key: string; service: string | null; requestedModel: string | null; configuration_hash: string | null }>;
-/** Compatibility with the parallel model-registry checkpoint: absent identity is unknown, never a fabricated hash. */
-export async function currentSelectionModel(db?: Db, port?: ModelIdentityPort): Promise<z.infer<typeof SelectionModelIdentity>> {
-  const read = port ?? (modelPorts as unknown as { currentModelConfiguration?: ModelIdentityPort }).currentModelConfiguration;
+/** A model whose configuration cannot be read is unknown: never a made-up hash. */
+export async function currentSelectionModel(db?: Db, read: ModelIdentityPort = currentModelConfiguration): Promise<z.infer<typeof SelectionModelIdentity>> {
   try {
-    if (read) {
-      const row = await read("score", db);
-      return SelectionModelIdentity.parse({
-        model: row.key,
-        configurationHash: row.configuration_hash,
-        state: row.configuration_hash ? "known" : "unknown",
-        reason: row.configuration_hash ? null : "当前模型配置身份尚未取得",
-      });
-    }
-    return { model: "unavailable", configurationHash: null, state: "unknown", reason: "当前运行版本尚未提供模型配置身份" };
+    const row = await read("score", db);
+    return SelectionModelIdentity.parse({
+      model: row.key,
+      configurationHash: row.configuration_hash,
+      state: row.configuration_hash ? "known" : "unknown",
+      reason: row.configuration_hash ? null : "当前模型配置身份尚未取得",
+    });
   } catch {
     return { model: "unavailable", configurationHash: null, state: "unknown", reason: "当前模型配置暂不可核实" };
   }
@@ -53,14 +50,9 @@ export function selectionStandardSnapshot() {
 }
 
 export async function selectionModelIdentity(key: string, db?: Db) {
-  const read = (modelPorts as unknown as { modelConfigurationIdentity?: (key: string, db?: Db) => ReturnType<ModelIdentityPort> }).modelConfigurationIdentity;
-  if (read) {
-    try {
-      return (await read(key, db)).configuration_hash;
-    } catch {
-      return null;
-    }
+  try {
+    return (await modelConfigurationIdentity(key, db)).configuration_hash;
+  } catch {
+    return null;
   }
-  const current = await currentSelectionModel(db);
-  return current.model === key ? current.configurationHash : null;
 }

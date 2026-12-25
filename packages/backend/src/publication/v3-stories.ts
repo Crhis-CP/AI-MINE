@@ -18,7 +18,8 @@ import {
   survivingStories,
 } from "./stories.ts";
 import { eventCard, V3Moved } from "./v3-collections.ts";
-import { unknownTime, v3Envelope, V3ReadError } from "./v3.ts";
+import { unknownTime, v3Envelope } from "./v3.ts";
+import { V3ReadError } from "./v3-error.ts";
 
 const day = (at: Date | string | null) => beijingDate(at === null ? new Date() : new Date(at));
 /** A stated next step with the calendar day its words name, read on the day they were written. */

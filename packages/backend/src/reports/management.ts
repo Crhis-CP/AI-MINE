@@ -1,9 +1,11 @@
 import { AdminReportList, NewsReportPeriod, ReportReconcileRequest, ReportReconcileResponse, routes } from "@amp/contracts/http/private";
 import { SITE } from "@amp/industry/site";
 import { sql } from "../db.ts";
-import { actorOf, audit, requireActiveAdmin, type AdminPrincipal } from "@amp/backend/admin/auth";
-import { Conflict } from "@amp/backend/admin/sources";
-import { isReportWithdrawn } from "@amp/backend/publication/reports";
+import { requireActiveAdmin } from "@amp/backend/admin/auth";
+import { audit } from "../identity/audit.ts";
+import { actorOf, type AdminPrincipal } from "../identity/access.ts";
+import { Conflict } from "../sources/store.ts";
+import { isReportWithdrawn } from "../publication/withdrawals.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { requestReportRevision } from "./revision-state.ts";
 

@@ -12,7 +12,7 @@ after(closeDb);
 
 test("verified source publication date survives independently of model qualification and authority names are searchable", async () => {
   const f = await fixture();
-  const { readSourceDateContext } = await import("@amp/backend/admin/sources");
+  const { readSourceDateContext } = await import("@amp/backend/sources/store");
   const { observeSourceDate } = await import("../packages/backend/src/sources/date-extraction.ts");
   const { updateMaterialSourceDate } = await import("../packages/backend/src/content/date-evidence.ts");
   const { listPolicies } = await import("../modules/policy/backend/read.ts");

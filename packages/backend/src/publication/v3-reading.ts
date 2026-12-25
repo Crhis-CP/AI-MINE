@@ -4,7 +4,7 @@ import { V3Reading, type V3ReadingBlock, type V3ReadingQuery } from "@amp/contra
 import type { DetailResult } from "./detail.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError } from "../lib/cursor.ts";
 import { sha256 } from "../lib/ids.ts";
-import { V3ReadError } from "./v3.ts";
+import { V3ReadError } from "./v3-error.ts";
 import { postQuoteHtml } from "./post-view.ts";
 import { looksZh } from "../editorial/writing.ts";
 type Found = Extract<DetailResult, { kind: "found" }>;

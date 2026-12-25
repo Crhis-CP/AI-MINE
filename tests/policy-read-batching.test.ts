@@ -9,8 +9,9 @@ import { sourcePolicyExample } from "./permission-fixture.ts";
 import { appendSourcePolicy } from "../packages/backend/src/sources/permission-store.ts";
 import { recordPolicyOriginal } from "../modules/policy/backend/core/originals.ts";
 import { POLICY_MODEL_BINDING_VERSION } from "../modules/policy/backend/core/quality-binding.ts";
-import { currentSnapshot, gathered, listPolicies, policyCurrentPublicRecords, policyDetail, policyScope } from "../modules/policy/backend/read.ts";
-import { relatedPoliciesForNews } from "../packages/backend/src/publication/news-policy-links.ts";
+import { listPolicies, policyDetail, policyScope } from "../modules/policy/backend/read.ts";
+import { currentSnapshot, gathered, policyCurrentPublicRecords } from "../modules/policy/backend/current.ts";
+import { relatedPoliciesForNews } from "../packages/backend/src/publication/news-related-policies.ts";
 import { repairNewsLinks } from "../packages/backend/src/publication/news-link-index.ts";
 
 const access = createDatabaseAccess("test", { DATABASE_URL: process.env.DATABASE_URL, DATABASE_POOL_MAX: "4" }, () => {});

@@ -116,7 +116,7 @@ test("the alert says how much is left and how long it lasts, and closes after a 
 
 test("two accounts are never added up: the one with the least money decides (TASK-0641)", async () => {
   await spend(10);
-  const MODELS = (await import("../packages/backend/src/providers/llm.ts")).MODELS as Record<string, { baseUrlEnv: string; apiKeyEnv: string }>;
+  const MODELS = (await import("../packages/backend/src/providers/model-presets.ts")).MODELS as Record<string, { baseUrlEnv: string; apiKeyEnv: string }>;
   const extra = Object.values(MODELS).find((spec) => spec.apiKeyEnv !== "LLM_API_KEY");
   if (!extra) return; // no second preset to borrow in this build
   const saved = { base: process.env[extra.baseUrlEnv], key: process.env[extra.apiKeyEnv] };

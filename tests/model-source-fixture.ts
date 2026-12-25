@@ -1,4 +1,4 @@
-import { readCurrentSourcePolicy } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
 const sourceInitializations = new Map<string, Promise<void>>();
@@ -22,7 +22,7 @@ export async function ensureModelSourceFixture(sourceId: string, urls: string[])
 
 /** A deliberately direct gateway test still authorizes its registered synthetic material. */
 export async function materialFixturePermit(articleId: string, request: { system: string; user: unknown }) {
-  const { readCurrentBody } = await import("@amp/backend/content/materials");
+  const { readCurrentBody } = await import("@amp/backend/content/bodies");
   const { prepareNewsFallback } = await import("../packages/backend/src/providers/news-fallback.ts");
   const { shutdownSignal } = await import("@amp/backend/jobs/queue");
   const body = await readCurrentBody(articleId);

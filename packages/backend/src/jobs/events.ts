@@ -5,7 +5,8 @@ import { isModelRouteWaiting, modelRouteWaitSeconds } from "../providers/model-f
 import { ReceiptBusyError, ReceiptUnknownError, BudgetExceededError } from "../providers/receipts.ts";
 // Event jobs: serial grouping, debounced digests.
 import type { PgBoss } from "pg-boss";
-import { groupArticle, GroupingSupersededError, consolidate, resumeSignalRematch } from "../events/group.ts";
+import { groupArticle, consolidate, resumeSignalRematch } from "../events/group.ts";
+import { GroupingSupersededError } from "../events/grouping-store.ts";
 import { EVENT_CONTINUATIONS, EVENT_CONTINUATION_OPTIONS } from "../events/queues.ts";
 import { compareReportGroup } from "../events/report-groups.ts";
 import { composeStoryDigest } from "../events/digest.ts";
@@ -13,7 +14,8 @@ import { RuntimeControlPaused, RuntimeControlStale } from "../operations/lane-co
 import { settleNonEditorial, articleJobLane, groupingQueuePriority } from "./content.ts";
 import { ensureQueue, QUEUES } from "./queue.ts";
 import { historyQueue } from "../events/history-queue.ts";
-import { enqueueJob as enqueue, enqueueOn, workQueues, work } from "./module-queues.ts";
+import { enqueueJob as enqueue, enqueueOn, work } from "./typed-queue.ts";
+import { workQueues } from "./module-queues.ts";
 
 const isWaiting = (error: unknown) =>
   error instanceof GroupingSupersededError ||

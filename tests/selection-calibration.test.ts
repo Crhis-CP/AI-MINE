@@ -4,26 +4,24 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
+import { selectionTool, changeSelectionTool } from "@amp/backend/admin/selectbench-state";
+import { selectionStandards, submitSelectionStandard, reviewSelectionStandard, confirmSelectionHoldout } from "@amp/backend/admin/selectbench-records";
 import {
-  selectionTool,
-  changeSelectionTool,
-  selectionStandards,
   installSelectionDataset,
   selectionSamples,
   labelSelectionSample,
   exportSelectionGold,
   selectionDatasetManifest,
-  submitSelectionStandard,
-  reviewSelectionStandard,
-  importSelectBenchRun,
-  selectBenchRun,
-  recordSelectionEvaluation,
-  selectionRunEvidence,
-  confirmSelectionHoldout,
-  readApprovedSelectionCalibration,
-} from "@amp/backend/admin/selectbench";
-import type { AdminPrincipal } from "@amp/backend/admin/auth";
-import { selectionStandardSnapshot, type ModelIdentityPort } from "../packages/backend/src/admin/selectbench-runtime.ts";
+} from "@amp/backend/admin/selectbench-samples";
+import { importSelectBenchRun, selectBenchRun } from "@amp/backend/admin/selectbench";
+import { recordSelectionEvaluation, selectionRunEvidence, readApprovedSelectionCalibration } from "@amp/backend/admin/selectbench-evidence";
+import type { AdminPrincipal } from "@amp/backend/identity/access";
+import {
+  currentSelectionModel,
+  selectionModelIdentity,
+  selectionStandardSnapshot,
+  type ModelIdentityPort,
+} from "../packages/backend/src/admin/selectbench-runtime.ts";
 const hash = "a".repeat(64),
   model = "synthetic-score";
 const modelPort: ModelIdentityPort = async () => ({ key: model, service: "synthetic", requestedModel: model, configuration_hash: hash });
@@ -78,6 +76,21 @@ async function dataset(count = 2, synthetic = true) {
 function labelInput(extra: Record<string, unknown> = {}) {
   return { requestId: randomUUID(), sampleRevision: 1, expectedRevision: 0, decision: "select", note: "仅隔离合成用例", ...extra };
 }
+
+test("the scoring model is known by its real configuration", async (t) => {
+  const wanted = { SCORE_MODEL: "default", LLM_BASE_URL: "https://model.invalid/v1", LLM_API_KEY: "synthetic", LLM_MODEL: "synthetic-score" };
+  const before = Object.fromEntries(Object.keys(wanted).map((name) => [name, process.env[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(before))
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+  });
+  Object.assign(process.env, wanted);
+  const current = await currentSelectionModel();
+  assert.equal(current.state, "known", current.reason ?? "");
+  assert.match(current.configurationHash!, /^[a-f0-9]{64}$/);
+  assert.equal(await selectionModelIdentity(current.model), current.configurationHash);
+});
 
 test("fixed comparison manifests need no labels and retain material revision invalidation", async () => {
   const f = await dataset(1);

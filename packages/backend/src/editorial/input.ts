@@ -1,13 +1,13 @@
-import { evaluateSourcePolicy, readCurrentSourcePolicy, sourceDateConfiguration } from "../admin/sources.ts";
+import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
+import { sourceDateConfiguration } from "../sources/store.ts";
 // What the judging steps read about an article: loaded once per analysis and rendered per step.
 import { narrativeText } from "./narrative.ts";
-import type { XPostData } from "../content/materials.ts";
+import type { XPostData } from "../content/bodies.ts";
 import type { TimeAssertion } from "@amp/contracts/time-assertion";
 import { materialSourceTime } from "../content/date-evidence.ts";
 import { modelSourceDateLabel } from "./source-time.ts";
 import { sql, type Db } from "../db.ts";
 import { collapseWhitespace, truncate, withXArticle } from "../lib/text.ts";
-export { withXArticle, postEvidenceText } from "../lib/text.ts";
 import { produceImage } from "../media/images.ts";
 import type { ContentPart } from "../providers/llm.ts";
 

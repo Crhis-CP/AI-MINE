@@ -2,7 +2,8 @@ import { ABOUT, SITE } from "@amp/industry/site";
 import { SiteInformation, SiteInformationUpdate } from "@amp/contracts/http/private";
 import { sql, type Db } from "@amp/backend/db";
 import { loadMetalPriceRegistry } from "@amp/metals/registry";
-import { requireOwner, actorOf, audit, type AdminPrincipal } from "@amp/backend/admin/auth";
+import { requireOwner, actorOf, type AdminPrincipal } from "@amp/backend/identity/access";
+import { audit } from "@amp/backend/identity/audit";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 
 export class SiteInformationConflict extends Error {

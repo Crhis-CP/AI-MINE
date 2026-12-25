@@ -6,16 +6,7 @@ import { adminHandler } from "@amp/backend/admin/http";
 export { adminHandler, LARGE_BODY, type AdminHandler } from "@amp/backend/admin/http";
 import {
   completeLogin,
-  currentCapability,
-  issueLoginNonce,
-  consumeLoginNonce,
   LOGIN_NONCE_COOKIE,
-  passwordLoginAvailable,
-  listAccounts,
-  currentAccount,
-  createAdministrator,
-  changeAdministrator,
-  changeOwnPassword,
   cookie,
   endSession,
   feishuLoginConfigured,
@@ -23,14 +14,23 @@ import {
   knownBrowser,
   loginRedirect,
   parseCookies,
-  passwordLogin,
   safeReturn,
   SESSION_COOKIE,
   SESSION_DAYS,
   sessionPrincipal,
   STATE_COOKIE,
-  type AdminPrincipal,
 } from "@amp/backend/admin/auth";
+import {
+  namedPasswordLogin,
+  passwordLoginAvailable,
+  listAccounts,
+  currentAccount,
+  createAdministrator,
+  changeAdministrator,
+  changeOwnPassword,
+} from "@amp/backend/admin/accounts";
+import { type AdminPrincipal, currentCapability } from "@amp/backend/identity/access";
+import { issueLoginNonce, consumeLoginNonce } from "@amp/backend/admin/account-login";
 import { sendProblem } from "../http/respond.ts";
 
 /** Text placed in the hand-written failure page; the messages are fixed today, but never trusted as markup. */
@@ -95,11 +95,11 @@ export function registerAdminAuth(app: FastifyInstance) {
       await consumeLoginNonce(String(b.login_nonce ?? ""), parseCookies(req.headers.cookie)[LOGIN_NONCE_COOKIE], String(req.ip));
       // No login name means the shared environment password. An explicit name still selects that account.
       const postedName = String(b.login_name ?? "").trim();
-      const { token, returnTo: target } = await passwordLogin(
+      const { token, returnTo: target } = await namedPasswordLogin(
+        postedName || "admin@local",
         String(b.password ?? ""),
         returnTo,
         req.headers["user-agent"],
-        postedName || "admin@local",
         String(req.ip),
         await knownBrowser(req.headers.cookie),
       );

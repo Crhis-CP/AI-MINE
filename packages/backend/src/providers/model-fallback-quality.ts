@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { capabilities } from "../editorial/models.ts";
-import { modelConfigurationIdentity } from "../admin/models.ts";
-import { requireOwner, audit, actorOf, type AdminPrincipal } from "../admin/auth.ts";
+import { capabilities } from "./capabilities.ts";
+import { modelConfigurationIdentity } from "./model-configuration.ts";
+import { requireOwner, actorOf, type AdminPrincipal } from "../identity/access.ts";
+import { audit } from "../identity/audit.ts";
+import { PROMPT_VERSIONS } from "../editorial/analysis-versions.ts";
+import { BATCH_PROMPT_VERSION, DIGEST_PROMPT_VERSION, RELATE_PROMPT_VERSION, REPORT_VERSION, TRANSLATE_PROMPT_VERSION } from "../editorial/prompt-versions.ts";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
 const Approval = z.strictObject({
@@ -26,18 +29,16 @@ const Approval = z.strictObject({
   revoked: z.boolean(),
 });
 export type ModelRouteApproval = z.infer<typeof Approval>;
-export async function capabilityPrompt(capability: string): Promise<string | null> {
-  if (["prefilter", "score", "understand", "summarize", "wording", "structure"].includes(capability)) {
-    const { PROMPT_VERSIONS } = await import("../editorial/analyze.ts");
-    return PROMPT_VERSIONS[capability as keyof typeof PROMPT_VERSIONS];
-  }
-  if (capability === "group") return (await import("../events/relate.ts")).BATCH_PROMPT_VERSION;
-  if (capability === "groupReview") return (await import("../events/relate.ts")).RELATE_PROMPT_VERSION;
-  if (capability === "digest") return (await import("../events/digest.ts")).DIGEST_PROMPT_VERSION;
-  if (capability === "report") return (await import("../reports/compose.ts")).REPORT_VERSION;
-  if (capability === "translate") return (await import("../editorial/translate.ts")).TRANSLATE_PROMPT_VERSION;
-  return null;
-}
+const PROMPT_OF: Record<string, () => string> = {
+  ...Object.fromEntries(Object.keys(PROMPT_VERSIONS).map((step) => [step, () => PROMPT_VERSIONS[step as keyof typeof PROMPT_VERSIONS]])),
+  group: () => BATCH_PROMPT_VERSION,
+  groupReview: () => RELATE_PROMPT_VERSION,
+  digest: () => DIGEST_PROMPT_VERSION,
+  report: () => REPORT_VERSION,
+  translate: () => TRANSLATE_PROMPT_VERSION,
+};
+/** The version of the prompt a capability sends now; null for one that is not held to a prompt. */
+export const capabilityPrompt = (capability: string): string | null => (Object.hasOwn(PROMPT_OF, capability) ? PROMPT_OF[capability]!() : null);
 export async function readModelRouteApproval(
   capability: string,
   modelKey: string,
@@ -47,7 +48,7 @@ export async function readModelRouteApproval(
   const rows = await db<
     { id: string; model_route_approvals: unknown }[]
   >`SELECT id,model_route_approvals FROM selectbench_runs WHERE model_route_approvals IS NOT NULL ORDER BY created_at DESC`;
-  const current = await capabilityPrompt(capability);
+  const current = capabilityPrompt(capability);
   for (const row of rows) {
     for (const candidate of Array.isArray(row.model_route_approvals) ? row.model_route_approvals : []) {
       const result = Approval.safeParse(candidate);
@@ -126,7 +127,7 @@ export async function approveModelRoute(input: unknown, principal: AdminPrincipa
     const evidence = await routeEvidence(value.runId, value.modelKey, tx);
     if (!evidence) throw new Error("评测样本、金标或实际完成回执不完整");
     if (sha256(stableJson(evidence.cases.map((c) => [c.case_id, c.gold]))) !== value.goldHash) throw new Error("金标哈希与实际样本不一致");
-    const prompt = await capabilityPrompt(value.capability),
+    const prompt = capabilityPrompt(value.capability),
       sources = new Set<string>(),
       reported = new Set<string>(),
       fingerprints = new Set<string | null>(),

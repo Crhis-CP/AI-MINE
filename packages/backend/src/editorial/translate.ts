@@ -1,26 +1,23 @@
 // Per-item worker translation and an enqueue-only cron repair, using durable strict segment checkpoints.
 import { sql } from "../db.ts";
 import { z } from "zod";
-import { latestSuccessfulRunResult } from "../admin/runs.ts";
-import { modelFor } from "./models.ts";
+import { latestSuccessfulRunResult } from "../operations/run-context.ts";
+import { modelFor } from "../providers/capabilities.ts";
 import { QUEUES, shutdownSignal } from "../jobs/queue.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
-import { promptText, promptVersion } from "./prompts.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
+import { promptText, quoteTranslationRecipe } from "./prompts.ts";
 import { TRANSLATION_MANIFEST_FORMAT, isChineseOriginal } from "./translation-readiness.ts";
 import { releasedTranslationScopes } from "../providers/receipts.ts";
 import { runBodyTranslation, type TranslationRunOptions } from "./translation-runtime.ts";
 import { retryableTranslationScopes } from "./translation-store.ts";
-import { translatePostQuote, quoteTranslationRecipe } from "./post-translation.ts";
-import { loadAnalyzeInput } from "./input.ts";
-import { readCurrentBody } from "../content/materials.ts";
+import { translatePostQuote } from "./post-translation.ts";
+import { loadAnalyzeInput, currentEvaluationDerivedInput } from "./input.ts";
+import { readCurrentBody } from "../content/bodies.ts";
 import { originalPostCopy } from "../lib/text.ts";
 import { originalPostInputBlocked, originalPostAdmissionRequired } from "../lib/original-post-admission.ts";
-import { currentEvaluationDerivedInput } from "./input.ts";
 import { config } from "../config.ts";
 import { DEMAND_TRANSLATION_DAYS, demandTranslationJobOptions, LIVE_TRANSLATION_DAYS, translationJobOptions } from "./translation-schedule.ts";
-export { shield, unshield } from "./translation-readiness.ts";
-
-export const TRANSLATE_PROMPT_VERSION = promptVersion("translate-body");
+import { TRANSLATE_PROMPT_VERSION } from "./prompt-versions.ts";
 const SYSTEM_BODY = promptText("translate-body");
 // Route changes apply to new segments; each receipt retains its exact model/request identity. A prompt change applies
 // to new translations only (TASK-0711): a stored translation keeps the recipe it was started with, stays readable and

@@ -1,6 +1,6 @@
 import { publicPostSummary } from "./post-view.ts";
-import { originalPostAffectedStories } from "./groups.ts";
-import { readCurrentPublicPolicies } from "@amp/backend/admin/sources";
+import { originalPostAffectedStories } from "./withdrawals.ts";
+import { readCurrentPublicPolicies } from "../sources/permission-store.ts";
 import { z } from "zod";
 import { ENTITIES } from "@amp/industry/taxonomy";
 import type { SourceAttribution } from "@amp/contracts/http/public";

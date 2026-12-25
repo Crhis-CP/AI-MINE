@@ -1,5 +1,6 @@
 import { sql, type Db } from "../db.ts";
-import { requireOwner, audit, type AdminPrincipal } from "./auth.ts";
+import { requireOwner, type AdminPrincipal } from "../identity/access.ts";
+import { audit } from "../identity/audit.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { SelectionToolRequest, SelectionToolState } from "@amp/contracts/http/private";
 

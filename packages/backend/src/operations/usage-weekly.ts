@@ -3,9 +3,9 @@
 // reconciled. It reads the receipts only and calls no model. Amounts stay in their own currency; a call with no amount
 // is said to be unpriced, never backfilled from current prices. Sent once per week: the week sent is kept in this job's run.
 import { addDays, beijingDate, beijingMidnight, isoWeekLabel, isoWeekRange } from "@amp/contracts/time";
-import { latestSuccessfulRunResult } from "../admin/runs.ts";
+import { latestSuccessfulRunResult } from "./run-context.ts";
 import { sql } from "../db.ts";
-import { capabilities } from "../editorial/models.ts";
+import { capabilities } from "../providers/capabilities.ts";
 import { beijingDay, sendAlert } from "../notify/feishu.ts";
 import { autoStopsBetween, providerName } from "./alerts.ts";
 

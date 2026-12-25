@@ -36,11 +36,12 @@
 // hourly re-merge moves a single report of one into a fact of the other (once when it pairs them, once more under the
 // membership lock when it moves). Only a person merges them again. A report that arrives or is grouped again is still
 // judged on its own as before.
-import { audit } from "../admin/auth.ts";
+import { audit } from "../identity/audit.ts";
 import { type Db, sql } from "../db.ts";
-import { captureEventWithdrawal, recordDecision } from "./grouping-store.ts";
+import { recordDecision } from "./decisions.ts";
+import { captureEventWithdrawal } from "./withdrawal-capture.ts";
 import { invalidateHistoricalBackgrounds } from "./historical-background-store.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { QUEUES } from "../jobs/queue.ts";
 import { publishArticleTx } from "../publication/publish.ts";
 

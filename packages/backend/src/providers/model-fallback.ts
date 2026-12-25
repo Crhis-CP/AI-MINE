@@ -1,8 +1,7 @@
 import { CircuitOpenError, modelCircuitKey } from "./circuit.ts";
 import { sql, type Db } from "../db.ts";
-import { capabilities } from "../editorial/models.ts";
-import { currentModelConfiguration } from "../admin/models.ts";
-import { readStoredBackup, type StoredBackup } from "../admin/model-fallback.ts";
+import { capabilities } from "./capabilities.ts";
+import { currentModelConfiguration, readStoredBackup, type StoredBackup } from "./model-configuration.ts";
 import { modelRegistryLock } from "./model-registry.ts";
 import { backupAdmission, type BackupAdmission } from "./model-fallback-admission.ts";
 import { logicalKeyFor, ProviderRejectedError, ReceiptUnknownError, ReceiptPhysicalLimitError, type ReceiptRequest } from "./receipts.ts";

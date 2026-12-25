@@ -1,5 +1,5 @@
 import { sql } from "@amp/backend/db";
-import { readSourceDateContext } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { updateMaterialSourceDate } from "../packages/backend/src/content/date-evidence.ts";
 import { observeSourceDate } from "../packages/backend/src/sources/date-extraction.ts";

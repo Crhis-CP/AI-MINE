@@ -1,7 +1,8 @@
 import type { z } from "zod";
 import { HistoricalCandidateRequest, HistoricalBackgroundConfirmation, type HistoricalBackgroundCandidate } from "@amp/contracts/site";
 import { lockNewsModelMaterials } from "@amp/backend/content/materials";
-import { readHistoricalBackgroundCandidates, lockReportPublications } from "@amp/backend/publication/publish";
+import { readHistoricalBackgroundCandidates } from "../publication/historical-background.ts";
+import { lockReportPublications } from "@amp/backend/publication/publish";
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { assertRuntimeControl, requireRuntimeRunning } from "../operations/lane-controls.ts";
@@ -9,16 +10,14 @@ import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
 import { chatJson, ModelOutputError } from "../providers/llm.ts";
 import { ModelContentFiltered } from "../providers/model-fallback.ts";
 import { completeReceipt } from "../providers/receipts.ts";
-import { modelFor } from "../editorial/models.ts";
+import { modelFor } from "../providers/capabilities.ts";
 import { sourceParticipants } from "../sources/participants.ts";
-import { relationInput } from "./group.ts";
+import { relationInput } from "./relation-input.ts";
 import {
-  PAIR_BATCH_PROMPT_VERSION,
   PAIR_BATCH_SYSTEM,
   PAIR_SYSTEM,
   PairBatchSchema,
   PairSchema,
-  RELATE_PROMPT_VERSION,
   candidateKey,
   completeDecisions,
   firmlyTied,
@@ -26,6 +25,7 @@ import {
   pairUser,
   type ReportView,
 } from "./relate.ts";
+import { PAIR_BATCH_PROMPT_VERSION, RELATE_PROMPT_VERSION } from "../editorial/prompt-versions.ts";
 import { historicalSnapshot, projectHistoricalBackgrounds, HistoricalBackgroundSuperseded } from "./historical-background-store.ts";
 
 type Snapshot = Awaited<ReturnType<typeof historicalSnapshot>>[number];

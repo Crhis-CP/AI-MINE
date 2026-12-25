@@ -5,15 +5,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
-import { commitProcessingResult, upsertMaterial } from "@amp/backend/content/materials";
+import { upsertMaterial } from "@amp/backend/content/materials";
+import { commitProcessingResult } from "@amp/backend/content/bodies";
 import { queueProcessing, registerExtractionJobs, sweepUnprocessed } from "@amp/backend/jobs/content";
 import { getBoss, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { textPdf } from "./pdf-fixture.ts";
 import { bodyReadingKey } from "../packages/backend/src/content/body-reading-key.ts";
-import { audit } from "../packages/backend/src/admin/auth.ts";
-import { readSourceDateContext, readCurrentSourcePolicy } from "@amp/backend/admin/sources";
+import { audit } from "../packages/backend/src/identity/audit.ts";
+import { readSourceDateContext } from "@amp/backend/sources/store";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
 
 const sourceId = "extract-oversize-source",
   hits = new Map<string, number>(),

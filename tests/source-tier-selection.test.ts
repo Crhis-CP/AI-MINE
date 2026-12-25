@@ -10,11 +10,12 @@ import { sql, closeDb } from "@amp/backend/db";
 import { updateSource } from "@amp/backend/admin/sources";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { publishArticle, republishSource } from "@amp/backend/publication/publish";
-import { groupArticle, recoverPendingGroupings } from "@amp/backend/events/group";
+import { groupArticle } from "@amp/backend/events/group";
+import { recoverPendingGroupings } from "@amp/backend/events/recovery";
 import { stopBoss, QUEUES } from "@amp/backend/jobs/queue";
 import { completeMaterialGrouping } from "../packages/backend/src/content/grouping.ts";
 import { recomputeSelection } from "../packages/backend/src/publication/selection-recompute.ts";
-import { BATCH_PROMPT_VERSION } from "../packages/backend/src/events/relate.ts";
+import { BATCH_PROMPT_VERSION } from "../packages/backend/src/editorial/prompt-versions.ts";
 
 const provider = await stub((_hit, request) => ({
   choices: [

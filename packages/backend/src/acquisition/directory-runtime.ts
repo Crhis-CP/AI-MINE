@@ -3,7 +3,7 @@ import type { SourceRow } from "../sources/types.ts";
 import { directoryContract } from "../sources/directory-profile.ts";
 import { readDirectoryPage, DirectoryStructureError, type DirectoryPage } from "../sources/directory-page.ts";
 import { beginDirectoryScan, appendDirectoryPage, applyDirectoryScan, failDirectoryScan } from "./directory-store.ts";
-import { CrawlDeferred } from "./crawl.ts";
+import { CrawlDeferred } from "./pacing.ts";
 export class DirectoryRoundFailed extends Error {}
 /** Bounded turns persist each page; transport waits leave the scan and its immutable pages intact. */
 export async function collectPolicyDirectory(source: SourceRow, permissionVersion: number) {

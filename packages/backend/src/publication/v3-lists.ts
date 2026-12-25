@@ -15,7 +15,8 @@ import { loadDevelopments } from "./groups.ts";
 import { loadPool } from "./pool.ts";
 import { loadTimeline } from "./timeline.ts";
 import { loadTopicTags } from "./topics.ts";
-import { v3Envelope, V3ReadError } from "./v3.ts";
+import { v3Envelope } from "./v3.ts";
+import { V3ReadError } from "./v3-error.ts";
 
 type ListItem = z.infer<typeof V3ListItem>;
 type ListCard = z.infer<typeof V3ListCard>;

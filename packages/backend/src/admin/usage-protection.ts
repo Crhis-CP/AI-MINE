@@ -1,11 +1,11 @@
 import { pricingModelChoices } from "./models.ts";
 import { registeredModelId, connectionRow, modelConfigurationHash, modelRegistryLock } from "../providers/model-registry.ts";
-import { rateMicros, unitRate } from "../providers/usage-pricing.ts";
+import { rateMicros, unitRate, usagePriceId } from "../providers/usage-pricing.ts";
 import { UsageConfigChange, UsagePriceChange, UsagePriceRecord, UsageBreakerRecovery } from "@amp/contracts/http/private";
 import { sql, type Db } from "../db.ts";
-import { audit, actorOf, requireOwner, currentCapability, type AdminPrincipal } from "./auth.ts";
+import { audit } from "../identity/audit.ts";
+import { actorOf, type AdminPrincipal, requireOwner, currentCapability } from "../identity/access.ts";
 import { usageLock, usageConfiguration, usageEvent, usageBreakerRecord, readUsageProtection } from "../providers/usage-protection.ts";
-import { usagePriceId } from "../providers/usage-pricing.ts";
 
 export type UsageOwnerGuard = (principal: AdminPrincipal, db: Db) => Promise<void>;
 const deny: UsageOwnerGuard = requireOwner;

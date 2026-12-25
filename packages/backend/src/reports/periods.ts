@@ -1,4 +1,4 @@
-import { addDays, beijingDate, isoWeekLabel, isoWeekRange, isValidDate } from "@amp/contracts/time";
+import { addDays, beijingDate, isoWeekLabel, isoWeekRange, isValidDate, beijingTime } from "@amp/contracts/time";
 import { EDITION_TIMES } from "@amp/industry/site";
 import { TimeAssertion } from "@amp/contracts/time-assertion";
 
@@ -50,4 +50,23 @@ export function periodDueAt(kind: ReportKind, key: string) {
   const range = periodWindow(kind, key);
   if (kind === "daily") return range.until;
   return new Date(`${addDays(range.end, 1)}T${EDITION_TIMES[kind]}:00+08:00`);
+}
+
+export const editionTime = (date: string) => new Date(`${date}T${EDITION_TIMES.daily}:00+08:00`);
+
+export function dueDaily(now = new Date()) {
+  const today = beijingDate(now);
+  return beijingTime(now) >= EDITION_TIMES.daily ? today : addDays(today, -1);
+}
+
+export function dueWeekly(now = new Date()) {
+  const today = beijingDate(now),
+    weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return isoWeekLabel(addDays(today, -weekday - (weekday > 0 || beijingTime(now) >= EDITION_TIMES.weekly ? 7 : 14)));
+}
+
+export function dueMonthly(now = new Date()) {
+  const [year, month, day] = beijingDate(now).split("-").map(Number) as [number, number, number];
+  const index = year * 12 + month - 1 - (day > 1 || beijingTime(now) >= EDITION_TIMES.monthly ? 1 : 2);
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }

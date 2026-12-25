@@ -15,7 +15,7 @@ import { z } from "zod";
 import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson, newUuid } from "../lib/ids.ts";
-import { audit } from "../admin/auth.ts";
+import { audit } from "../identity/audit.ts";
 import {
   priceQuote,
   refreshUsageQuote,

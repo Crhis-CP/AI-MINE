@@ -7,7 +7,7 @@ import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
 import { sha256 } from "@amp/backend/lib/ids";
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
-import { modelSpendDays } from "@amp/backend/operations/reconcile";
+import { modelSpendDays } from "@amp/backend/providers/account-balance";
 import { recogniseDocument, recognisedPages, type RecognitionMode, RecognitionRefused, RecognitionUnusable } from "@amp/backend/providers/deepseek-ocr";
 import { completeReceipt, paidRequest, ProviderRejectedError, ReceiptUnknownError } from "@amp/backend/providers/receipts";
 import { evaluateUsageProtection } from "../packages/backend/src/providers/usage-protection.ts";

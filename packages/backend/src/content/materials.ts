@@ -1,26 +1,9 @@
-export {
-  correctedSourceTime,
-  saveCorrectedSourceTime,
-  dateCorrectionMaterial,
-  applyCorrectedMaterialDate,
-  resetMaterialProcessing,
-  type CorrectionMaterial,
-} from "./date-correction.ts";
-import { audit } from "../admin/auth.ts";
+import { audit } from "../identity/audit.ts";
 import { refreshTranslationPresentation } from "../editorial/translation-store.ts";
-export { PresentationMismatch } from "../editorial/presentation.ts";
 import { decideTimeline } from "./timeline.ts";
-export { AUTOMATIC_BACKFILL_REASONS, decideTimeline, isHistorical, STALE_ON_DISCOVERY_MS, FUTURE_TOLERANCE_MS, type TimelineDecision } from "./timeline.ts";
 import { runtimeControlSnapshot, assertRuntimeControl, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
-import {
-  readSourceDateContext,
-  sourceDateConfiguration,
-  lockSourceNotArchived,
-  lockSourceCollectionActive,
-  readCurrentSourcePolicy,
-  lockCurrentSourcePolicies,
-  evaluateSourcePolicy,
-} from "@amp/backend/admin/sources";
+import { readSourceDateContext, sourceDateConfiguration, lockSourceNotArchived, lockSourceCollectionActive } from "../sources/store.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { validatedPost, postContentIdentity, postBodyHtml, withStoredPostArticle, type PostArticle } from "./post-material.ts";
 // The single entrance for new material from every channel (collectors, external reports, imports).
 // It owns identity, revisions and the timeline rule, so no entrance can bypass them.
@@ -30,30 +13,7 @@ import { identityKeyForUrl } from "../lib/url.ts";
 import { collapseWhitespace } from "../lib/text.ts";
 import { MaterialSourceDateInput, MaterialUpdateResult, SourceDateEvidence } from "@amp/contracts/time-assertion";
 import { prepareDateMutation, commitDateObservation, materialSourceTime } from "./date-evidence.ts";
-export { updateMaterialSourceDate, materialDateHeads } from "./date-evidence.ts";
-export { markSourceEditorialResume } from "./grouping.ts";
-
-export interface MediaItem {
-  kind: "image" | "video";
-  url: string;
-  width?: number | null;
-  height?: number | null;
-  alt?: string | null;
-  poster?: string | null;
-}
-
-/** Explicit original-post material; ordinary article text must not be inferred to be a post. */
-export interface XPostData {
-  tweetId: string;
-  authorName: string;
-  handle: string;
-  avatarUrl?: string | null;
-  text: string;
-  quoted?: { authorName: string; handle: string; text: string; url: string; media?: MediaItem[] } | null;
-  media?: MediaItem[];
-  lang?: string | null;
-  replyTo?: string | null;
-}
+import type { CurrentBody, MediaItem, XPostData } from "./bodies.ts";
 
 export interface MaterialInput extends MaterialSourceDateInput {
   sourceId: string;
@@ -334,56 +294,6 @@ export async function updateMaterialPresentation(
   return true;
 }
 
-/** Hold the material revision while another module commits its result and receipts on this transaction. */
-export async function commitProcessingResult<T>(
-  articleId: string,
-  inputRevision: number,
-  state: "blocked" | "analyzed",
-  writeResult: (tx: Tx) => Promise<T>,
-  beforeMaterialLock?: (tx: Tx) => Promise<void>,
-): Promise<{ value: T; stale: boolean }> {
-  return sql.begin(async (tx) => {
-    await beforeMaterialLock?.(tx);
-    const [current] = await tx<{ revision: number }[]>`SELECT revision FROM articles WHERE id = ${articleId} FOR UPDATE`;
-    const stale = !current || current.revision !== inputRevision;
-    const value = await writeResult(tx);
-    if (!stale) {
-      await tx`UPDATE articles SET processing_state = ${state}, processing_error = NULL WHERE id = ${articleId}`;
-    }
-    return { value, stale };
-  });
-}
-
-export interface CurrentBody {
-  x_post?: XPostData | null;
-  id: string;
-  source_id: string;
-  revision: number;
-  title: string;
-  language: string | null;
-  body_status: string;
-  body_html: string | null;
-  body_text: string | null;
-}
-
-/** Snapshot for derived body work; the network operation must happen after this read returns. */
-export async function readCurrentBody(articleId: string, db: Db = sql): Promise<CurrentBody | null> {
-  const [row] = await db<CurrentBody[]>`SELECT id,source_id,revision,title,language,body_status,body_html,body_text,x_post FROM articles WHERE id=${articleId}`;
-  if (row?.x_post === null) delete row.x_post;
-  return row ?? null;
-}
-
-/** Own the content transaction without changing analysis state, errors, attempts or retry timing. */
-export async function commitBodyResult<T>(body: Pick<CurrentBody, "id" | "revision" | "body_html">, write: (tx: Tx) => Promise<T>): Promise<T | null> {
-  const result = await sql.begin(async (tx) => {
-    const [current] = await tx<{ revision: number; body_html: string | null }[]>`
-      SELECT revision,body_html FROM articles WHERE id=${body.id} FOR UPDATE`;
-    if (!current || current.revision !== body.revision || current.body_html !== body.body_html) return { value: null };
-    return { value: await write(tx) };
-  });
-  return result.value;
-}
-
 /** Stored material references only; policy owns its processing and never changes the news state. */
 export interface PolicyMaterialReference {
   materialId: string;
@@ -456,13 +366,6 @@ export async function selectionMaterialSnapshot(articleId: string, db: Db = sql)
   return row ?? null;
 }
 
-/** Current stored bytes used by a news model request; discoveries are not extra material sources. */
-export async function newsMaterialBindings(articleIds: string[], db: Db = sql) {
-  if (!articleIds.length) return [];
-  return db<{ id: string; source_id: string; revision: number; content_hash: string | null; url: string; source_date_version: string }[]>`
-    SELECT id,source_id,revision,content_hash,url,source_date_version FROM articles WHERE id=ANY(${articleIds}::text[]) ORDER BY id`;
-}
-
 /** The selected, current observation only; policy applies its own legal date semantics. */
 export async function readPolicyMaterialDate(materialId: string, sourceId: string): Promise<SourceDateEvidence | null> {
   const source = await sourceDateConfiguration(sourceId);
@@ -474,13 +377,6 @@ export async function readPolicyMaterialDate(materialId: string, sourceId: strin
       AND o.revision=a.revision AND o.config_hash=${source.configHash}`;
   const evidence = SourceDateEvidence.safeParse((row?.result as { evidence?: unknown } | undefined)?.evidence);
   return evidence.success && evidence.data.interpretation !== "conflict" ? evidence.data : null;
-}
-
-export async function manualMaterialSnapshot(articleId: string, db: Db = sql) {
-  const [row] = await db<
-    { id: string; revision: number; title: string; body_text: string | null }[]
-  >`SELECT id,revision,title,body_text FROM articles WHERE id=${articleId} FOR UPDATE`;
-  return row ?? null;
 }
 export async function newsRelationMaterials(ids: string[], db: Db = sql) {
   const rows = await db<

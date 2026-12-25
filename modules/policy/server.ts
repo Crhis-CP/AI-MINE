@@ -1,5 +1,6 @@
-import { enqueueOn } from "@amp/backend/jobs/module-queues";
-import { defineServerModule, type Finding } from "@amp/backend/modules";
+import { enqueueOn } from "@amp/backend/jobs/typed-queue";
+import { defineServerModule } from "@amp/backend/modules";
+import type { Finding } from "@amp/backend/notify/feishu";
 import { policyQueues, sweepPolicyMaterials } from "./backend/jobs.ts";
 import { scheduleDueSources } from "@amp/backend/sources/collect";
 import { composePolicyReports } from "./backend/publication/policy-report-job.ts";

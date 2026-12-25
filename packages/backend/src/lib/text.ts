@@ -1,4 +1,4 @@
-import type { XPostData } from "../content/materials.ts";
+import type { XPostData } from "../content/bodies.ts";
 
 /** An acquired long article joins the original post, without changing the stored post itself. */
 export function withXArticle(post: XPostData | null, article: { title?: string; text?: string } | null): XPostData | null {

@@ -6,32 +6,21 @@ import { Readability } from "@mozilla/readability";
 import { prepareReadableDocument, type PreserveRule } from "./readable-dom.ts";
 import { contentDocument, assertPageContent, UnavailablePageError } from "../lib/page-content.ts";
 import { sql, type Tx } from "../db.ts";
-import {
-  crawlFetch as guardedFetch,
-  crawlStep,
-  withSourceCrawl,
-  CrawlDeferred,
-  CrawlBlocked,
-  crawlFulltextAllowed,
-  crawlExternal,
-} from "../acquisition/crawl.ts";
-import {
-  readSourceDateContext,
-  readCurrentSourcePolicy,
-  lockCurrentSourcePolicies,
-  lockSourceCollectionActive,
-  SourceCollectionPaused,
-} from "@amp/backend/admin/sources";
-import { collapseWhitespace, stripTags } from "../lib/text.ts";
+import { crawlFetch as guardedFetch, crawlStep, withSourceCrawl, crawlFulltextAllowed, crawlExternal } from "../acquisition/crawl.ts";
+import { CrawlDeferred, CrawlBlocked } from "../acquisition/pacing.ts";
+import { readSourceDateContext, lockSourceCollectionActive, SourceCollectionPaused } from "../sources/store.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
+import { stripTags } from "../lib/text.ts";
 import { languageHeaders } from "../lib/http-fetch.ts";
 import { jinaRead } from "../providers/jina.ts";
 import { BudgetExceededError } from "../providers/receipts.ts";
 import { sanitizeBody, trimTrailingChrome } from "./sanitize.ts";
-import { contentHash, updateMaterialPresentation, readCurrentBody, type XPostData } from "./materials.ts";
+import { contentHash, updateMaterialPresentation } from "./materials.ts";
+import { type XPostData, readCurrentBody } from "./bodies.ts";
 import { isSignInRedirect } from "../lib/auth-page.ts";
 import { readPdfText, PdfPasswordRequired } from "./pdf-text.ts";
 import { BODY_READER_RECIPE, bodyReadingKey } from "./body-reading-key.ts";
-import { audit, previousAuditedCommand } from "../admin/auth.ts";
+import { audit, previousAuditedCommand } from "../identity/audit.ts";
 
 export interface ExtractedBody {
   html: string;
@@ -268,8 +257,6 @@ async function extractArticleBody(
   });
   return stored ? (bodyStatus === "ok" ? "ok" : "partial") : "skipped";
 }
-
-export { collapseWhitespace };
 
 async function pacedExtractArticleBody(articleId: string, allowJina?: boolean, expectedSessionId?: string, expectedRevision?: number) {
   const material = await readCurrentBody(articleId);

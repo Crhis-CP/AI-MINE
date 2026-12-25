@@ -3,49 +3,34 @@ import { environmentValue } from "@amp/backend/config";
 import type { FastifyInstance } from "fastify";
 import { v3Routes } from "@amp/contracts/http/v3";
 import { PolicyCursorQuery, PolicyDetailQuery, PolicyHistoryQuery, PolicyReportDetailQuery } from "@amp/contracts/http/public";
+import { v3Changes, v3Envelope, v3Item, v3ItemReading, v3Items, v3Snapshot, v3Version } from "@amp/backend/publication/v3";
+import { V3ReadError } from "@amp/backend/publication/v3-error";
 import {
-  v3Changes,
   v3Changelog,
-  v3Envelope,
   v3EventDetail,
   v3Events,
   v3Hot,
-  v3Item,
-  v3ItemReading,
-  v3FactReports,
-  v3ReportGroupReports,
-  v3StoryFollowups,
-  v3Items,
   v3Jurisdictions,
   V3Moved,
   v3Page,
-  V3ReadError,
   v3Report,
   v3Reports,
   v3Saved,
-  v3Snapshot,
-  v3Milestones,
-  v3Stories,
-  v3Story,
   v3Topic,
   v3Topics,
-  v3Version,
-  v3Timeline,
-  v3Feed,
-  v3NewsMap,
-  v3StoryDevelopments,
-  SnapshotRequiredError,
-} from "@amp/backend/publication/v1";
+} from "@amp/backend/publication/v3-collections";
+import { v3FactReports, v3ReportGroupReports, v3StoryFollowups } from "@amp/backend/publication/v3-group-lists";
+import { v3Milestones, v3Stories, v3Story } from "@amp/backend/publication/v3-stories";
+import { v3Timeline, v3Feed, v3NewsMap, v3StoryDevelopments } from "@amp/backend/publication/v3-lists";
+import { SnapshotRequiredError } from "@amp/backend/publication/v1";
 import { InvalidCursorError } from "@amp/backend/lib/cursor";
-import { SearchBusyError } from "@amp/backend/publication/pool";
+import { SearchBusyError } from "@amp/backend/publication/search";
 import {
   listPolicies,
   policyDetail,
   policyScope,
   policyHistory,
   policyThread,
-  listPolicyReports,
-  policyReport,
   PolicyReadError,
   lawBrief,
   lawChanges,
@@ -54,9 +39,10 @@ import {
   lawProgress,
   lawRuleSet,
   lawRuleSets,
-} from "@amp/backend/publication/timeline";
+} from "@amp/backend/publication/policies";
+import { listPolicyReports, policyReport } from "@amp/backend/publication/policies-reports";
 import { applyPublicHeaders, sendJsonWithEtag } from "../http/respond.ts";
-import { BRIEF_LAWS_FIRST, briefData, briefQuery, loadBrief } from "@amp/backend/publication/llms";
+import { BRIEF_LAWS_FIRST, briefData, briefQuery, loadBrief } from "@amp/backend/publication/agent";
 
 function cursorKey() {
   const key = environmentValue("PUBLIC_RATE_LIMIT_SECRET");

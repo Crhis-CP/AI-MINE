@@ -5,8 +5,9 @@ import { sql, closeDb } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { buildApp } from "./site-app.ts";
 import { sourceOwnerHeaders } from "./source-owner-fixture.ts";
-import { sessionPrincipal, AccountPermissionDenied } from "@amp/backend/admin/auth";
-import { requestManagedReport } from "@amp/backend/reports/compose";
+import { sessionPrincipal } from "@amp/backend/admin/auth";
+import { AccountPermissionDenied } from "@amp/backend/identity/access";
+import { requestManagedReport } from "@amp/backend/reports/management";
 
 config.devAdmin = null;
 const app = await buildApp(),

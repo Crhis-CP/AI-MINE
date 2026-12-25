@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
-import { FeedbackRejected, submitFeedback, type FeedbackInput } from "@amp/backend/operations/feedback";
+import { FeedbackRejected } from "@amp/backend/operations/feedback-validation";
+import { submitFeedback, type FeedbackInput } from "@amp/backend/operations/feedback";
 import { sendProblem } from "../http/respond.ts";
 
 type FeedbackBody = Pick<FeedbackInput, "content" | "email" | "pageUrl" | "screenshot">;

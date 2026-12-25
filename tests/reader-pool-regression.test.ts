@@ -2,7 +2,8 @@ import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { loadPool, withSearchCapacity, searchTerms } from "@amp/backend/publication/pool";
+import { loadPool } from "@amp/backend/publication/pool";
+import { withSearchCapacity, searchTerms } from "@amp/backend/publication/search";
 
 const source = `reader-pool-${tag()}`;
 const now = new Date("2026-10-12T12:00:00+08:00");

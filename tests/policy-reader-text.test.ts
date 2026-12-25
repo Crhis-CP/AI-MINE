@@ -8,7 +8,8 @@ import { closeDb, sql } from "@amp/backend/db";
 import { policyFeed } from "@amp/backend/publication/feeds";
 import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
 import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
-import { listPolicies, policyCurrentPublicRecords, policyDetail, policyHistory } from "../modules/policy/backend/read.ts";
+import { listPolicies, policyDetail, policyHistory } from "../modules/policy/backend/read.ts";
+import { policyCurrentPublicRecords } from "../modules/policy/backend/current.ts";
 import { POLICY_THEME_LABELS, readerCard, readerSourceTime, readerText } from "../modules/policy/backend/reader-copy.ts";
 import { fixture } from "./policy-automation-fixture.ts";
 

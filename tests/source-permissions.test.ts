@@ -220,7 +220,8 @@ test("private creation confirms an explicit scope atomically and the real evalua
   await f.admin.unsafe("ALTER TABLE public.sources ADD COLUMN IF NOT EXISTS source_date_config_hash text");
   const { config } = await import("@amp/backend/config");
   const { buildApp } = await import("./site-app.ts");
-  const { evaluateSourcePolicy, saveSourcePolicy } = await import("@amp/backend/admin/sources");
+  const { evaluateSourcePolicy } = await import("@amp/backend/sources/permission-store");
+  const { saveSourcePolicy } = await import("@amp/backend/admin/sources");
   const { stopBoss } = await import("@amp/backend/jobs/queue");
   const original = { adminPassword: config.adminPassword, devAdmin: config.devAdmin, privateHost: config.privateHost };
   Object.assign(config, { adminPassword: "synthetic-policy-password-012345", devAdmin: null, privateHost: "private.policy.test" });
@@ -629,7 +630,7 @@ test("real permission storage is immutable, CAS/audit atomic, fenced and recover
       { DATABASE_URL_WORKER: f.urlFor("worker"), DATABASE_URL_BACKUP: f.urlFor("backup") },
     );
     await f.admin`UPDATE sources SET kind='rss',config='{"feedUrl":"https://source.invalid/mining/fixture"}'::jsonb WHERE id='source_fixture'`;
-    const { requestSourcePreview, runSourcePreview } = await import("@amp/backend/admin/sources");
+    const { requestSourcePreview, runSourcePreview } = await import("@amp/backend/admin/source-previews");
     const preview = await requestSourcePreview("source_fixture", {}, "admin:42", { inline: true });
     await runSourcePreview(String(preview.preview_id), async () => ({
       ms: 1,

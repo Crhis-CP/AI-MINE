@@ -8,8 +8,8 @@ import { closeDb, sql, initializeDb } from "@amp/backend/db";
 import { createPolicyGateway, PolicyInputChangedError, type PreparedPolicyInput, type PolicyPurpose } from "../modules/policy/backend/provider.ts";
 import { ReceiptBusyError, ReceiptUnknownError } from "@amp/backend/providers/receipts";
 import { markReceiptsCompleted, chatJson } from "@amp/backend/providers/llm";
-import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
-import { invalidateModelCache } from "@amp/backend/editorial/models";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { saveSourcePolicy } from "@amp/backend/admin/sources";
 import { sha256 } from "../packages/backend/src/lib/ids.ts";
 import { autoReleaseUnknownReceipts } from "@amp/backend/admin/runs";
 import { namedDocument } from "./policy-named-document.ts";
@@ -210,7 +210,6 @@ test("a pending source blocks another grouping or model route while independent 
     process.env.DEEPSEEK_BASE_URL = `${provider.url}/v1`;
     process.env.DEEPSEEK_API_KEY = "synthetic-only";
     await installUsageFixtureForModel("deepseek-flash", sql);
-    invalidateModelCache();
     await assert.rejects(f.run("policy_group", "2"), ReceiptBusyError);
     const other = await fixture();
     assert.equal((await other.run()).data.ok, true);

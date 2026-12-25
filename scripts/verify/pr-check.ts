@@ -21,6 +21,7 @@ export const HIGH_RISK: Record<string, string[]> = {
   "who may do what": [
     "packages/backend/src/admin/{auth,http}.ts",
     "packages/backend/src/admin/account*.ts",
+    "packages/backend/src/identity/*.ts",
     "apps/api/src/routes/{admin,admin-auth,ingest}.ts",
     "apps/web/{host-policy,request-guard}.ts",
     "scripts/accounts/**",

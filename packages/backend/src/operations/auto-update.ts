@@ -4,7 +4,7 @@
 import { type AutoUpdate, AutoUpdateActionRequest } from "@amp/contracts/http/private";
 import { z } from "zod";
 import { glanceDatabase, sql, type Db } from "../db.ts";
-import { audit } from "../admin/auth.ts";
+import { audit } from "../identity/audit.ts";
 import { beijingStamp, type Finding } from "../notify/feishu.ts";
 
 const STATUS = "auto_update.status";

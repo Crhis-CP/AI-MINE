@@ -1,34 +1,20 @@
 import { saveSourceDraft, requireSuccessfulSourcePreview } from "./source-previews.ts";
-export {
-  recoverSourcePreviews,
-  sourcePreviewLane,
-  requestSourcePreview,
-  runSourcePreview,
-  sourcePreviewState,
-  SOURCE_PREVIEW_QUEUE,
-} from "./source-previews.ts";
 import { requireRuntimeRunning } from "../operations/lane-controls.ts";
 // Source administration (F18): list, detail, preview (fetch without storing), edit, create with
 // duplicate checks, pause/resume and manual collection. Every change is audited.
 import { z } from "zod";
 import { sql, type Db, type Tx } from "../db.ts";
 import { QUEUES } from "../jobs/queue.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { enqueueSourceFetch } from "../jobs/source-queues.ts";
 import { republishKey, queueSourceRepublication } from "../jobs/publication.ts";
 import { normalizeUrl } from "../lib/url.ts";
-import { fetchJsonList } from "../sources/json-list.ts";
-import { fetchRss } from "../sources/rss.ts";
-import { assertSupportedConfig, sourceDateConfigHash, sourceCheckpointIdentity } from "../sources/config-keys.ts";
+import { assertSupportedConfig, sourceDateConfigHash } from "../sources/config-keys.ts";
+import { sourceCheckpointIdentity, directoryContract } from "../sources/directory-profile.ts";
 import type { SourceRow } from "../sources/types.ts";
-import { directoryContract } from "../sources/directory-profile.ts";
-import { allowed, fetchWebList } from "../sources/web-list.ts";
-import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
-import { markSourceEditorialResume } from "@amp/backend/content/materials";
-
-export class Conflict extends Error {
-  code = "conflict";
-}
+import { audit } from "../identity/audit.ts";
+import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
+import { markSourceEditorialResume } from "../content/grouping.ts";
 
 export interface SourceListFilters {
   q?: string;
@@ -81,26 +67,6 @@ export async function sourceDetail(id: string) {
     await sql`SELECT created_at, actor, action, reason, before, after FROM audit_log WHERE subject = ${`source:${id}`} ORDER BY created_at DESC LIMIT 20`;
   const [republish] = await sql<{ value: Record<string, unknown> }[]>`SELECT value FROM settings WHERE key = ${republishKey(id)}`;
   return { source, permission: await readCurrentSourcePolicy(id), runs, items, stats, history, republish: republish?.value ?? null };
-}
-
-/** Fetches a source (saved or draft) and returns what its list has and the first of what it would collect, without storing anything. */
-async function previewSourceUnpaced(draft: Pick<SourceRow, "id" | "kind" | "config"> & Partial<SourceRow>) {
-  const source = { name: draft.id, enabled: true, cursor: null, tier: "T2", participation_mode: "editorial", ...draft } as SourceRow;
-  assertSupportedConfig(source.kind, source.config);
-  const started = Date.now();
-  let candidates: Awaited<ReturnType<typeof fetchWebList>>;
-  if (source.kind === "rss") candidates = (await fetchRss(source, { force: true })).candidates;
-  else if (source.kind === "web_list") candidates = await fetchWebList(source);
-  else if (source.kind === "json_list") candidates = await fetchJsonList(source);
-  else throw new Error(`preview is not available for ${source.kind} sources`);
-  return {
-    ms: Date.now() - started,
-    count: candidates.length,
-    items: candidates
-      .filter(({ url }) => allowed(url, source))
-      .slice(0, 20)
-      .map((c) => ({ title: c.title, url: c.url, publishedAt: c.publishedAt?.toISOString() ?? null, excerpt: (c.excerpt ?? c.bodyText ?? "").slice(0, 200) })),
-  };
 }
 
 const EDITABLE = z
@@ -278,12 +244,6 @@ export function validateSourceCreate(input: unknown) {
   return source;
 }
 
-/** Where a source publishes from and in which language; null when the source is unknown, null fields when not recorded. */
-export async function readSourceProfile(sourceId: string, db: Db = sql): Promise<{ jurisdiction: string | null; language: string | null } | null> {
-  const [row] = await db<{ jurisdiction: string | null; language: string | null }[]>`SELECT jurisdiction, language FROM sources WHERE id = ${sourceId}`;
-  return row ?? null;
-}
-
 /** The permission record a new source starts with: the Owner's standing declaration. */
 function firstSourcePolicy(s: z.infer<typeof SourceCreateRequest>, actor: string, at: string) {
   return SourcePolicySchema.parse({
@@ -371,59 +331,9 @@ export async function fetchNow(id: string, actor: string, principal?: AdminPrinc
   });
 }
 
-/** The sources on one business line (ADR-0016), for checks of one line that must not count the other line's material. */
-export async function sourceIdsOnLane(lane: SourceRow["lane"]): Promise<string[]> {
-  return (await sql<{ id: string }[]>`SELECT id FROM sources WHERE lane = ${lane}`).map((r) => r.id);
-}
-
-/** Each source's participation mode (editorial, hot_signal, isolated), for public reads that check many items at once. */
-export async function sourceParticipationModes(ids: readonly string[], db: Db = sql): Promise<Map<string, string>> {
-  if (!ids.length) return new Map();
-  const rows = await db<{ id: string; participation_mode: string }[]>`SELECT id,participation_mode FROM sources WHERE id=ANY(${[...ids]}::text[])`;
-  return new Map(rows.map((r) => [r.id, r.participation_mode]));
-}
-
-/** Scheduled processing recovery respects sources explicitly paused or archived by an editor. */
-export async function activeNewsSourceIds(db: Db = sql, participation?: "editorial" | "hot_signal"): Promise<string[]> {
-  return (
-    await db<{ id: string }[]>`SELECT id FROM sources WHERE lane='news' AND enabled AND archived_at IS NULL
-    AND (${participation ?? null}::text IS NULL OR participation_mode=${participation ?? null})`
-  ).map((r) => r.id);
-}
-
-/** A current acquisition snapshot; it does not itself grant permission or hold a network-time lock. */
-export async function readSourceDateContext(sourceId: string, db: Db = sql): Promise<SourceRow | null> {
-  const [source] = await db<SourceRow[]>`SELECT id, name, kind, config, tier, participation_mode, lane, first_party,
-    interval_minutes, enabled, cursor, fail_count, archived_at FROM sources WHERE id = ${sourceId}`;
-  return source ?? null;
-}
-
-/** Caller holds the permission lock first. Configuration stays stable until the material commit. */
-export async function lockSourceDateConfiguration(tx: Tx, sourceId: string, expectedHash: string): Promise<void> {
-  const [source] = await tx<{ enabled: boolean; kind: SourceRow["kind"]; config: Record<string, unknown>; source_date_config_hash: string | null }[]>`
-    SELECT enabled, kind, config, source_date_config_hash FROM sources WHERE id = ${sourceId} FOR UPDATE`;
-  if (!source?.enabled || sourceDateConfigHash(source.kind, source.config) !== expectedHash) throw new Conflict("Stale source date configuration");
-  // Existing sources acquire their deterministic identity without inventing a date or a permission.
-  if (source.source_date_config_hash === null) await tx`UPDATE sources SET source_date_config_hash = ${expectedHash} WHERE id = ${sourceId}`;
-  else if (source.source_date_config_hash !== expectedHash) throw new Conflict("Stale source date configuration");
-}
-
 import { appendSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
-export { policySourceCoverage } from "../sources/policy-coverage.ts";
 import { SOURCE_PURPOSES, SourcePolicySchema } from "@amp/contracts/source-policy";
 import { SourceCreateRequest } from "@amp/contracts/http/private";
-export {
-  readCurrentSourcePolicy,
-  readCurrentPublicPolicy,
-  readCurrentPublicPolicies,
-  publicProcessingAllowed,
-  publicProcessingAllowedBy,
-  lockCurrentSourcePolicies,
-  evaluateSourcePolicy,
-  evaluatePublicSourcePolicy,
-  type PublicSourcePolicy,
-} from "../sources/permission-store.ts";
-export { parseSourceDate } from "../sources/date-extraction.ts";
 
 /** Explicit permission edit; no HTTP caller is activated by this storage capability. */
 export async function saveSourcePolicy(
@@ -463,34 +373,6 @@ export async function saveSourcePolicy(
 
 import { stableJson } from "../lib/ids.ts";
 
-/** A policy observation is accepted only against the still-current explicit source configuration. */
-export async function lockPolicySourceConfiguration(tx: Tx, expected: Pick<SourceRow, "id" | "kind" | "config">) {
-  const [row] = await tx`SELECT kind,config,lane,enabled FROM sources WHERE id=${expected.id} FOR SHARE`;
-  if (row?.lane !== "policy" || !row.enabled || row.kind !== expected.kind || stableJson(row.config) !== stableJson(expected.config))
-    throw new Error("Policy source configuration changed or paused");
-}
-
-/** Acquisition reports success through the sources-owned port, within its original control transaction. */
-export async function recordSourceCollectionSuccess(sourceId: string, cursor: Record<string, unknown>, db: Db) {
-  await lockSourceCollectionActive(db as Tx, sourceId);
-  await db`UPDATE sources SET last_fetch_at=now(),last_ok_at=now(),fail_count=0,last_error=NULL,health='ok',cursor=${db.json(cursor as never)},updated_at=now(),
-   next_fetch_at=now()+make_interval(mins=>interval_minutes) WHERE id=${sourceId}`;
-}
-
-export class SourceCollectionPaused extends Conflict {}
-/** The SHARE lock conflicts with pause/archive UPDATE and remains held until the material/cursor commit. */
-export async function lockSourceCollectionActive(tx: Tx, sourceId: string) {
-  await tx`SELECT pg_advisory_xact_lock_shared(23621, hashtext(${sourceId}))`;
-  const [source] = await tx<{ enabled: boolean; archived_at: Date | null }[]>`SELECT enabled,archived_at FROM sources WHERE id=${sourceId} FOR SHARE`;
-  if (!source?.enabled || source.archived_at) throw new SourceCollectionPaused("信源已暂停或归档，当前采集结果不再入库。");
-}
-
-/** Archive fences all collection writes, including material without a source-date observation. */
-export async function lockSourceNotArchived(tx: Tx, sourceId: string) {
-  const [source] = await tx<{ archived_at: Date | null }[]>`SELECT archived_at FROM sources WHERE id=${sourceId} FOR SHARE`;
-  if (!source || source.archived_at) throw new Conflict("信源已归档，当前采集结果不再入库。");
-}
-
 export async function archiveSource(
   id: string,
   input: { version: string; reason: string; high_risk_confirmed: boolean },
@@ -511,47 +393,4 @@ export async function archiveSource(
   });
 }
 
-import { withSourceCrawl, CrawlDeferred } from "../acquisition/crawl.ts";
-export async function previewSource(draft: Parameters<typeof previewSourceUnpaced>[0]) {
-  const source = { name: draft.id, enabled: true, cursor: null, tier: "T2", participation_mode: "editorial", lane: "news", ...draft } as SourceRow;
-  try {
-    return await withSourceCrawl(source, `preview:${source.id}`, () => previewSourceUnpaced(draft), { signal: source.collectionSignal });
-  } catch (error) {
-    if (error instanceof CrawlDeferred) return { ms: 0, count: 0, items: [], status: "deferred", retryAt: error.retryAt.toISOString(), reason: error.reason };
-    throw error;
-  }
-}
-
-/** Scheduler wait does not count as a fetch success/failure or change source enablement. */
-export async function deferSourceFetch(sourceId: string, retryAt: Date) {
-  await sql`UPDATE sources SET next_fetch_at=${retryAt} WHERE id=${sourceId} AND enabled`;
-}
-
-export { sourceTargets } from "../sources/target-catalogue.ts";
-
-export { sourceCoverage } from "../sources/coverage-matrix.ts";
-export { exportSourceTargets } from "./source-exports.ts";
-/** Explicit source choices for model routing; contains no connection or permission secrets. */
-export async function modelFallbackSources(db: Db = sql) {
-  return db<{ id: string; name: string; lane: "news" | "policy" }[]>`SELECT id,name,lane FROM sources ORDER BY lane,name,id`;
-}
-
-export async function sourceDateConfiguration(sourceId: string, db: Db = sql) {
-  const [row] = await db<{ lane: "news" | "policy"; kind: SourceRow["kind"]; config: SourceRow["config"]; source_date_config_hash: string | null }[]>`
-    SELECT lane,kind,config,source_date_config_hash FROM sources WHERE id=${sourceId}`;
-  return row
-    ? {
-        lane: row.lane,
-        storedConfigHash: row.source_date_config_hash,
-        configHash: row.source_date_config_hash === sourceDateConfigHash(row.kind, row.config) ? row.source_date_config_hash : null,
-      }
-    : null;
-}
-
-/** Private audit scope reads identities/names only and never source configuration or permissions. */
-export async function newsAuditSourceNames(db: Db) {
-  return db<{ id: string; name: string }[]>`SELECT id,name FROM sources WHERE lane='news'`;
-}
-
-export { SourcePolicyConflict } from "../sources/permission-store.ts";
-export type { SourceRow } from "../sources/types.ts";
+import { Conflict } from "../sources/store.ts";

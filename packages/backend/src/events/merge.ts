@@ -4,12 +4,12 @@ import { invalidateHistoricalBackgrounds } from "./historical-background-store.t
 // stories turn out to be one (consolidate in group.ts). Every merge leaves a row of what it moved
 // (events/story-merges.ts), which is what its undo goes by.
 import { sql, type Db } from "../db.ts";
-import { audit } from "../admin/auth.ts";
+import { audit } from "../identity/audit.ts";
 import { QUEUES } from "../jobs/queue.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { keptApart, recordStoryMerge } from "./story-merges.ts";
 import { publishArticle } from "../publication/publish.ts";
-import { captureEventWithdrawal } from "./group.ts";
+import { captureEventWithdrawal } from "./withdrawal-capture.ts";
 
 /**
  * Merges `fromId` into `intoId`; null when either story is missing or already merged (nothing changes then).

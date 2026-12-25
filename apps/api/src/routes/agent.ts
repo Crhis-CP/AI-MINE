@@ -15,7 +15,7 @@ import {
   loadBrief,
   briefAnswer,
   briefQuery,
-} from "@amp/backend/publication/llms";
+} from "@amp/backend/publication/agent";
 import { v1Items } from "@amp/backend/publication/v1";
 import { v1HotTopics, resolveStory, v1Story } from "@amp/backend/publication/stories";
 import { v1Daily, machineReport } from "@amp/backend/publication/reports";

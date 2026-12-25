@@ -1,15 +1,17 @@
 import { boundEvaluationFixture } from "./bound-eval-fixture.ts";
-import { readCurrentBody } from "@amp/backend/content/materials";
+import { readCurrentBody } from "@amp/backend/content/bodies";
 import { prepareNewsFallback } from "../packages/backend/src/providers/news-fallback.ts";
 import { DROP_RESPONSE, stub } from "./setup.ts";
 import { z } from "zod";
-import { chatJson, environmentModelMetadata, type ChatJsonOptions } from "../packages/backend/src/providers/llm.ts";
+import { chatJson, type ChatJsonOptions } from "../packages/backend/src/providers/llm.ts";
+import { environmentModelMetadata } from "../packages/backend/src/providers/model-presets.ts";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import defaults from "../industry/usage-controls.json" with { type: "json" };
 import { sql, closeDb } from "@amp/backend/db";
 import { sha256 } from "@amp/backend/lib/ids";
-import { sessionPrincipal, SESSION_COOKIE, type AdminPrincipal } from "@amp/backend/admin/auth";
+import { sessionPrincipal, SESSION_COOKIE } from "@amp/backend/admin/auth";
+import type { AdminPrincipal } from "@amp/backend/identity/access";
 import { paidRequest, logicalKeyFor, ReceiptUnknownError } from "@amp/backend/providers/receipts";
 import { changeUsageProtection, changeUsagePrice, recoverUsageBreaker, usageProtectionOverview } from "../packages/backend/src/admin/usage-protection.ts";
 import {

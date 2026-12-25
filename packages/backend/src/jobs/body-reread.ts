@@ -6,9 +6,9 @@
 // (it needs the processing queue); this file holds the schedule and the settling of an analysis that waited.
 import { sql, type Db, type Tx } from "../db.ts";
 import { publishArticleTx } from "../publication/publish.ts";
-import { audit, auditedCommandsSince } from "../admin/auth.ts";
-import { manualProcessingExclusions } from "@amp/backend/admin/content";
-import { readSourceDateContext } from "@amp/backend/admin/sources";
+import { audit, auditedCommandsSince } from "../identity/audit.ts";
+import { manualProcessingExclusions } from "../content/grouping.ts";
+import { readSourceDateContext } from "../sources/store.ts";
 import { articleMaterialTooShort, LEGACY_SUMMARY_MIN_CHARS } from "../lib/original-post-admission.ts";
 
 /**

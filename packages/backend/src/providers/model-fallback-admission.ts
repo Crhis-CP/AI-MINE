@@ -1,9 +1,10 @@
+import { readApprovedSelectionCalibration } from "../admin/selectbench-evidence.ts";
 import { modelBudgetService } from "./model-budget.ts";
-import { environmentModelMetadata } from "./llm.ts";
+import { environmentModelMetadata } from "./model-presets.ts";
 import { sql, type Db } from "../db.ts";
-import { capabilities } from "../editorial/models.ts";
+import { capabilities } from "./capabilities.ts";
 import { connectionRow, registeredModelId, modelConfigurationHash, type ConnectionConfig } from "./model-registry.ts";
-import { modelConfigurationIdentity } from "../admin/models.ts";
+import { modelConfigurationIdentity } from "./model-configuration.ts";
 import { readModelRouteApproval } from "./model-fallback-quality.ts";
 import { policyFallbackQuality } from "../policy/fallback-quality.ts";
 import type { PolicyFallbackContext } from "./model-fallback.ts";
@@ -87,7 +88,6 @@ export async function backupAdmission(
     return release ? { ...base, kind: "policy", id: model, sourceIds: release.source_ids } : null;
   }
   if (capability === "score") {
-    const { readApprovedSelectionCalibration } = await import("../admin/selectbench.ts");
     const primary = await modelConfigurationIdentity(primaryKey, db);
     if (!primary.configuration_hash) return null;
     const a = await readApprovedSelectionCalibration({ modelKey: key, configurationHash: cfg }, db),

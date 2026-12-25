@@ -25,7 +25,12 @@
       "preset": "recommended",
       // Deliberate here: rows known to exist, text cleaned of control characters, `while ((m = …))`.
       "style": { "noNonNullAssertion": "off" },
-      "suspicious": { "noControlCharactersInRegex": "off", "noAssignInExpressions": "off" }
+      "suspicious": {
+        "noControlCharactersInRegex": "off",
+        "noAssignInExpressions": "off",
+        // Two files that need each other are one file, or three: what both need goes in a file of its own.
+        "noImportCycles": "error"
+      }
     }
   },
   "overrides": [
@@ -42,13 +47,12 @@
         "apps/worker/src/{main,schedules}.ts",
         "packages/backend/src/config.ts",
         "packages/backend/src/content/extract.ts",
-        "packages/backend/src/editorial/models.ts",
         "packages/backend/src/jobs/content.ts",
         "packages/backend/src/media/prepare.ts",
         "packages/backend/src/notify/feishu.ts",
         "packages/backend/src/operations/{alerts,backup,heartbeat}.ts",
-        "packages/backend/src/providers/{embeddings,llm}.ts",
-        "packages/backend/src/publication/pool.ts",
+        "packages/backend/src/providers/{capabilities,embeddings,llm,model-presets}.ts",
+        "packages/backend/src/publication/search.ts",
         "packages/backend/src/site/meta.ts",
         "packages/backend/src/sources/collect.ts"
       ],

@@ -8,18 +8,24 @@ import { config } from "@amp/backend/config";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { PolicyComparison, PolicyScopeList } from "@amp/contracts/http/public";
 import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
-import { advancePolicyMaterial, discoverPolicyWorkflows, readPolicyWorkflow, type PolicyAutomationPorts } from "../modules/policy/backend/domain/automation.ts";
+import {
+  advancePolicyMaterial,
+  discoverPolicyWorkflows,
+  readPolicyWorkflow,
+  type PolicyAutomationPorts,
+  POLICY_STAGES,
+} from "../modules/policy/backend/domain/automation.ts";
 import { extractPolicyOriginal } from "../modules/policy/backend/pipeline/reading/extraction.ts";
 import { backfillPolicyStructures, readPolicyProvisions } from "../modules/policy/backend/core/provision-store.ts";
 import { PROVISION_RECIPE } from "../modules/policy/backend/core/provisions.ts";
 import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
 import { projectPendingPolicyProvisions } from "../modules/policy/backend/publication/policy-provisions-project.ts";
-import { policyHistory, policyScope, PolicyReadError } from "../modules/policy/backend/read.ts";
+import { policyHistory, policyScope } from "../modules/policy/backend/read.ts";
+import { PolicyReadError } from "../modules/policy/backend/current.ts";
 import { policyComparison } from "../modules/policy/backend/compare.ts";
 import { createPolicyGateway } from "../modules/policy/backend/provider.ts";
 import { PolicyModelStagesDisabled, policyArchiveEnabled } from "../modules/policy/backend/pilot.ts";
 import { ensurePolicyQueues, sweepPolicyMaterials } from "../modules/policy/backend/jobs.ts";
-import { POLICY_STAGES } from "../modules/policy/backend/domain/automation.ts";
 import { currentPolicyProcessingRecipe } from "../modules/policy/backend/domain/recipe.ts";
 import { fixture } from "./policy-automation-fixture.ts";
 

@@ -5,7 +5,8 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 
 import path from "node:path";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { readAnswer, RECOGNITION_PAGE_MICROS, type RecognitionMode, RecognitionRefused, requestRecognition } from "@amp/backend/providers/deepseek-ocr";
-import { chatRequestBody, type ModelSpec } from "@amp/backend/providers/llm";
+import { chatRequestBody } from "@amp/backend/providers/llm";
+import type { ModelSpec } from "@amp/backend/providers/model-presets";
 import { ProviderRejectedError } from "@amp/backend/providers/receipts";
 import { type Paper, type PaperText, readPaper } from "../modules/policy/backend/pipeline/exam/paper.ts";
 import { recordedRows } from "../modules/policy/backend/pipeline/exam/report.ts";

@@ -1,5 +1,5 @@
 /** What a person has to look at in the policy exam (TASK-1061). Readers are never shown more than the last exam allows. */
-import type { Finding } from "@amp/backend/modules";
+import type { Finding } from "@amp/backend/notify/feishu";
 import { beijingDate } from "@amp/contracts/time";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
 import { examinedRecipes } from "./exam-chain.ts";

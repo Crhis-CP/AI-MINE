@@ -35,6 +35,11 @@ const { output } = await build({
   transform: { define: { "process.env.NODE_ENV": '"production"' } },
   plugins: [addresses],
   logLevel: "warn",
+  onLog(level, log, show) {
+    // A name read off a whole module that does not have it: the compiler does not see it behind a cast.
+    if (log.code === "IMPORT_IS_UNDEFINED") throw new Error(log.message);
+    show(level, log);
+  },
   checks: { eval: false, ineffectiveDynamicImport: false, moduleLevelDirective: false },
   output: { dir: path.resolve(folder, "apps/dist"), format: "esm", cleanDir: true, comments: false, entryFileNames: "[name].js" },
 });

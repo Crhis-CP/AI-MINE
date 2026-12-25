@@ -5,21 +5,9 @@
 import { completeMaterialGrouping, readMaterialGrouping } from "../content/grouping.ts";
 import type { Db, Tx } from "../db.ts";
 import { groupingAnalysisHash, readGroupingAnalysis } from "../enrichment/records.ts";
-import { articleWithdrawalHeld, publishArticleTx } from "../publication/publish.ts";
 import { participantIdentity, sourceParticipants, type SourceParticipant } from "../sources/participants.ts";
-import type { Relation, SelectionValue } from "./relate.ts";
-
-/** Called under the membership lock, before a regroup can erase an active target association. */
-export async function captureEventWithdrawal(db: Db, articleId: string) {
-  const memberships = await db<
-    { fact_public_id: string | null; story_public_id: string | null }[]
-  >`SELECT f.public_id AS fact_public_id,s.public_id::text AS story_public_id
-    FROM fact_articles fa JOIN facts f ON f.id=fa.fact_id LEFT JOIN stories s ON s.id=f.story_id WHERE fa.article_id=${articleId}
-    UNION SELECT NULL,s.public_id::text FROM story_signals ss JOIN stories s ON s.id=ss.story_id WHERE ss.article_id=${articleId}`;
-  let held = false;
-  for (const member of memberships) held = (await articleWithdrawalHeld(db, articleId, member.fact_public_id, member.story_public_id)) || held;
-  if (held) await publishArticleTx(db as Tx, articleId);
-}
+import type { SelectionValue } from "./relate.ts";
+import { captureEventWithdrawal } from "./withdrawal-capture.ts";
 
 export function participantKey(source: SourceParticipant): string {
   return participantIdentity(source);
@@ -37,30 +25,6 @@ export async function recordSignal(db: Db, storyId: number, articleId: string, s
   await db`UPDATE stories SET latest_at = GREATEST(coalesce(latest_at, ${observedAt}), ${observedAt}),
               first_report_at = LEAST(coalesce(first_report_at, ${observedAt}), ${observedAt}), updated_at = now()
             WHERE id = ${storyId}`;
-}
-
-export type DecisionCandidate = { id: number; score: number; relation?: Relation; confidence?: number };
-
-export async function recordDecision(
-  db: Db,
-  articleId: string,
-  factId: number | null,
-  storyId: number | null,
-  verdict: string,
-  candidates: DecisionCandidate[],
-  receiptId: number | null,
-  input?: { revision: number; manifest: unknown },
-) {
-  await db`INSERT INTO grouping_decisions (article_id,fact_id,story_id,verdict,candidates,receipt_id,input_revision,input_manifest)
-    VALUES(${articleId},${factId},${storyId},${verdict},${db.json(candidates as never)},${receiptId},${input?.revision ?? null},${input ? db.json(input.manifest as never) : null})`;
-}
-
-/** A manual membership, or "keep standalone": either wins over any model decision. */
-export async function manualDecision(db: Db, articleId: string): Promise<{ factId: number | undefined } | null> {
-  const [manual] = await db<{ fact_id: number }[]>`SELECT fact_id FROM fact_articles WHERE article_id = ${articleId} AND manual LIMIT 1`;
-  if (manual) return { factId: manual.fact_id };
-  const [standalone] = await db`SELECT 1 FROM grouping_overrides WHERE article_id = ${articleId}`;
-  return standalone ? { factId: undefined } : null;
 }
 
 export class GroupingSupersededError extends Error {}

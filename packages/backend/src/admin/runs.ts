@@ -1,41 +1,25 @@
+import { resendDelivery } from "../notify/deliver.ts";
 import { emitReceiptReleased } from "../modules.ts";
-import { invalidInput } from "./invalid.ts";
+import { invalidInput } from "../lib/invalid.ts";
 import { recoverUnknownOnce } from "../providers/unknown-recovery.ts";
 import { releaseUnknownReceiptUnbilled, MANUAL_UNBILLED_NOTE_PREFIX } from "@amp/backend/providers/receipts";
-import { readCurrentBody, resetFailedMaterialForRetry } from "@amp/backend/content/materials";
+import { resetFailedMaterialForRetry } from "@amp/backend/content/materials";
+import { readCurrentBody } from "../content/bodies.ts";
 // Runs view: task timeline, queue backlog, source lag, error classes, process
 // heartbeats, and the receipts and deliveries whose outcome needs an operator.
 import { sql, type Tx, type Db } from "../db.ts";
-import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
-import { Conflict } from "./sources.ts";
+import { audit } from "../identity/audit.ts";
+import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
+import { Conflict } from "../sources/store.ts";
 import { failureGroupSql, queueProcessing } from "../jobs/content.ts";
 import { QUEUES } from "../jobs/queue.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { EVENT_CONTINUATIONS } from "../events/queues.ts";
-import { CAPABILITIES } from "../editorial/models.ts";
+import { CAPABILITIES } from "../providers/capabilities.ts";
 import { ReceiptReleaseRequest, ReceiptVersionInput, type ReceiptVersionFields } from "@amp/contracts/http/private";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { redactDatabaseConnection } from "../lib/operational-error.ts";
-import { recordedRunContext } from "../operations/run-context.ts";
-
-const STALE_HEARTBEAT_MS = 3 * 60_000;
-
-/** Worker recovery reads only the last completed result; running/failed attempts never advance it. */
-export async function latestSuccessfulRunResult(job: string): Promise<unknown> {
-  const [row] = await sql<{ detail: unknown }[]>`SELECT detail FROM job_runs
-    WHERE job=${job} AND status='ok' ORDER BY started_at DESC,id DESC LIMIT 1`;
-  return row?.detail ?? null;
-}
-
-/** Preserve the newest failure/unfinished observation, excluding only the exact invoking run. */
-export async function previousRecordedRun(job: string) {
-  const current = recordedRunContext.getStore();
-  const [row] = await sql<{ id: string; started_at: Date; finished_at: Date | null; status: string; detail: unknown }[]>`
-    SELECT id::text,started_at,finished_at,status,detail FROM job_runs
-    WHERE job=${job} AND id IS DISTINCT FROM ${current?.job === job ? current.id : null}::bigint
-    ORDER BY started_at DESC,job_runs.id DESC LIMIT 1`;
-  return row ?? null;
-}
+import { STALE_HEARTBEAT_MS } from "../operations/heartbeat.ts";
 
 /** Exact database text only: no Date/epoch conversion, I/O, or authentication semantics. */
 export function receiptObservedVersion(input: ReceiptVersionFields): string {
@@ -252,7 +236,6 @@ export async function resolveDelivery(id: number, input: { outcome: "sent" | "dr
     if (!changed.count) throw new Conflict("这条投递已被其他操作处理，请刷新后重试");
     status = "failed";
   } else {
-    const { resendDelivery } = await import("../notify/deliver.ts");
     status = (await resendDelivery(id, before.version)).status;
   }
   await audit(actor, `delivery.${input.outcome}`, `delivery:${id}`, input.note, { status: before.status }, { status });

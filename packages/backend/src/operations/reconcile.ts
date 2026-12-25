@@ -7,12 +7,10 @@
 import { addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql } from "../db.ts";
 import { beijingDay, beijingStamp, sendAlert } from "../notify/feishu.ts";
-import { sourceIdsOnLane } from "../admin/sources.ts";
+import { sourceIdsOnLane } from "../sources/store.ts";
 import { countDiscovered } from "../content/materials.ts";
 import { judgedBetween } from "../enrichment/records.ts";
 import { type AccountDaysLeft, accountDaysLeft } from "../providers/account-balance.ts";
-// The admin overview (TASK-0775) reads the model money through this module: the backend package takes no new exports.
-export { accountDaysLeft, modelSpendDays, recentDailySpend } from "../providers/account-balance.ts";
 import { type FreshnessRow, freshnessRows, notPublicAmong, publicationFlow, translationLag } from "../publication/items.ts";
 import { countUnjudgedPublications } from "../publication/publish.ts";
 import { accountOutHours } from "../providers/receipts.ts";

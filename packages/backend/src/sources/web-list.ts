@@ -29,9 +29,6 @@ import { isSignInUrl } from "../lib/auth-page.ts";
 import { throughForms } from "./form-address.ts";
 import type { ListAddress } from "./config-keys.ts";
 
-export { parseLooseDate, sourcePublishedAt } from "./published-at.ts";
-export { formUrls, throughForms } from "./form-address.ts";
-
 const JINA_PREFIX = "https://r.jina.ai/";
 
 /** Only structured data identifying this article can contribute a publication date. */

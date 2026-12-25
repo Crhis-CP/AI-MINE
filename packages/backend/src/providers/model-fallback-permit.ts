@@ -1,6 +1,7 @@
 import { SourceInputManifestSchema, type ProcessingPermit, type IssueProcessingPermitInputSchema } from "@amp/contracts/source-policy";
 import type { z } from "zod";
-import { readCurrentSourcePolicy, evaluateSourcePolicy, readSourceDateContext } from "../admin/sources.ts";
+import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { readSourceDateContext } from "../sources/store.ts";
 import { createPermitIssuer } from "../sources/permissions.ts";
 import { createPermitVerifier, type PermitPorts } from "./permissions.ts";
 import { sha256, stableJson } from "../lib/ids.ts";

@@ -1,4 +1,4 @@
-import { CAPABILITIES } from "@amp/backend/editorial/models";
+import { CAPABILITIES } from "@amp/backend/providers/capabilities";
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";

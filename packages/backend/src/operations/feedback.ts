@@ -13,8 +13,6 @@ import { sha256, stableJson } from "../lib/ids.ts";
 
 import { FeedbackRejected, feedbackPageUrl, feedbackImage } from "./feedback-validation.ts";
 import { claimFeedbackQuota, type Submission } from "./feedback-quota.ts";
-export { FeedbackRejected } from "./feedback-validation.ts";
-export { forwardPendingFeedback } from "./feedback-forward.ts";
 
 let warnedMissingPublicSecret = false;
 const warnedSiteHour = new WeakMap<Sql, number>();

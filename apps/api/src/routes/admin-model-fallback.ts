@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { routes } from "@amp/contracts/http/private";
-import { modelFallbacks, changeModelFallback } from "@amp/backend/admin/models";
+import { modelFallbacks, changeModelFallback } from "@amp/backend/admin/model-fallback";
 import { adminHandler } from "./admin-auth.ts";
 export function registerAdminModelFallback(app: FastifyInstance) {
   app.get(

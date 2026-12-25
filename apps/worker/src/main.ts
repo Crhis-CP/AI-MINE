@@ -4,11 +4,13 @@ import { installModules } from "@amp/backend/modules";
 // Worker process: queues and schedules for collection, processing, events, reports and ops.
 import { closeDb, initializeDb } from "@amp/backend/db";
 import { ensureQueue, getBoss, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
-import { registerContentJobs, registerModelConnectionProbeJobs } from "@amp/backend/jobs/content";
-import { registerSourceJobs, ensureSourceQueues } from "@amp/backend/jobs/sources";
+import { registerContentJobs } from "@amp/backend/jobs/content";
+import { registerModelConnectionProbeJobs } from "@amp/backend/providers/model-probe";
+import { registerSourceJobs } from "@amp/backend/jobs/sources";
+import { ensureSourceQueues } from "@amp/backend/jobs/source-queues";
 import { registerEventJobs } from "@amp/backend/jobs/events";
 import { registerNotifyJobs } from "@amp/backend/jobs/notify";
-import { registerReportCorrectionJobs } from "@amp/backend/reports/compose";
+import { registerReportCorrectionJobs } from "@amp/backend/reports/corrections";
 import { registerPublicationJobs } from "@amp/backend/jobs/publication";
 import { registerSchedules } from "./schedules.ts";
 import { ensureContentTargets } from "@amp/backend/notify/deliver";

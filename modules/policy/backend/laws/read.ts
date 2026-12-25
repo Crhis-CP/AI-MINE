@@ -8,11 +8,13 @@ import { Policy, type PolicyCard, PolicyReadingBlock } from "@amp/contracts/http
 import type { LawChangesQuery, LawDatesQuery, LawDocumentsQuery, LawProgressQuery, LawRuleSetQuery, LawRuleSetsQuery } from "@amp/contracts/http/laws";
 import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql } from "@amp/backend/db";
-import type { Finding, LlmsLines, SitemapEntry } from "@amp/backend/modules";
+import type { Finding } from "@amp/backend/notify/feishu";
+import type { LlmsLines, SitemapEntry } from "@amp/backend/modules";
 import { siteUrl } from "@amp/backend/publication/links";
-import { relatedNewsForPolicy } from "@amp/backend/publication/news-links";
+import { relatedNewsForPolicy } from "@amp/backend/publication/news-policy-links";
 import { z } from "zod";
-import { cardOf, currentSnapshot, type Edition, ensureDocument, gathered, policyDetail, PolicyReadError, policyThread, type View, withCards } from "../read.ts";
+import { ensureDocument, policyDetail, policyThread } from "../read.ts";
+import { cardOf, currentSnapshot, type Edition, gathered, PolicyReadError, type View, withCards } from "../current.ts";
 import { readerPolicy } from "../reader-copy.ts";
 import { aroundOf, combine, lawAnswer, reconcile, type Laws, type Library, type Reconciled } from "./combine.ts";
 import { type Particulars, particularsOf, policyBrief, policyEntry } from "./from-policy.ts";

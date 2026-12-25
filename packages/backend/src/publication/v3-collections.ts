@@ -13,7 +13,8 @@ import { loadStoryDetail, resolveStory, loadHot, publicStoryVersion, publicStory
 import { listTopicSummaries, loadTopic } from "./topics.ts";
 import { machineReport, publicReportKeys } from "./reports.ts";
 import { policyDetail, policyScope, PolicyReadError } from "./policies.ts";
-import { v3Envelope, v3Item, v3Items, unknownTime, V3ReadError } from "./v3.ts";
+import { v3Envelope, v3Item, v3Items, unknownTime } from "./v3.ts";
+import { V3ReadError } from "./v3-error.ts";
 type Page = { cursor?: string; limit: number };
 export class V3Moved extends Error {
   readonly target: string;

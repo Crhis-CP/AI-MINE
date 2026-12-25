@@ -2,8 +2,8 @@
  * One document's processing: its own pause, and the guard every step writes under. A step that began on one archived
  * original, permission or pause state writes nothing once any of them has changed.
  */
-import { audit } from "@amp/backend/admin/auth";
-import { evaluateSourcePolicy } from "@amp/backend/admin/sources";
+import { audit } from "@amp/backend/identity/audit";
+import { evaluateSourcePolicy } from "@amp/backend/sources/permission-store";
 import { sql, type Tx } from "@amp/backend/db";
 import { assertRuntimeControl, type RuntimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { assertOriginalPermissions, type readPolicyOriginal } from "./originals.ts";

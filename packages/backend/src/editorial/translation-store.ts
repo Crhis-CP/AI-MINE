@@ -2,7 +2,7 @@ import { presentationPlan, PresentationMismatch } from "./presentation.ts";
 import { assertRuntimeControl, requireRuntimeRunning, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 import * as cheerio from "cheerio";
 import { sql, type Db, type Tx } from "../db.ts";
-import { commitBodyResult, manualMaterialSnapshot, readCurrentBody, type CurrentBody } from "../content/materials.ts";
+import { commitBodyResult, manualMaterialSnapshot, readCurrentBody, type CurrentBody } from "../content/bodies.ts";
 import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
 import { sanitizeBody } from "../content/sanitize.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
