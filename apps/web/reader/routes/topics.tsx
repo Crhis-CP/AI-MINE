@@ -198,7 +198,14 @@ function Section({
   const each = { locale, words };
   const [first, second] = halves(rows);
   return (
-    <section id={id} aria-labelledby={`${id}-title`} data-topics-group={group} data-count={rows.length} className="mt-7 scroll-mt-4 lg:mt-9">
+    <section
+      id={id}
+      tabIndex={-1}
+      aria-labelledby={`${id}-title`}
+      data-topics-group={group}
+      data-count={rows.length}
+      className="mt-7 scroll-mt-4 outline-none lg:mt-9"
+    >
       <div className="mx-1 mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 id={`${id}-title`} className="max-w-full flex-none text-[22px] font-bold leading-[28px] text-ink">
           {words.groups[group]}
@@ -423,6 +430,7 @@ export default function TopicsPage({ loaderData }: Route.ComponentProps) {
                       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                       event.preventDefault();
                       goToPart(ANCHORS[group]);
+                      document.getElementById(ANCHORS[group])?.focus({ preventScroll: true });
                     }}
                     className="press inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-bg-sunk px-4 text-[15px] font-medium leading-[20px] text-ink aria-disabled:pointer-events-none aria-disabled:opacity-40 dark:bg-bg-muted/60"
                   >

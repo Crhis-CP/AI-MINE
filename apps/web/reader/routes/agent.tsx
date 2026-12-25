@@ -212,7 +212,7 @@ function Picks<T extends string>({
             if (open) setKept(rest.filter((value) => chosen.includes(value)));
             setOpen(!open);
           }}
-          className={`${TEXT_BUTTON} my-0 px-2`}
+          className={`${TEXT_BUTTON} px-2`}
         >
           <Swap id={open ? 1 : 0}>{open ? words.fewer : words.more}</Swap>
         </button>
@@ -327,7 +327,7 @@ function PreviewList({ c, onEverything, words, locale }: { c: Choices; onEveryth
               <div className="fade-in text-[15px] leading-[22px] text-ink-3">
                 <p className="pt-1">{words.previewEmpty}</p>
                 {c.mode === "selected" && (
-                  <button type="button" onClick={onEverything} className={`${TEXT_BUTTON} mt-1`}>
+                  <button type="button" onClick={onEverything} className={TEXT_BUTTON}>
                     {words.toEverything}
                   </button>
                 )}
