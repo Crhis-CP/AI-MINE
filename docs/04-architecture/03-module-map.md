@@ -13,7 +13,7 @@
 | `apps/worker` | 注册队列消费者和定时任务。采集、模型调用、翻译都只在这里发生。 |
 | `packages/backend` | 后端主体，三个进程共用。子目录见第 3 节。 |
 | `packages/contracts` | HTTP 响应的校验结构、队列载荷、共享类型。 |
-| `modules/policy` | 法规线：取原件、切条款、解读、发布、读者页。“原来怎样、现在怎样”的读取在 `modules/policy/backend/laws`，逐条对过原文的内容（法规底账）在 `industry/laws`。 |
+| `modules/policy` | 法规线：取原件、切条款、解读、发布、读者页。“原来怎样、现在怎样”的读取在 `modules/policy/backend/laws`，逐条对过原文的内容（法规底账）在 `industry/laws`。详细解读放不放由法规考试决定：定时考在 `modules/policy/backend/exam-job.ts`，规矩和账本在 `modules/policy/backend/pipeline/exam`，用法见 `docs/runbooks/exam.md`。 |
 | `modules/metals` | 金属价格：来源解析、保存、价格页。 |
 | `modules/site-admin` | 后台杂项：站点资料、访问统计、信源对账与导出；信源自动扩充流水线（`modules/site-admin/backend/source-pipeline/`，见 `source-pipeline.md`）。 |
 | `industry` | 矿业数据：分类、法域、评分权重与门槛、提示词、信源目录。 |

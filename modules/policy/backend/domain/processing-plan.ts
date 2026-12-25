@@ -12,6 +12,8 @@ export type PolicyPlanContext = {
   language: string;
   identityHash: string;
   recipeVersion: string;
+  /** The reading of the original it is made from, as core/extraction-recipe.ts names it; every plan of the site says so. */
+  reading?: string;
   /** No translation of a foreign original is made, because none may be shown: it is read as it is. */
   translation?: "none";
 };

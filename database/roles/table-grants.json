@@ -442,7 +442,7 @@
       "publicColumns": ["id", "valid_until", "revoked", "binding_version"],
       "permissions": {
         "private_ops": ["SELECT"],
-        "worker": ["SELECT"]
+        "worker": ["SELECT", "INSERT", "UPDATE"]
       }
     },
     "publication.policy_editions": {
@@ -584,6 +584,42 @@
       "permissions": {
         "private_ops": ["SELECT"],
         "worker": ["SELECT", "INSERT"]
+      }
+    },
+    "policy.exam_papers": {
+      "module": "policy",
+      "access": "business",
+      "publicColumns": [],
+      "permissions": {
+        "private_ops": ["SELECT"],
+        "worker": ["SELECT"]
+      }
+    },
+    "policy.exam_files": {
+      "module": "policy",
+      "access": "business",
+      "publicColumns": [],
+      "permissions": {
+        "private_ops": ["SELECT"],
+        "worker": ["SELECT"]
+      }
+    },
+    "policy.exam_sittings": {
+      "module": "policy",
+      "access": "business",
+      "publicColumns": [],
+      "permissions": {
+        "private_ops": ["SELECT"],
+        "worker": ["SELECT", "INSERT", "UPDATE"]
+      }
+    },
+    "policy.exam_releases": {
+      "module": "policy",
+      "access": "business",
+      "publicColumns": [],
+      "permissions": {
+        "private_ops": ["SELECT"],
+        "worker": ["SELECT", "INSERT", "UPDATE"]
       }
     },
     "policy.revision_provisions": {

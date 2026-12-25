@@ -7,8 +7,41 @@ import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { readAnswer, RECOGNITION_PAGE_MICROS, type RecognitionMode, RecognitionRefused, requestRecognition } from "@amp/backend/providers/deepseek-ocr";
 import { chatRequestBody, type ModelSpec } from "@amp/backend/providers/llm";
 import { ProviderRejectedError } from "@amp/backend/providers/receipts";
+import { type Paper, type PaperText, readPaper } from "../modules/policy/backend/pipeline/exam/paper.ts";
+import { recordedRows } from "../modules/policy/backend/pipeline/exam/report.ts";
+import type { Sitting } from "../modules/policy/backend/pipeline/exam/sitting.ts";
 import { type Answered, type FileRecognition, fileRecognition, readTwice, RECOGNITION_MAX_PAGES } from "../modules/policy/backend/pipeline/reading/file.ts";
 import { pagesAtMost, RECOGNITION_TRIES } from "../modules/policy/backend/pipeline/reading/recognition.ts";
+
+/** A paper as it lies in its own directory of the private repository, its files read as text. */
+export function openPaper(dir: string): { paper: Paper; content: PaperText; read: (file: { path: string }) => Buffer | null } {
+  const text = (name: string) => readFileSync(path.join(dir, name), "utf8");
+  const labels = readdirSync(dir).flatMap((name) => {
+    const judge = /^labels\.([a-z0-9-]+)\.jsonl$/.exec(name)?.[1];
+    return judge ? [[judge, text(name)] as const] : [];
+  });
+  const content = { set: text("set.json"), documents: text("documents.jsonl"), items: text("items.jsonl"), labels: Object.fromEntries(labels) };
+  return {
+    paper: readPaper(content),
+    content,
+    read: (file) => {
+      try {
+        return readFileSync(path.join(dir, file.path));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw error;
+      }
+    },
+  };
+}
+/** The report of a sitting on the screen, or with its answers in a directory of the private repository. */
+export function writeReport(report: string, sitting: Sitting, out: string | undefined): void {
+  if (!out) return void process.stdout.write(report);
+  mkdirSync(out, { recursive: true });
+  writeFileSync(path.join(out, "report.md"), report, { mode: 0o600 });
+  for (const round of sitting.rounds) writeFileSync(path.join(out, `answers-r${round.round}.jsonl`), recordedRows(round), { mode: 0o600 });
+  console.log(`${report.split("\n").slice(0, 3).join("\n")}\n报告和作答在 ${out}`);
+}
 
 /** Yuan per million tokens at the hours the provider charges double, a prompt it has not seen before. */
 export interface Prices {

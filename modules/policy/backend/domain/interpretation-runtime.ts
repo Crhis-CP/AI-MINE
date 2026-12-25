@@ -20,9 +20,11 @@ import { validatePolicyFulltextCandidate } from "./fulltext-candidate.ts";
 import { gateDocument } from "../core/instrument-gate.ts";
 import { readPolicyMetadataObservation } from "../core/metadata.ts";
 import { readStoredReading } from "../core/provision-store.ts";
+import { interpretingProgram } from "../pipeline/exam/program.ts";
 import { UnusableReply } from "../pipeline/interpretation/reply.ts";
-import { amendsOthers, forceClauses, knownFacts, readFacts, readTargets } from "../publication/read-facts.ts";
+import { modelIsTold, readFacts } from "../publication/read-facts.ts";
 import { provenFulltextCandidates } from "./translation-memory.ts";
+import { policyTriageEvidence } from "./triage.ts";
 import {
   type DocumentTold,
   executePolicyInterpretation,
@@ -31,14 +33,12 @@ import {
   InterpretationCapacityError,
   type InterpretationStage,
   type InterpretationOutput,
-  type PreviousInterpretation,
 } from "./interpretation-engine.ts";
 import {
   beginInterpretation,
   interpretationStages,
   saveInterpretationStage,
   finishInterpretation,
-  previousInterpretation,
   storedInterpretation,
   type StageCheckpoint,
 } from "./interpretation-store.ts";
@@ -46,7 +46,7 @@ import { sha256, stableJson } from "@amp/backend/lib/ids";
 
 export const interpretationRecipe = currentInterpretationRecipe;
 type Proof = NonNullable<Awaited<ReturnType<typeof readPolicyResponse>>>;
-import { policyModelEvidence, policyModelQualification, type ModelEvidence } from "./model-evidence.ts";
+import { policyModelEvidence, policyModelParts, policyModelQualification, questionAsked, type ModelEvidence } from "./model-evidence.ts";
 export type { ModelEvidence } from "./model-evidence.ts";
 type BlockedStatus =
   | "paused"
@@ -66,10 +66,14 @@ export type FinishedInterpretation = InterpretationOutput & {
   runId: string;
   interpretationRunId: string;
   recipeVersion: string;
+  /** The program that made it (pipeline/exam/program.ts). */
+  program: string;
   manifestHash: string;
   modelEvidence: ModelEvidence[];
   models: string[];
   modelEvidenceComplete: boolean;
+  /** The same models, each with the part it had, and the one that judged the document first (triage.ts); none when one is not known. */
+  parts: string[];
   document: DocumentTold;
   contentHash: string;
   requestsAttempted: number;
@@ -96,55 +100,15 @@ async function currentFulltext(runId: string) {
   if (fulltext.status !== "program_validated") throw new StageBlocked("fulltext_incomplete");
   return { run: loaded.run, fulltext, models };
 }
-/** The last interpretation of this document, and the model replies it rests on. */
-async function basisFor(run: FulltextRun, recipeVersion: string, pinned?: string) {
-  const found = await previousInterpretation(run.plan.context.expressionId, run.id, recipeVersion, pinned);
-  if (!found) {
-    if (pinned) throw new StageBlocked("invalid_checkpoint");
-    return null;
-  }
-  // Stored by this very recipe, and unchanged since (interpretation-store.ts).
-  const { document, candidate, dropped, modelEvidence } = found.output as Pick<FinishedInterpretation, "document" | "candidate" | "dropped" | "modelEvidence">;
-  return { previous: { fulltextRunId: found.fulltextRunId, plan: found.plan, document, candidate, dropped } satisfies PreviousInterpretation, modelEvidence };
-}
-/** The replies that an interpretation taken over rests on, as their receipts have them today. */
-async function evidenceAgain(evidence: readonly ModelEvidence[]): Promise<ModelEvidence[]> {
-  const models: ModelEvidence[] = [];
-  for (const item of evidence) {
-    const proof = await readPolicyResponse({ receiptId: item.receiptId, attemptId: item.attemptId });
-    models.push(proof ? policyModelEvidence(proof) : { ...item, configurationHash: null });
-  }
-  return models;
-}
 /** What its page prints of the document and the program has read in its text. A stored result keeps what its model was told, so that a replay asks the very same. */
 async function documentTold(run: FulltextRun, stored: Record<string, unknown> | null | undefined): Promise<DocumentTold> {
   if (stored) return stored.document as DocumentTold;
-  const { officialTitle, identity } = run.snapshot.manifest;
   const meta = await readPolicyMetadataObservation(run.plan.context.expressionId);
-  if (meta?.documentRevisionId !== run.snapshot.revisionId)
-    return {
-      title: officialTitle,
-      number: identity.documentNumber,
-      authority: identity.authority,
-      documentType: identity.documentType,
-      known: [],
-      force: [],
-      targets: [],
-      amends: amendsOthers(null, officialTitle),
-    };
+  // Its source has other settings since its page was last had: it cannot be shown now, and nothing is asked without what its page prints.
+  if (meta?.documentRevisionId !== run.snapshot.revisionId) throw new PolicyRunStaleError("What its page prints is not known under the settings of its source");
   const reading = await readStoredReading(run.snapshot.revisionId),
-    gate = gateDocument(meta, reading.text, run.snapshot.language),
-    facts = readFacts(meta, reading, gate);
-  return {
-    title: meta.originalTitle,
-    number: meta.documentNumber,
-    authority: meta.issuer,
-    documentType: meta.instrumentType,
-    known: knownFacts(facts),
-    force: forceClauses(facts),
-    targets: readTargets(gate, facts, meta.originalTitle),
-    amends: amendsOthers(facts, meta.originalTitle),
-  };
+    gate = gateDocument(meta, reading.text, run.snapshot.language);
+  return modelIsTold(meta, gate, readFacts(meta, reading, gate));
 }
 function prepared(run: FulltextRun, recipeVersion: string, stage: InterpretationStage): PreparedPolicyInput {
   const resources = [...new Set(stage.parts.map((part) => part.resourceUrl))].map((url) => {
@@ -178,13 +142,14 @@ function prepared(run: FulltextRun, recipeVersion: string, stage: Interpretation
     processingAllowed: true,
   };
 }
+/** Given to this question, word for word. Which archive of the document it was asked for does not matter. */
 function proofMatches(proof: Proof, stage: InterpretationStage, input: PreparedPolicyInput) {
   return (
     proof.purpose === stage.purpose &&
     proof.request.promptVersion === input.promptVersion &&
     proof.request.systemHash === sha256(input.system) &&
     proof.request.userHash === sha256(input.user) &&
-    stableJson(proof.request.manifest) === stableJson(input.manifest)
+    questionAsked(proof.request.manifest) === questionAsked(input.manifest)
   );
 }
 
@@ -211,11 +176,11 @@ async function runInterpretation(
     ? { id: sha256(stableJson([run.id, recipeVersion])), fulltext: run, recipeVersion }
     : await beginInterpretation(run, recipeVersion);
   const saved = new Map((await interpretationStages(storage)).map((row) => [row.stage_id, row]));
-  // A stored result is made again the way it was made: taken over from the one it names, or asked for by itself.
-  const stored = await storedInterpretation(storage);
-  const from = stored?.output ? (stored.output.basis as string | null) : undefined;
-  const basis = from === null ? null : await basisFor(run, recipeVersion, from);
-  const document = await documentTold(run, stored?.output);
+  // A stored result is made again the way it was made, told the same. Of one that another program made nothing counts but
+  // the replies: this program reads them for itself, and asks only what it puts differently.
+  const program = interpretingProgram(),
+    stored = (await storedInterpretation(storage))?.output,
+    document = await documentTold(run, stored?.program === program ? stored : null);
   const models = [...loaded.models],
     inflight = new Map<string, InterpretationStage>();
   const gateway = createPolicyGateway({
@@ -289,9 +254,6 @@ async function runInterpretation(
       saved.set(stage.id, row);
       if (!known) throw new StageBlocked("blocked_unknown");
     }
-    // Read again, a stored reply says the same or the stage is not to be trusted.
-    if (checkpoint && ((checkpoint.status === "accepted") !== accepted || stableJson(result) !== stableJson(checkpoint.result)))
-      throw new StageBlocked("invalid_checkpoint");
     // The interpretation asks once more, or goes on without this part.
     if (unusable) throw unusable;
     return result;
@@ -304,11 +266,10 @@ async function runInterpretation(
         recipeVersion,
         jurisdiction: run.snapshot.manifest.identity.jurisdiction,
         document,
-        previous: basis?.previous ?? null,
       },
       call,
     );
-    if (output.basis) models.push(...(await evidenceAgain(basis!.modelEvidence)));
+    const triaged = await policyTriageEvidence(run.snapshot.revisionId);
     const uniqueModels = [...new Map(models.map((value) => [value.attemptId, value])).values()].sort(
       (a, b) => a.receiptId - b.receiptId || a.attemptId.localeCompare(b.attemptId),
     );
@@ -317,9 +278,11 @@ async function runInterpretation(
       runId: fulltextRunId,
       interpretationRunId: storage.id,
       recipeVersion,
+      program,
       manifestHash: run.plan.manifestHash,
       modelEvidence: uniqueModels,
       ...policyModelQualification(uniqueModels),
+      parts: triaged ? policyModelParts([...uniqueModels, triaged]) : [],
       document,
     };
     await assertPolicyRunCurrent(run);

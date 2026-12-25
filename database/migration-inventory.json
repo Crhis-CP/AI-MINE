@@ -659,6 +659,14 @@
     {
       "name": "events/202612231000_story_merges.sql",
       "dependsOn": ["events/202612230900_story_questions.sql"]
+    },
+    {
+      "name": "policy/202612250100_policy_exam.sql",
+      "dependsOn": ["policy/202612230200_file_recognitions.sql"]
+    },
+    {
+      "name": "publication/202612250110_exam_windows.sql",
+      "dependsOn": ["policy/202612250100_policy_exam.sql", "publication/202612221930_news_places.sql"]
     }
   ]
 }

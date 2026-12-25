@@ -149,6 +149,10 @@ test("every real role has exactly the approved table, column, sequence and cross
       "ops.visit_salts",
       "policy.document_extractions",
       "policy.document_revisions",
+      "policy.exam_files",
+      "policy.exam_papers",
+      "policy.exam_releases",
+      "policy.exam_sittings",
       "policy.expressions",
       "policy.file_recognitions",
       "policy.fulltext_parts",
@@ -327,6 +331,12 @@ test("every real role has exactly the approved table, column, sequence and cross
       // The record of story merges (TASK-1041): the engine (worker) and an editor (private_ops) both merge, so both
       // write a row; only the undo, made from the admin, marks one. No row is ever deleted.
       "events.story_merges": { field: "reason", private_ops: ["INSERT", "UPDATE"], worker: ["INSERT"] },
+      // The policy exam (TASK-1061): papers come in with the setup role alone, the worker sits them and gives and takes
+      // what follows. What each of the two may not write in a row it can reach: policy-exam-server.test.ts.
+      "policy.exam_papers": { field: "held_reason", private_ops: [], worker: [] },
+      "policy.exam_files": { field: "loaded_at", private_ops: [], worker: [] },
+      "policy.exam_sittings": { field: "note", private_ops: [], worker: ["INSERT", "UPDATE"] },
+      "policy.exam_releases": { field: "revoked_reason", private_ops: [], worker: ["INSERT", "UPDATE"] },
     };
     for (const [table, rule] of Object.entries(PACKAGE_2))
       for (const operation of ["SELECT", "INSERT", "UPDATE", "DELETE"] as const) {

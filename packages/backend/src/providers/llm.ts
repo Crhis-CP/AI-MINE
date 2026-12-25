@@ -14,7 +14,14 @@ import type { RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // deployment names in LLM_BASE_URL / LLM_API_KEY / LLM_MODEL, and every capability uses it unless an
 // environment variable or the admin's model page picks one of the named presets below.
 import type { z } from "zod";
-import { resolveRegisteredModel, registeredModelSpec, modelConfigurationHash, type RegisteredAccess } from "./model-registry.ts";
+import {
+  connectionRow,
+  modelConfigurationHash,
+  type RegisteredAccess,
+  registeredModelId,
+  registeredModelSpec,
+  resolveRegisteredModel,
+} from "./model-registry.ts";
 import { redactModelSecret } from "./model-vault.ts";
 import { guardedFetch, type GuardedFetchOptions } from "../lib/http-fetch.ts";
 import { config, credential } from "../config.ts";
@@ -111,6 +118,11 @@ export function environmentModelMetadata(key: string) {
   } catch {
     return { key, service: spec.service, model: spec.model, vision: !!spec.vision, configuration_hash: null };
   }
+}
+/** Names what a request to this model goes out with now, its address, model and settings; null when it cannot go out. */
+export async function modelConfiguration(key: string): Promise<string | null> {
+  const id = registeredModelId(key);
+  return id ? modelConfigurationHash((await connectionRow(id)).config) : (environmentModelMetadata(key)?.configuration_hash ?? null);
 }
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 

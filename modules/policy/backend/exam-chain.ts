@@ -20,12 +20,13 @@ import { ALL_POLICY_SOURCES, POLICY_FULLTEXT_TERMS, type PolicySource } from "@a
 import { ZodError } from "zod";
 import { PolicyAutomationProfile } from "./core/automation-profile.ts";
 import { decodeOriginal, readAttachments, readingNotices } from "./core/extraction-parse.ts";
+import { EXTRACTION_RECIPE } from "./core/extraction-recipe.ts";
 import { loadPolicyDocument, type PolicyIdentityFields, PolicyIdentityMismatch, readPolicyIdentityFields } from "./core/identity-fields.ts";
 import { gateDocument, INSTRUMENT_GATE_REASON_ZH } from "./core/instrument-gate.ts";
 import { asPrinted, type PrintedFacts, readerLink, readPrintedFacts } from "./core/printed-facts.ts";
 import { provisionSourceText } from "./core/provision-store.ts";
 import { asksTriage, gateWithTriage, type TriageResult, triageWantsComplete } from "./core/triage-answer.ts";
-import { currentInterpretationRecipe } from "./domain/fallback-quality.ts";
+import { currentInterpretationQualification, currentInterpretationRecipe, policyFulltextRecipeVersion } from "./domain/fallback-quality.ts";
 import {
   candidateFromReply,
   isChineseOriginal,
@@ -35,7 +36,7 @@ import {
   PolicyPartCandidateSchema,
   validatePolicyFulltextCandidate,
 } from "./domain/fulltext-candidate.ts";
-import { fulltextBatches, fulltextMessage, policyFulltextRecipeVersion } from "./domain/fulltext-runtime.ts";
+import { fulltextBatches, fulltextMessage } from "./domain/fulltext-runtime.ts";
 import {
   type DocumentTold,
   executePolicyInterpretation,
@@ -44,6 +45,7 @@ import {
   type InterpretationOutput,
 } from "./domain/interpretation-engine.ts";
 import { originalText } from "./domain/interpretation-units.ts";
+import { policyModelEvidence, policyModelParts, policyModelQualification } from "./domain/model-evidence.ts";
 import { processingNotice } from "./domain/processing-notice.ts";
 import { buildPolicyFulltextPlan, type PolicyFulltextPlan, type PolicyPart } from "./domain/processing-plan.ts";
 import { fulltextReplyParts } from "./domain/translation-memory.ts";
@@ -53,7 +55,7 @@ import type { FileRecognition } from "./pipeline/reading/file.ts";
 import type { PolicyPurpose } from "./provider.ts";
 import { basicPolicy, listedAttachment, type PolicyDocumentFacts } from "./publication/policies-project.ts";
 import { editionOf } from "./publication/edition.ts";
-import { amendsOthers, forceClauses, knownFacts, readFacts, readTargets } from "./publication/read-facts.ts";
+import { modelIsTold, readFacts } from "./publication/read-facts.ts";
 
 /** One official page as it was fetched, the files that belong to it, and the day its source's list gives for it. */
 export interface ChainOriginal {
@@ -67,6 +69,8 @@ export interface ChainOriginal {
 /** One chat call as production sends it. */
 export interface ChainRequest {
   purpose: PolicyPurpose;
+  /** The name of the prompt that `system` is the text of. */
+  prompt: string;
   system: string;
   user: string;
   maxTokens: number;
@@ -90,6 +94,32 @@ export interface ChainOptions {
  * it came, `notes` what got lost on the way: words no quote may rest on, statements that did not stand up to the original.
  */
 export type ChainResult = ({ policy: Policy; complete: boolean } | { policy: null; complete: false }) & { state: string; notes: string[] };
+
+/** The recipes the chain makes a full page with, as publication asks a qualification for them; the site keeps its interpretations under `run`. */
+export const examinedRecipes = () => ({
+  reading: EXTRACTION_RECIPE,
+  triage: triageRecipe(),
+  fulltext: policyFulltextRecipeVersion(),
+  interpretation: currentInterpretationQualification(),
+  run: currentInterpretationRecipe(),
+});
+/** The prompts whose answers a full page is made of; publication asks which model gave each. */
+const READER_PROMPTS = [TRIAGE_PROMPT, "policy-fulltext", "policy-interpret", "policy-verify"];
+/**
+ * Who gave these answers, each model with the part it had, named as publication names those of a page: `complete` when
+ * that is known of every answer, `mixed` when two had the same part, so that neither was examined in it.
+ */
+export function answeringModels(answers: readonly (Omit<Parameters<typeof policyModelEvidence>[0], "request"> & { promptVersion: string })[]) {
+  const evidence = answers
+    .map(({ promptVersion, ...answer }) => policyModelEvidence({ ...answer, request: { promptVersion } }))
+    .filter(({ prompt }) => prompt && READER_PROMPTS.includes(prompt));
+  const models = policyModelParts(evidence);
+  return {
+    models,
+    complete: policyModelQualification(evidence).modelEvidenceComplete,
+    mixed: new Set(models.map((part) => part.split("=")[0])).size < models.length,
+  };
+}
 
 /** Times one part is asked for before its document goes without a translation (providers/receipts.ts allows no third). */
 const FULLTEXT_ATTEMPTS = 2;
@@ -143,6 +173,7 @@ async function fulltextOf(plan: PolicyFulltextPlan, call: ChainCall, concurrency
       const replies = fulltextReplyParts(
         await call({
           purpose: "policy_fulltext",
+          prompt: "policy-fulltext",
           system: promptText("policy-fulltext"),
           user: fulltextMessage(plan.context.language, batch),
           maxTokens: 4096,
@@ -172,18 +203,17 @@ async function interpret(
   call: ChainCall,
 ): Promise<{ output: InterpretationOutput } | { stopped: string; why: string }> {
   try {
-    const output = await executePolicyInterpretation(
-      { plan, fulltext, recipeVersion: currentInterpretationRecipe(), jurisdiction, document, previous: null },
-      async (stage) =>
-        stage.read(
-          await call({
-            purpose: stage.purpose,
-            system: promptText(stage.prompt),
-            user: stableJson(stage.payload),
-            maxTokens: INTERPRETATION_MAX_TOKENS,
-            attempt: 1,
-          }),
-        ),
+    const output = await executePolicyInterpretation({ plan, fulltext, recipeVersion: currentInterpretationRecipe(), jurisdiction, document }, async (stage) =>
+      stage.read(
+        await call({
+          purpose: stage.purpose,
+          prompt: stage.prompt,
+          system: promptText(stage.prompt),
+          user: stableJson(stage.payload),
+          maxTokens: INTERPRETATION_MAX_TOKENS,
+          attempt: 1,
+        }),
+      ),
     );
     return { output };
   } catch (error) {
@@ -241,8 +271,13 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
     printed,
     { forms: source.forms, register: profile.officialRole.evidenceUrl },
   );
-  const told = { title: meta.originalTitle, number: meta.documentNumber, authority: meta.issuer, documentType: meta.instrumentType };
-  const identity = { ...told, jurisdiction: meta.jurisdiction };
+  const identity = {
+    title: meta.originalTitle,
+    number: meta.documentNumber,
+    authority: meta.issuer,
+    documentType: meta.instrumentType,
+    jurisdiction: meta.jurisdiction,
+  };
   const archived = (url: string, body: Buffer, mediaType: string | null, attachment: boolean) => ({
     url,
     sha256: sha256(body),
@@ -288,7 +323,7 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
     const parts = triageParts(text);
     const user = stableJson(triagePayload({ ...identity, language: profile.language, final: keyword.final }, parts));
     triage = checkTriage(
-      finishedJson(await call({ purpose: "policy_triage", system: promptText(TRIAGE_PROMPT), user, maxTokens: 1024, attempt: 1 })),
+      finishedJson(await call({ purpose: "policy_triage", prompt: TRIAGE_PROMPT, system: promptText(TRIAGE_PROMPT), user, maxTokens: 1024, attempt: 1 })),
       parts,
       triageRecipe(),
     );
@@ -399,19 +434,7 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
   const fulltext = await fulltextOf(plan, call, options.concurrency ?? 4);
   if (fulltext.status !== "program_validated")
     return edition(`译文没有通过核对，停在基本事实：${[...new Set(fulltext.issues.map((issue) => issue.code))].slice(0, 3).join("、")}`);
-  const interpreted = await interpret(
-    plan,
-    fulltext,
-    identity.jurisdiction,
-    {
-      ...told,
-      known: knownFacts(facts),
-      force: forceClauses(facts),
-      targets: readTargets(gate, facts, meta.originalTitle),
-      amends: amendsOthers(facts, meta.originalTitle),
-    },
-    call,
-  );
+  const interpreted = await interpret(plan, fulltext, identity.jurisdiction, modelIsTold(meta, gate, facts), call);
   if ("stopped" in interpreted) return edition(`解读做不下去，停在基本事实：${interpreted.why}`, null, interpreted.stopped);
   const { output } = interpreted;
   notes.push(...interpretationNotes(output));

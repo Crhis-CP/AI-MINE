@@ -5,7 +5,9 @@ import { scheduleDueSources } from "@amp/backend/sources/collect";
 import { composePolicyReports } from "./backend/publication/policy-report-job.ts";
 import { registerPolicies } from "./backend/http.ts";
 import { registerPolicyAdmin } from "./backend/admin-http.ts";
-import { policyArchiveEnabled } from "./backend/pilot.ts";
+import { examFindings } from "./backend/exam-alerts.ts";
+import { sitPolicyExams } from "./backend/exam-job.ts";
+import { policyArchiveEnabled, policyExamEnabled } from "./backend/pilot.ts";
 import { expiringPolicyQualityReleases } from "./backend/domain/quality.ts";
 import { resumePolicyAfterReceipt } from "./backend/domain/receipt-recovery.ts";
 import { sourceTargetOriginalEvidence } from "./backend/core/target-evidence.ts";
@@ -39,13 +41,14 @@ export default defineServerModule({
     },
     receiptReleased: (receipt, db) => resumePolicyAfterReceipt(receipt.request, db),
   },
-  alerts: async (now) => (await Promise.all([qualityExpiryFindings(now), lawFindings(now)])).flat(),
+  alerts: async (now) => (await Promise.all([qualityExpiryFindings(now), examFindings(now), lawFindings(now)])).flat(),
   llms: lawLlms,
   sitemap: { entries: lawSitemap },
   sourceEvidence: sourceTargetOriginalEvidence,
   schedules: [
     { name: "policy.pipeline.sweep", cron: "* * * * *", run: sweepPolicyMaterials },
     { name: "policy.reports", cron: "0 * * * *", missed: "once", run: () => composePolicyReports() },
+    { name: "policy.exam", cron: "*/10 * * * *", when: policyExamEnabled, run: () => sitPolicyExams() },
     {
       name: "policy.sources.schedule",
       cron: "* * * * *",

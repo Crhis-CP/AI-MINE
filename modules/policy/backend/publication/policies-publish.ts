@@ -3,10 +3,6 @@ import { runtimeControlSnapshot, assertRuntimeControl } from "@amp/backend/opera
 import { sql, type Db } from "@amp/backend/db";
 import { newShortId } from "@amp/backend/lib/ids";
 
-export async function recordPolicyQualityWindow(id: string, validUntil: string, revoked: boolean, db: Db = sql, bindingVersion: string | null = null) {
-  await db`INSERT INTO publication.policy_quality_windows(id,valid_until,revoked,binding_version) VALUES(${id},${validUntil},${revoked},${bindingVersion})
- ON CONFLICT(id) DO UPDATE SET valid_until=EXCLUDED.valid_until,revoked=EXCLUDED.revoked`;
-}
 export async function policyPublicId(kind: string, internalId: string, db: Db = sql) {
   const [r] = await db<
     { public_id: string }[]
@@ -25,8 +21,9 @@ import { readPolicyFulltextRun, withCurrentPolicyRun } from "../domain/fulltext-
 import { validatePolicyFulltextCandidate, PolicyPartCandidateSchema } from "../domain/fulltext-candidate.ts";
 import { provenFulltextCandidates } from "../domain/translation-memory.ts";
 import { matchingPolicyQuality } from "../domain/quality.ts";
+import { examQualification } from "../pipeline/exam/releases.ts";
 import { policyPublicationIdentity, lockPolicyPublicationHead } from "../core/public-state.ts";
-import { lockCurrentSourcePolicies, readSourceProfile } from "@amp/backend/admin/sources";
+import { lockCurrentSourcePolicies, readSourceDateContext, readSourceProfile } from "@amp/backend/admin/sources";
 import { audit } from "@amp/backend/admin/auth";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { policyInterpretationQualityRecipe } from "../domain/references.ts";
@@ -92,10 +89,16 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
         language: snapshot.language,
         fulltextRecipe: loaded!.run.plan.context.recipeVersion,
         interpretationRecipe: policyInterpretationQualityRecipe(interpretation!.recipeVersion),
-        models: interpretation!.models,
       }
     : null;
-  const quality = qualityInput ? await matchingPolicyQuality(qualityInput) : null;
+  /** A release the Owner signed, for the models whatever part they had, or one a passed exam gave, each in its own (TASK-1061). */
+  const qualified = async (db: Db = sql) => {
+    if (!qualityInput) return null;
+    const signed = await matchingPolicyQuality({ ...qualityInput, models: interpretation!.models }, db);
+    if (signed) return { ...signed, program: null };
+    return examQualification({ ...qualityInput, models: interpretation!.parts }, await readSourceDateContext(snapshot.sourceId, db), db);
+  };
+  const quality = await qualified();
   const resources = [
     { url: meta.officialUrl, document_type: meta.documentType, attachment: false },
     ...snapshot.resources.filter((r) => r.url !== meta.officialUrl).map((r) => ({ url: r.url, document_type: meta.documentType, attachment: r.attachment })),
@@ -147,14 +150,16 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
       "policy-public-4",
       // A triage answer is part of the projection (TASK-0922); untriaged editions keep their earlier hash.
       ...(triage ? [triage] : []),
+      // The exam qualifies pages as the examined program makes them, so another program makes them anew.
+      ...(complete && quality.program ? [{ examined: quality.program }] : []),
       // So is what the reading says of itself (TASK-1062), where it changes what the edition would say without it.
       ...(reading.notices && (reading.notices.length || !snapshot.manifest.catalogueClosed) ? [{ reading: reading.notices }] : []),
     ]),
   );
   const write = async (db: Db) => {
     if ((await policyPublicationControl(db)).paused && !excluded) return pending("paused");
-    const currentQuality = qualityInput && complete ? await matchingPolicyQuality(qualityInput, db) : null;
-    if (complete && !currentQuality) return pending("stale");
+    const currentQuality = complete ? await qualified(db) : null;
+    if (complete && currentQuality?.program !== quality.program) return pending("stale");
     // Both aliases are serialised before resolving the random public identity.
     for (const key of [native.instrument_id, meta.materialId].sort()) await db`SELECT pg_advisory_xact_lock(hashtext(${`policy-public:${key}`} ))`;
 
@@ -308,6 +313,11 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
    VALUES(${editionId},${contentHash},${policyId},${input.expressionId},${snapshot.revisionId},${snapshot.sourceId},${snapshot.permissionVersion},${ids.version},${snapshot.language},${preferred},
    ${told.expressions.map((e) => e.id)},${told.expressions.map((e) => e.document_revision_id)},${db.json(resources)},${db.json(policyCard(told))},${db.json(told)},
    ${full ? db.json(policyCard(full)) : null},${full ? db.json(full) : null},${db.json(streams)},${full ? currentQuality!.id : null},${meta.discoveredAt},${originalContentKey}) ON CONFLICT(id) DO UPDATE SET quality_id=coalesce(EXCLUDED.quality_id,publication.policy_editions.quality_id),discovered_at=least(publication.policy_editions.discovered_at,EXCLUDED.discovered_at)`;
+    // Told once more just as it had been before another program told it otherwise, a page is that edition again, and
+    // readers are shown the newest.
+    await db`UPDATE publication.policy_editions edition SET released_at=now() WHERE edition.id=${editionId}
+      AND EXISTS(SELECT 1 FROM publication.policy_editions later WHERE later.policy_id=edition.policy_id
+        AND later.native_expression_id=edition.native_expression_id AND later.released_at>edition.released_at)`;
     // Deterministic provisions of this revision, when stored and the original may be shown (逐条对照; no model).
     await projectPolicyProvisions(snapshot.revisionId, db);
     if (full) await savePolicyRelationships(db, policyId, editionId, relationLinks, evidenceIds);

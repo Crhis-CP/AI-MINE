@@ -338,6 +338,22 @@
       "module": "policy",
       "access": "business"
     },
+    "policy.exam_papers": {
+      "module": "policy",
+      "access": "business"
+    },
+    "policy.exam_files": {
+      "module": "policy",
+      "access": "business"
+    },
+    "policy.exam_sittings": {
+      "module": "policy",
+      "access": "business"
+    },
+    "policy.exam_releases": {
+      "module": "policy",
+      "access": "business"
+    },
     "publication.policy_provision_sets": {
       "module": "publication",
       "access": "business"
@@ -1023,8 +1039,11 @@
     "modules/policy/backend/laws/read.ts": "publication",
     "modules/policy/backend/pipeline/interpretation/left-out.ts": "policy",
     "modules/policy/backend/pipeline/reading/extraction.ts": "policy",
+    "modules/policy/backend/pipeline/exam/books.ts": "policy",
+    "modules/policy/backend/pipeline/exam/releases.ts": "policy",
     "modules/policy/backend/pipeline/reading/recognition.ts": "policy",
     "modules/policy/backend/publication/policies-publish.ts": "publication",
+    "modules/policy/backend/publication/quality-windows.ts": "publication",
     "modules/policy/backend/publication/policy-provisions-project.ts": "publication",
     "modules/policy/backend/publication/policy-regate.ts": "publication",
     "modules/policy/backend/publication/policy-report-store.ts": "publication",

@@ -144,8 +144,9 @@ export async function recogniseDocument(
   file: { sha256: string; body: Uint8Array },
   mode: RecognitionMode,
   context: {
-    sourceId: string;
-    policyId: string;
+    /** The document it is read for; none when the policy exam reads one of its own originals. */
+    sourceId?: string;
+    policyId?: string;
     runtimeControl: RuntimeControlSnapshot;
     /** More pages than this the file is not taken to have; it counts with them, and with their price, while it is out. */
     pagesAtMost: number;
@@ -164,7 +165,12 @@ export async function recogniseDocument(
       purpose: PURPOSE,
       lane: "policy",
       runtimeControl: context.runtimeControl,
-      usageContext: { lane: "policy", capability: PURPOSE, sourceIds: [context.sourceId], object: { kind: "policy", id: context.policyId } },
+      usageContext: {
+        lane: "policy",
+        capability: PURPOSE,
+        sourceIds: context.sourceId ? [context.sourceId] : [],
+        object: context.policyId ? { kind: "policy", id: context.policyId } : null,
+      },
       costAtMostMicros: context.pagesAtMost * RECOGNITION_PAGE_MICROS,
       subject: `policy-file:${file.sha256}`,
       identity: { file: file.sha256, mode },

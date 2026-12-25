@@ -1,19 +1,20 @@
 /**
- * Interprets one revision (法规线成本设计, TASK-1064). One that says word for word what the last one said takes over its
- * interpretation, for nothing. Any other is read anew as a whole, provision by provision (pipeline/interpretation/): a
- * statement may rest on more than it quotes, a day, an exception or a rate that has changed elsewhere, and the exam has
- * passed this way of reading and no other. Every question is a stage that the caller sends, stores and replays.
+ * Interprets one revision (法规线成本设计, TASK-1064), always as a whole, provision by provision (pipeline/interpretation/):
+ * a statement may rest on more than it quotes, a day, an exception or a rate that has changed elsewhere, and the exam
+ * has passed this way of reading and no other. Every question is a stage that the caller sends, stores and replays. It is
+ * named after its words alone, so that what was asked and paid for once is never bought again: not for the next archive
+ * of a page that says the same, and not by a later program that reads the replies in another way.
  */
+import { promptText } from "@amp/backend/editorial/prompts";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { extractJson } from "@amp/backend/providers/llm";
 import { withoutUnconfirmed } from "../core/numbers.ts";
 import { hanNumeral, placeAt } from "../core/places.ts";
-import type { Dropped, Target } from "../pipeline/interpretation/check.ts";
+import type { Target } from "../pipeline/interpretation/check.ts";
 import { interpretDocument, type InterpretationResult, type Provision } from "../pipeline/interpretation/interpret.ts";
-import type { Interpretation } from "../pipeline/interpretation/items.ts";
 import { UnusableReply } from "../pipeline/interpretation/reply.ts";
 import type { SourcePart } from "../pipeline/interpretation/source.ts";
-import type { PolicyPurpose } from "../provider.ts";
+import { POLICY_INPUT_BYTES, type PolicyPurpose } from "../provider.ts";
 import type { PolicyFulltextValidation } from "./fulltext-candidate.ts";
 import { originalText, policyUnits, type PolicyUnit, type RevisionUnits } from "./interpretation-units.ts";
 import type { PolicyFulltextPlan, PolicyPart } from "./processing-plan.ts";
@@ -42,21 +43,12 @@ export type DocumentTold = {
   /** Whether it changes or ends other documents. */
   amends: boolean;
 };
-/** The last interpreted revision of the same document and language. */
-export type PreviousInterpretation = {
-  fulltextRunId: string;
-  plan: PolicyFulltextPlan;
-  document: DocumentTold;
-  candidate: Interpretation;
-  dropped: Dropped[];
-};
 export type InterpretationInput = {
   plan: PolicyFulltextPlan;
   fulltext: PolicyFulltextValidation;
   recipeVersion: string;
   jurisdiction: string;
   document: DocumentTold;
-  previous?: PreviousInterpretation | null;
 };
 export type StageCaller = (stage: InterpretationStage) => Promise<unknown>;
 export type InterpretationOutput = Awaited<ReturnType<typeof executePolicyInterpretation>>;
@@ -64,7 +56,6 @@ export class InterpretationCapacityError extends Error {}
 
 /** Bytes of provision text per call; the rest of a stage is what is known, what is told already, and the claims. */
 export const INTERPRET_CHUNK_BYTES = 16_000;
-const STAGE_LIMIT = 40_000;
 /** What one reply may take: the longest lists some thirty statements with their quotes, and a slow model writes three minutes at it. */
 export const INTERPRETATION_MAX_TOKENS = 8_000;
 export const INTERPRETATION_TIMEOUT_MS = 200_000;
@@ -115,29 +106,8 @@ function sourceParts(plan: Pick<PolicyFulltextPlan, "parts" | "context">, units:
   return out;
 }
 
-/** All that an interpretation is made from, without the addresses and hashes that every capture gives anew. */
-function madeFrom(document: DocumentTold, { parts }: PolicyFulltextPlan): string {
-  const files = [...new Set(parts.map(({ resourceUrl }) => resourceUrl))];
-  return stableJson([
-    document,
-    parts.map((part) => [files.indexOf(part.resourceUrl), originalText(part), part.page ?? null, part.unsure ?? null, part.disputed ?? null]),
-  ]);
-}
-/** The last interpretation where nothing of this has changed; one that could not read everything is not kept. */
-function takenOver(previous: PreviousInterpretation, plan: PolicyFulltextPlan, document: DocumentTold): InterpretationResult | null {
-  const { candidate, dropped } = previous;
-  if (candidate.unread.length || madeFrom(previous.document, previous.plan) !== madeFrom(document, plan)) return null;
-  const now = new Map(previous.plan.parts.map(({ partId }, at) => [partId, plan.parts[at]!.partId]));
-  return {
-    status: candidate.relevance === "excluded" ? "excluded" : "verified",
-    interpretation: { ...candidate, evidence: candidate.evidence.map((one) => ({ ...one, part_id: now.get(one.part_id)! })) },
-    dropped,
-    calls: { interpret: 0, verify: 0 },
-  };
-}
-
 export async function executePolicyInterpretation(input: InterpretationInput, call: StageCaller) {
-  const { plan, fulltext, document, previous } = input;
+  const { plan, fulltext } = input;
   if (
     fulltext.status !== "program_validated" ||
     fulltext.manifestHash !== plan.manifestHash ||
@@ -146,15 +116,12 @@ export async function executePolicyInterpretation(input: InterpretationInput, ca
     fulltext.runtime_authorization !== "none"
   )
     throw new Error("fulltext_not_program_validated");
-  const kept = previous ? takenOver(previous, plan, document) : null;
-  const { status, interpretation, dropped, calls } = kept ?? (await interpretedAnew(input, call));
+  const { status, interpretation, dropped, calls } = await interpreted(input, call);
   return {
     status: STATUS[status],
     candidate: interpretation,
     /** What did not stand up to the original, and why: shown to the operator. */
     dropped,
-    /** The run whose interpretation was taken over. */
-    basis: kept ? previous!.fulltextRunId : null,
     calls,
     ...(status === "failed" ? { reason: "nothing_stood_up" } : {}),
     semantic_verified: status === "verified" || status === "excluded",
@@ -162,7 +129,7 @@ export async function executePolicyInterpretation(input: InterpretationInput, ca
   };
 }
 
-function interpretedAnew(input: InterpretationInput, call: StageCaller): Promise<InterpretationResult> {
+function interpreted(input: InterpretationInput, call: StageCaller): Promise<InterpretationResult> {
   const { plan, document } = input;
   const units = policyUnits(plan),
     parts = sourceParts(plan, units);
@@ -187,8 +154,9 @@ function interpretedAnew(input: InterpretationInput, call: StageCaller): Promise
       chunks,
     },
     async ({ purpose, prompt, body, parts: shown, read }) => {
-      if (Buffer.byteLength(stableJson(body)) > STAGE_LIMIT) throw new InterpretationCapacityError("stage_input_exceeds_capacity");
-      const inputHash = sha256(stableJson([input.recipeVersion, plan.manifestHash, purpose, prompt, body]));
+      // What the gateway would refuse stops here, for the site and for the exam alike.
+      if (Buffer.byteLength(promptText(prompt) + stableJson(body)) > POLICY_INPUT_BYTES) throw new InterpretationCapacityError("stage_input_exceeds_capacity");
+      const inputHash = sha256(stableJson([input.recipeVersion, purpose, prompt, body]));
       const ids = new Set(shown.map(({ id }) => id));
       const value = await call({
         id: sha256(stableJson(["policy-stage", inputHash])),

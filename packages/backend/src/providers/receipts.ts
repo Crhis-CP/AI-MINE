@@ -324,14 +324,20 @@ export class PolicyPartLimitError extends Error {
     this.partIds = partIds;
   }
 }
+/** The parts of a stored or coming request, each with the recipe it is translated under. */
+const partRecipes = (artifacts: unknown) =>
+  new Map((Array.isArray(artifacts) ? artifacts : []).flatMap(({ kind, id, version }) => (kind === "policy_part" ? [[id, version] as const] : [])));
+/** A part is sent twice at most under one recipe. A new one, as a new prompt is, may ask for it again. */
 async function checkPolicyPartLimit(tx: Db, req: ReceiptRequest) {
   const ids = req.purpose === "policy_fulltext" ? req.policy?.partIds : null;
   if (!ids?.length) return;
-  const rows = await tx<{ parts: string[] }[]>`SELECT r.request->'partIds' AS parts
+  const rows = await tx<{ parts: string[]; artifacts: unknown }[]>`SELECT r.request->'partIds' AS parts,r.request->'manifest'->'upstream_artifacts' AS artifacts
     FROM receipts r JOIN receipt_attempts a ON a.receipt_id=r.id WHERE r.purpose='policy_fulltext'
       AND r.request->'partIds' ?| ${ids}::text[] AND a.origin='live'
       AND (a.failure_kind IS NULL OR a.failure_kind NOT IN ('usage_blocked','input_changed','configuration_changed','connect_before_send'))`;
-  const blocked = ids.filter((id) => rows.filter((row) => row.parts.includes(id)).length >= 2);
+  const today = partRecipes((req.policy?.manifest as { upstream_artifacts?: unknown } | undefined)?.upstream_artifacts),
+    sent = rows.map(({ parts, artifacts }) => ({ parts, recipes: partRecipes(artifacts) }));
+  const blocked = ids.filter((id) => sent.filter(({ parts, recipes }) => parts.includes(id) && recipes.get(id) === today.get(id)).length >= 2);
   if (blocked.length) throw new PolicyPartLimitError(blocked);
 }
 
@@ -433,6 +439,36 @@ export async function readPolicyStageResponses(stageId: string) {
     WHERE purpose IN ('policy_group','policy_interpret','policy_triage','policy_verify','policy_vision') AND origin='live' AND response_attempt_id IS NOT NULL
       AND request->'manifest'->'upstream_artifacts' @> ${sql.json([{ kind: "policy_stage_input", id: stageId }])}::jsonb ORDER BY id DESC`;
   return (await Promise.all(rows.map((row) => readPolicyResponse(row)))).filter((row) => row !== null);
+}
+
+/** The answer to one request of an evaluation as the provider gave it, whether or not it was of use; null when there is none. */
+export async function evaluationResponse(receiptId: number, db: Db = sql): Promise<unknown> {
+  const [row] = await db<{ response: unknown }[]>`SELECT a.response FROM receipts r
+    JOIN receipt_attempts a ON a.id=r.response_attempt_id AND a.receipt_id=r.id AND a.status='received'
+    WHERE r.id=${receiptId} AND r.request->>'usage_purpose'='evaluation'`;
+  return row?.response ?? null;
+}
+/** Every request an evaluation has sent for one subject: which prompt it was, who answered, and what it cost. */
+export async function evaluationAttempts(purpose: string, subject: string, db: Db = sql) {
+  return db<
+    {
+      receiptId: number;
+      attemptId: string;
+      service: string;
+      model: string | null;
+      response: unknown;
+      configuration_hash: string | null;
+      connection_id: string | null;
+      connection_revision: number | null;
+      promptVersion: string;
+      answered: boolean;
+      yuan: number | null;
+    }[]
+  >`SELECT r.id AS "receiptId",a.id::text AS "attemptId",a.service,a.model,jsonb_build_object('model',a.response->'model') AS response,
+      ms.configuration_hash,ms.connection_id,ms.connection_revision,r.request->>'promptVersion' AS "promptVersion",a.status='received' AS answered,
+      CASE WHEN a.currency='CNY' THEN a.cost::float8 END AS yuan
+    FROM receipts r JOIN receipt_attempts a ON a.receipt_id=r.id LEFT JOIN ai.model_attempt_snapshots ms ON ms.attempt_id=a.id
+    WHERE r.subject=${subject} AND r.purpose=${purpose} AND r.request->>'usage_purpose'='evaluation' AND a.status<>'failed' ORDER BY a.id`;
 }
 
 export async function settlePolicyResponse(db: Db, receipt: { receiptId: number; attemptId: string | null }, accepted: boolean | null) {

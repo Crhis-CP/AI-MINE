@@ -90,6 +90,31 @@ test("a document with nothing left to do is asked for again after half its age, 
   assert.equal(await due(20), 1);
 });
 
+test("a provider that turns a question away is asked again after a whole interval, however long ago the page was had", async () => {
+  const f = await fixture(),
+    job = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId };
+  await discoverPolicyWorkflows();
+  let status: "provider_unavailable" | "blocked_unknown" | "blocked_retry_limit";
+  const ports: PolicyAutomationPorts = {
+    publish,
+    triage: noTriage,
+    capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
+    fulltext: async () => ({ status, runId: "synthetic-run", requestsAttempted: 1, semantic_verified: false, runtime_authorization: "none" }),
+  };
+  await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
+  /** The step it stays at and the hours until its next turn. The fixture's source asks hourly, and was asked five hours ago. */
+  const after = async (answer: typeof status) => {
+    status = answer;
+    await sql`UPDATE policy.material_workflows SET stage='fulltext',status='pending',looked_at=now()-interval '5 hours' WHERE material_id=${f.materialId}`;
+    await advancePolicyMaterial(job, "fulltext", ports, { root, collectionEnabled: true });
+    const row = (await readPolicyWorkflow(f.sourceId, f.materialId))!;
+    return [row.stage, Math.max(0, Math.round((row.next_check_at.getTime() - Date.now()) / 3_600_000))];
+  };
+  assert.deepEqual(await after("blocked_retry_limit"), ["acquire", 0], "only another original helps, and its look is due");
+  assert.deepEqual(await after("provider_unavailable"), ["fulltext", 1]);
+  assert.deepEqual(await after("blocked_unknown"), ["acquire", 1], "until it is settled what became of the call");
+});
+
 test("pg-boss lane jobs progress acquired HTML through actual fulltext receipts and verified interpretation before calling publication", async () => {
   const f = await fixture();
   f.setText("Published Regulation: Mining threshold at 10 kg.");

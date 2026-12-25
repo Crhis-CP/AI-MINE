@@ -1,5 +1,5 @@
 import { isModelRouteWaiting } from "@amp/backend/providers/model-fallback";
-import { currentInterpretationQualification } from "./fallback-quality.ts";
+import { currentInterpretationQualification, policyFulltextRecipeVersion } from "./fallback-quality.ts";
 import { RuntimeControlPaused, RuntimeControlStale } from "@amp/backend/operations/lane-controls";
 import { z } from "zod";
 import { promptText, promptVersion } from "@amp/backend/editorial/prompts";
@@ -10,10 +10,10 @@ import { normalizeSourceLanguage } from "@amp/backend/sources/config-keys";
 import { readPolicyOriginal, sourceAllows } from "../core/originals.ts";
 import { extractPolicyOriginal } from "../pipeline/reading/extraction.ts";
 import type { ExtractionProfile } from "../core/extraction-parse.ts";
+import { EXTRACTION_RECIPE } from "../core/extraction-recipe.ts";
 import { buildPolicyFulltextPlan, POLICY_PLAN_LIMITS, type PolicyPart } from "./processing-plan.ts";
 import {
   candidateFromReply,
-  FULLTEXT_CANDIDATE_RECIPE,
   isChineseOriginal,
   originalReadingCandidates,
   validatePolicyFulltextCandidate,
@@ -25,7 +25,6 @@ import { fulltextReplyParts, provenFulltextCandidates, requestedSource, reuseRem
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 
 const PROMPT = "policy-fulltext";
-export const policyFulltextRecipeVersion = () => `${promptVersion(PROMPT)}/${FULLTEXT_CANDIDATE_RECIPE}`;
 /**
  * Memory key of a run: language and recipe only. No document identity, so byte-identical text translated under the
  * same prompt is reusable across revisions and documents (法规线成本设计 step 1).
@@ -80,6 +79,7 @@ export async function runPolicyFulltext(expressionId: string, profileValue: Extr
     language: snapshot.language,
     identityHash: sha256(stableJson([snapshot.manifest.officialTitle, snapshot.manifest.identity])),
     recipeVersion,
+    reading: EXTRACTION_RECIPE,
     ...(translated ? {} : { translation: "none" }),
   });
   if (plan.status !== "planned") return plan;

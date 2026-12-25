@@ -862,6 +862,18 @@ test("all 30 frozen originals keep their identities and hashes; applied history 
         schemas: ["events"],
         dependsOn: ["0038_publication_source_excerpt.sql", "events/202612230900_story_questions.sql"],
       },
+      {
+        name: "policy/202612250100_policy_exam.sql",
+        module: "policy",
+        schemas: ["policy"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "policy/202612230200_file_recognitions.sql"],
+      },
+      {
+        name: "publication/202612250110_exam_windows.sql",
+        module: "publication",
+        schemas: ["publication"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "policy/202612250100_policy_exam.sql", "publication/202612221930_news_places.sql"],
+      },
     ],
   );
   assert.equal(entries.length, 30);

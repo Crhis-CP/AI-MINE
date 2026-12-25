@@ -12,6 +12,7 @@ import type { InstrumentGateResult } from "../core/instrument-gate.ts";
 import { instrumentLabel } from "../core/instrument-label.ts";
 import { AS_WRITTEN, type CitedTarget, type Clause, clip, type Lifecycle, partTold, SOME_ARTICLES, spoken } from "../core/lifecycle.ts";
 import { placeAt } from "../core/places.ts";
+import type { AsPrinted } from "../core/printed-facts.ts";
 import { chineseLifecycle } from "../core/zh-lifecycle.ts";
 import { titleTargets } from "../core/zh-targets.ts";
 import { natureLabels, type PolicyDocumentFacts } from "./policies-project.ts";
@@ -164,6 +165,22 @@ function targetsOf(gate: InstrumentGateResult, facts: ReadFacts | null, original
 /** All that an interpretation may say is done to other documents. */
 export const readTargets = (...read: Parameters<typeof targetsOf>): ReadTarget[] =>
   targetsOf(...read).map(({ relation, citation, clauses }) => ({ relation, citation, clauses }));
+
+/** What the model is told of a document, on the site and in the exam: what its page prints, and what the program has read in its text. */
+export const modelIsTold = (
+  meta: AsPrinted<Pick<PolicyDocumentFacts, "originalTitle" | "documentNumber">>,
+  gate: InstrumentGateResult,
+  facts: ReadFacts | null,
+) => ({
+  title: meta.originalTitle,
+  number: meta.documentNumber,
+  authority: meta.issuer,
+  documentType: meta.instrumentType,
+  known: knownFacts(facts),
+  force: forceClauses(facts),
+  targets: readTargets(gate, facts, meta.originalTitle),
+  amends: amendsOthers(facts, meta.originalTitle),
+});
 
 type About = "effective" | "validity" | "comment" | "updates" | "repeals";
 /** Words of the text that a fact on the page rests on. */
