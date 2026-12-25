@@ -350,6 +350,7 @@ test("current public counts include child jurisdictions once, never HQ context, 
   assert.equal(response.statusCode, 200);
   assert.equal(response.json().filters.jurisdiction, "CN");
   assert.equal((await app.inject({ method: "GET", url: "/api/site/pool?jurisdiction=not-country" })).statusCode, 400);
+  assert.equal((await app.inject({ method: "GET", url: "/api/site/pool?jurisdiction=other" })).statusCode, 200);
   await sql`UPDATE publications SET selected=true,visible_after=now()+interval '1 day' WHERE article_id=${f.articleId}`;
   assert.equal((await currentNewsJurisdictionCounts()).counts.CN, before.counts.CN);
   await sql`UPDATE publications SET selected=false WHERE article_id=${f.articleId}`;
@@ -403,6 +404,8 @@ test("unknown, explicit none, old cache coverage, low-priority dry-run and manua
   assert.ok((await loadPool({ ...query, jurisdiction: "none" })).items.some((i) => i.id === none.articleId));
   assert.ok(!(await loadPool({ ...query, jurisdiction: "unknown" })).items.some((i) => i.id === none.articleId));
   assert.ok((await loadPool({ ...query, jurisdiction: "unknown" })).items.some((i) => i.id === unknown.articleId));
+  const other = (await loadPool({ ...query, jurisdiction: "other" })).items.map((i) => i.id);
+  assert.ok(other.includes(none.articleId) && other.includes(unknown.articleId), "what belongs to no country and what is not established, together");
   await sql`UPDATE articles SET processing_state='analyzed',processing_queued_at=NULL WHERE id=${unknown.articleId}`;
   const oldRequests = requests.length,
     backfill = await prepareGeographyBackfill();
@@ -463,6 +466,7 @@ test("country scope uses current evidenced locations across lists, counts and AP
   assert.ok(!argentina.facets.sources.some((source) => source.id === f.input.sourceId), "source facets use the same country scope");
   assert.ok(!canada.facets.sources.some((source) => source.id === f.input.sourceId));
   assert.equal((await loadPool({ ...query, jurisdiction: "unknown" })).total, 1, "partial evidence keeps its review status");
+  assert.equal((await loadPool({ ...query, jurisdiction: "other" })).total, 1, "and is among the others too");
   assert.equal((await loadPool({ ...query, q: "阿根廷" })).total, 1, "explicit mention search remains broad");
   const counts = await currentNewsJurisdictionCounts();
   assert.equal(counts.counts.AR, before.counts.AR);

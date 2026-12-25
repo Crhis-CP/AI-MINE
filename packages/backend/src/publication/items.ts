@@ -449,14 +449,14 @@ export function publicationDateCondition(start: Date | null | undefined, end: Da
     AND (${end ?? null}::timestamptz IS NULL OR p.timeline_at<${end ?? null})`;
 }
 
-/** Geography qualification stays in this established article/publication read port. */
+/**
+ * Geography qualification stays in this established article/publication read port. Beside a place's code, `none` is what
+ * belongs to no country, `unknown` what is not, or not fully, established, and `other` both.
+ */
 export function currentGeographyMatch(code: string | null, codes: string[], recipe: string) {
-  return sql`CASE WHEN ${code}='unknown' THEN EXISTS (SELECT 1 FROM articles ga LEFT JOIN publication.news_geography g
+  return sql`CASE WHEN ${code} IN ('unknown','none','other') THEN EXISTS (SELECT 1 FROM articles ga LEFT JOIN publication.news_geography g
     ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes(recipe)}::text[])
-    WHERE ga.id=p.article_id AND (g.state IS NULL OR g.state IN ('unknown','partial')))
-    WHEN ${code}='none' THEN EXISTS (SELECT 1 FROM articles ga LEFT JOIN publication.news_geography g
-      ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes(recipe)}::text[])
-      WHERE ga.id=p.article_id AND g.state='none')
+    WHERE ga.id=p.article_id AND ((${code}<>'none' AND (g.state IS NULL OR g.state IN ('unknown','partial'))) OR (${code}<>'unknown' AND g.state='none')))
     ELSE EXISTS (SELECT 1 FROM articles ga JOIN publication.news_geography g
       ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes(recipe)}::text[])
       WHERE ga.id=p.article_id AND g.jurisdictions && ${codes}::text[]) END`;
