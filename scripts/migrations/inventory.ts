@@ -32,7 +32,7 @@ const manifestSchema = z
     migrations: z.array(z.object({ name: z.string(), module: z.string().optional(), dependsOn: z.array(z.string()) }).strict()),
   })
   .strict();
-export interface Migration {
+interface Migration {
   name: string;
   module: string | null;
   schemas: readonly string[];

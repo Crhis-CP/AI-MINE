@@ -68,7 +68,7 @@ export class StoryMergeRefused extends Error {
 }
 
 /** A report of one of the two stories as a merge found it: its side, the fact it was in and its role there. */
-export interface StoryMergeMember {
+interface StoryMergeMember {
   side: "from" | "into";
   fact: number;
   article: string;
@@ -104,7 +104,7 @@ export async function recordStoryMerge(
 }
 
 /** The name the grouping engine merges under. */
-export const SYSTEM_ACTOR = "grouping";
+const SYSTEM_ACTOR = "grouping";
 
 const pairKey = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 
@@ -134,7 +134,7 @@ export async function keptApart(db: Db, a: number, b: number): Promise<boolean> 
 export const separated = (pairs: ReadonlySet<string>, a: number, b: number) => pairs.has(pairKey(a, b));
 
 /** What an undo did, as its row keeps it. */
-export interface StoryMergeUndoRecord {
+interface StoryMergeUndoRecord {
   /** The facts moved back, and those the merge had moved that were no longer in the surviving story. */
   facts: number[];
   left: number[];
@@ -152,7 +152,7 @@ export interface StoryMergeUndoRecord {
   astray: string[];
 }
 
-export interface StoryMergeUndone extends StoryMergeUndoRecord {
+interface StoryMergeUndone extends StoryMergeUndoRecord {
   mergeId: number;
   from: number;
   into: number;
@@ -160,7 +160,7 @@ export interface StoryMergeUndone extends StoryMergeUndoRecord {
   republished: number;
 }
 
-export interface StoryMergeEntry {
+interface StoryMergeEntry {
   id: number;
   from: number;
   fromTitle: string | null;

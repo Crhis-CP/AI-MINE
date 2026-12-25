@@ -108,7 +108,7 @@ export const V3Reading = z.strictObject({
   expression_id: text,
   redistribution: z.enum(["allowed", "restricted"]),
 });
-export const V3ReadingPage = z.strictObject({
+const V3ReadingPage = z.strictObject({
   ...envelope,
   subject_id: id,
   document_revision_id: text,
@@ -256,7 +256,7 @@ export const V3StoryFollowups = z.strictObject({
   ),
   more: z.boolean(),
 });
-export const V3GroupReportsQuery = z.strictObject({ cursor: text.min(1).optional(), limit: z.coerce.number().int().min(1).max(40).default(20) });
+const V3GroupReportsQuery = z.strictObject({ cursor: text.min(1).optional(), limit: z.coerce.number().int().min(1).max(40).default(20) });
 export const V3EventCard = z.strictObject({
   id,
   revision: z.int().nonnegative(),
@@ -317,7 +317,7 @@ const V3StoryState = {
   key_changes: z.array(V3KeyChange),
   next: z.array(V3Milestone),
 };
-export const V3StoryReport = z.strictObject({
+const V3StoryReport = z.strictObject({
   id,
   title: text,
   summary: text.nullable(),
@@ -453,21 +453,21 @@ export const V3Topic = z.strictObject({
   summary: text,
   count: z.int().nonnegative(),
 });
-export const V3ProductUpdate = z.strictObject({
+const V3ProductUpdate = z.strictObject({
   id: text,
   type: z.strictObject({ code: z.enum(["announcement", "update", "improvement", "retirement"]), label: text }),
   title: text,
   paragraphs: z.array(text),
   published_time: TimeAssertion,
 });
-export const V3Items = z.strictObject({
+const V3Items = z.strictObject({
   ...envelope,
   items: z.array(V3ItemCard),
   next_cursor: text.nullable(),
   facets: z.strictObject({ sources: z.array(z.strictObject({ id: text, name: text, count: z.number() })), minerals: z.array(text) }).optional(),
 });
-export const V3Events = z.strictObject({ ...envelope, items: z.array(V3EventCard), next_cursor: text.nullable() });
-export const V3Hot = z.strictObject({
+const V3Events = z.strictObject({ ...envelope, items: z.array(V3EventCard), next_cursor: text.nullable() });
+const V3Hot = z.strictObject({
   ...envelope,
   computed_at: instant.nullable(),
   rule_version: text.nullable(),
@@ -481,15 +481,15 @@ export const V3Hot = z.strictObject({
     }),
   ),
 });
-export const V3Saved = z.strictObject({
+const V3Saved = z.strictObject({
   ...envelope,
   items: z.array(V3ItemCard),
   events: z.array(V3EventCard),
   policies: z.array(PolicyCard),
   unavailable_ids: z.array(text),
 });
-export const V3Version = z.strictObject({ content_version: text.nullable(), generated_at: instant, state: z.enum(["available", "empty"]) });
-export const V3Snapshot = z.strictObject({
+const V3Version = z.strictObject({ content_version: text.nullable(), generated_at: instant, state: z.enum(["available", "empty"]) });
+const V3Snapshot = z.strictObject({
   ...envelope,
   as_of: instant,
   cursor: text,
@@ -498,7 +498,7 @@ export const V3Snapshot = z.strictObject({
   next_page: text.nullable(),
   items: z.array(V3ItemCard),
 });
-export const V3Changes = z.strictObject({
+const V3Changes = z.strictObject({
   ...envelope,
   cursor: text,
   count: z.int().nonnegative(),
@@ -511,7 +511,7 @@ export const V3Changes = z.strictObject({
   ),
 });
 const cursor = { cursor: text.min(1).optional(), limit: z.coerce.number().int().min(1).max(100).default(20) };
-export const V3CursorQuery = z.strictObject(cursor);
+const V3CursorQuery = z.strictObject(cursor);
 const filters = {
   view: z.enum(["all", "featured"]).default("all"),
   q: text.trim().min(1).max(200).optional(),
@@ -533,9 +533,9 @@ export const V3ReadingQuery = z.strictObject({
   cursor: text.min(1).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
-export const V3ReportQuery = V3CursorQuery.extend({ type: z.enum(["daily", "weekly", "monthly"]).default("daily") });
-export const V3TopicQuery = V3CursorQuery.extend({ kind: z.enum(["country", "mineral", "company", "project", "policy"]).optional() });
-export const V3PolicyReportQuery = V3CursorQuery.extend({
+const V3ReportQuery = V3CursorQuery.extend({ type: z.enum(["daily", "weekly", "monthly"]).default("daily") });
+const V3TopicQuery = V3CursorQuery.extend({ kind: z.enum(["country", "mineral", "company", "project", "policy"]).optional() });
+const V3PolicyReportQuery = V3CursorQuery.extend({
   type: z.enum(["policy_weekly", "policy_monthly"]),
   jurisdiction: text.optional(),
   theme: text.optional(),
@@ -699,7 +699,7 @@ const route = (operationId: string, suffix: string, body: z.ZodObject, querystri
  * The daily brief an agent reads as Markdown (/api/v1/agent/brief, TASK-1010), as data for the /agent page's preview
  * (TASK-1011): the same read and the same choices, narrowed to what the preview shows.
  */
-export const V3Brief = z.strictObject({
+const V3Brief = z.strictObject({
   ...envelope,
   news: z.array(z.strictObject({ id, title: text, source: text, published_at: instant.nullable(), url: link })),
   /** null when laws were not asked for (law=0). The first ten; `laws_total` counts them all. */

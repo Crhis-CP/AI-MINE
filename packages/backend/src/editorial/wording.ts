@@ -2,7 +2,7 @@
 // reason, named with what to write instead, for the one call that mends them (analyze.ts, mendWording).
 import { READER_WORDING } from "@amp/industry/wording";
 
-export interface ReaderCopy {
+interface ReaderCopy {
   titleZh: string;
   summaryZh: string;
   reasonZh: string | null;

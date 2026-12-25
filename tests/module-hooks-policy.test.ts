@@ -12,7 +12,7 @@ import { recordPolicyOriginal } from "../modules/policy/backend/core/originals.t
 import { sourceTargetOriginalEvidence } from "../modules/policy/backend/core/target-evidence.ts";
 import { installPolicyQualityRelease } from "../modules/policy/backend/domain/quality.ts";
 import { resumePolicyAfterReceipt } from "../modules/policy/backend/domain/receipt-recovery.ts";
-import { sourceTargets } from "../modules/site-admin/backend/target-catalogue.ts";
+import { sourceTargets } from "../packages/backend/src/sources/target-catalogue.ts";
 import { namedDocument } from "./policy-named-document.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 

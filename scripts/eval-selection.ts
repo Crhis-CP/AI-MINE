@@ -221,10 +221,10 @@ for (const model of models) {
   const results = await pmap(sample, Number(values.concurrency), async (r) => {
     const receiptIds: number[] = [];
     try {
-      const { input, fallbackInput } = await prepareEvaluationInput(r.analysisInput ? toInput(r) : undefined, r.inputFingerprint);
+      const { input, newsPermit } = await prepareEvaluationInput(r.analysisInput ? toInput(r) : undefined, r.inputFingerprint);
       // The same wait as production: no text, or an article under 20 characters (TASK-0598).
       if (awaitsMaterial(input)) return { r, out: null, receiptIds, error: "等待材料：没有可供判断的正文或摘要，或不足 20 字" };
-      const prefilter = await runSelectionPrefilter(input, { fallbackInput, usagePurpose: "evaluation" }, (id) => receiptIds.push(id));
+      const prefilter = await runSelectionPrefilter(input, { newsPermit, usagePurpose: "evaluation" }, (id) => receiptIds.push(id));
       if (prefilter.label === "BLOCK") {
         const run: AnalysisRun = { prefilter, scores: null, writing: null, structure: null };
         return { r, out: normalizeAnalysis(run), receiptIds, error: null as string | null };
@@ -241,12 +241,7 @@ for (const model of models) {
       let request = scoreRequests.get(key);
       if (!request) {
         const sharedReceiptIds: number[] = [];
-        request = runSelectionScores(
-          input,
-          { scoreModel: model, fallbackInput, usagePurpose: "evaluation" },
-          (id) => sharedReceiptIds.push(id),
-          threshold,
-        ).then(
+        request = runSelectionScores(input, { scoreModel: model, newsPermit, usagePurpose: "evaluation" }, (id) => sharedReceiptIds.push(id), threshold).then(
           (scores) => ({ scores, receiptIds: sharedReceiptIds, error: null }),
           (error: unknown) => ({ scores: null, receiptIds: sharedReceiptIds, error: String(error).slice(0, 200) }),
         );

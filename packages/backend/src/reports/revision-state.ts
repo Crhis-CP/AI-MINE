@@ -1,6 +1,6 @@
 import { addDays } from "@amp/contracts/time";
 import { sql, type Db } from "../db.ts";
-import { ackReportChangeNotifications, reportChangeNotifications } from "@amp/backend/publication/groups";
+import { ackReportChangeNotifications, reportChangeNotifications } from "../publication/groups.ts";
 import { ensureQueue } from "../jobs/queue.ts";
 import { enqueueJob } from "../jobs/typed-queue.ts";
 import { dependentPeriods, periodWindow, periodDueAt, type ReportKind, dueDaily, dueMonthly, dueWeekly } from "./periods.ts";

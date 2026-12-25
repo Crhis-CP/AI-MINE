@@ -9,7 +9,7 @@ import type { GuardedFetchOptions, GuardedResponse } from "@amp/backend/lib/http
 import { decodeOriginal } from "../core/extraction-parse.ts";
 import { loadPolicyDocument } from "../core/identity-fields.ts";
 
-export type AttachmentCheck = {
+type AttachmentCheck = {
   /** changed: at least one file differs. incomplete: none is known to differ, but some could not be read this time. */
   status: "unchanged" | "changed" | "incomplete";
   /**

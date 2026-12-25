@@ -7,7 +7,7 @@ import { sha256, stableJson } from "../lib/ids.ts";
 import { HEAT_HALF_LIFE_HOURS, HEAT_RETIME_MARGIN_MS, HEAT_WINDOW_HOURS, heatTime } from "./heat-rule.ts";
 import { publicSourceTime } from "../publication/source-time.ts";
 
-export type QualifiedSignal = {
+type QualifiedSignal = {
   story_id: number;
   article_id: string;
   participant_key: string;

@@ -24,7 +24,7 @@ export type Question<T> = {
   parts: readonly SourcePart[];
   read: (value: unknown) => T;
 };
-export type Ask = <T>(question: Question<T>) => Promise<T>;
+type Ask = <T>(question: Question<T>) => Promise<T>;
 
 export type Provision = { label: string | null; parts: readonly SourcePart[] };
 export type DocumentInput = {

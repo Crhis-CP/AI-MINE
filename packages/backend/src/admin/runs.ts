@@ -2,8 +2,8 @@ import { resendDelivery } from "../notify/deliver.ts";
 import { emitReceiptReleased } from "../modules.ts";
 import { invalidInput } from "../lib/invalid.ts";
 import { recoverUnknownOnce } from "../providers/unknown-recovery.ts";
-import { releaseUnknownReceiptUnbilled, MANUAL_UNBILLED_NOTE_PREFIX } from "@amp/backend/providers/receipts";
-import { resetFailedMaterialForRetry } from "@amp/backend/content/materials";
+import { releaseUnknownReceiptUnbilled, MANUAL_UNBILLED_NOTE_PREFIX } from "../providers/receipts.ts";
+import { resetFailedMaterialForRetry } from "../content/materials.ts";
 import { readCurrentBody } from "../content/bodies.ts";
 // Runs view: task timeline, queue backlog, source lag, error classes, process
 // heartbeats, and the receipts and deliveries whose outcome needs an operator.

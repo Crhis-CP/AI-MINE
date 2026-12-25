@@ -13,7 +13,7 @@ import { lapsedOn } from "./model.ts";
 import { Announced, Lapsed, Months, Wording } from "./parts.tsx";
 import { useLawView } from "./view.tsx";
 
-export type RuleMatch = NonNullable<V3LawRuleSets["matches"]>[number];
+type RuleMatch = NonNullable<V3LawRuleSets["matches"]>[number];
 
 type Fact = LawSetCard["facts"][number] | RuleMatch;
 const isNews = (fact: Fact, today: string): boolean => !lapsedOn(fact.until, today) && fact.changed_on !== null && fact.changed_on > newsSince(today);

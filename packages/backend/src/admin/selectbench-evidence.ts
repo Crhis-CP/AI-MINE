@@ -220,7 +220,7 @@ export async function loadSelectionRunEvidence(runId: string, db: Db, modelPort?
 }
 
 /** Worker read port. This is historical, version-bound Owner evidence; it does not grant permission for new sources or change a route. */
-export type ApprovedSelectionCalibration = {
+type ApprovedSelectionCalibration = {
   recordId: string;
   runId: string;
   datasetId: string;

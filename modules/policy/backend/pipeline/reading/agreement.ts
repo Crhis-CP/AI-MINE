@@ -8,7 +8,7 @@ import { likeness } from "./likeness.ts";
 import { mergeReadings, type ReadBlock } from "./merge.ts";
 import { type RecognisedPage, type RecognisedWords, readRecognition } from "./recognised.ts";
 
-export type JoinedReading = {
+type JoinedReading = {
   blocks: ReadBlock[];
   /** Pages of which nothing is used, or whose picture has no words. */
   unread: { page: number; why: "cut_off" | "unreliable" | "picture" }[];

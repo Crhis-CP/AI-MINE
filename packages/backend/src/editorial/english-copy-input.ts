@@ -14,7 +14,7 @@ import { promptVersion } from "./prompts.ts";
 export const englishCopyRecipe = () => `english-copy-v1:${promptVersion("english-copy")}`;
 
 /** The stored publication fields a copy depends on. */
-export interface EnglishCopySource {
+interface EnglishCopySource {
   title: string;
   summary: string | null;
   originalTitle: string | null;

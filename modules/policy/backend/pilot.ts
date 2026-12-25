@@ -25,7 +25,7 @@
  */
 import { environmentValue, sourceCollectionEnabled } from "@amp/backend/config";
 
-export const policyPilotEnabled = () => environmentValue("POLICY_PILOT_ENABLED") === "true";
+const policyPilotEnabled = () => environmentValue("POLICY_PILOT_ENABLED") === "true";
 export const policyModelStagesEnabled = () => environmentValue("POLICY_MODEL_STAGES_ENABLED") === "true";
 export const policyNewsTipsEnabled = () => environmentValue("POLICY_NEWS_TIPS") !== "off";
 export const policyTriageEnforced = () => environmentValue("POLICY_TRIAGE_ENFORCE") === "true";

@@ -4,14 +4,14 @@ import { identitySql as sql, type Db } from "../db.ts";
 import { sha256, newShortId } from "../lib/ids.ts";
 import { accountNotice } from "./account-notices.ts";
 
-export class AccountRateLimited extends Error {
+class AccountRateLimited extends Error {
   readonly statusCode = 429;
   readonly retryAfterSeconds = 900;
   constructor() {
     super("尝试次数过多，请15分钟后再试。");
   }
 }
-export class AccountLoginVerification extends Error {
+class AccountLoginVerification extends Error {
   readonly statusCode = 400;
   constructor() {
     super("登录验证已失效，请刷新登录页后重试。");

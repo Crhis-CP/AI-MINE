@@ -178,7 +178,7 @@ function policyText(policy: PolicyCard) {
 
 // Recheck public eligibility on every source response; a withdrawn or restricted object cannot survive in an MCP result cache.
 
-export function buildMcpServer(): McpServer {
+function buildMcpServer(): McpServer {
   const server = new McpServer(
     { name: SITE.mcpPrefix, version: PUBLIC_VERSIONS.mcp },
     {
@@ -470,7 +470,7 @@ function corsHeaders(reply: FastifyReply, origin: string | undefined) {
  * 2026-07-28 is the revision the handler serves to modern clients (tests/mcp-public-tools.test.ts checks it against
  * server/discover); the rest are the SDK's stateless legacy versions.
  */
-export function serverCard() {
+function serverCard() {
   const host = new URL(config.siteUrl).hostname;
   return {
     $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",

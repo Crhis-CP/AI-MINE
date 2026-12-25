@@ -15,7 +15,7 @@ const media = (m: Media) => ({
   srcset: m.srcSet ?? null,
 });
 
-export function v3SocialPost(post: XPostDetailView | null | undefined) {
+function v3SocialPost(post: XPostDetailView | null | undefined) {
   if (!post) return null;
   return {
     author_name: post.authorName,

@@ -16,7 +16,7 @@ const ZH = {
   privacy: "隐私说明",
 };
 
-export type SettingsWords = typeof ZH;
+type SettingsWords = typeof ZH;
 
 const EN: SettingsWords = {
   title: "Settings",

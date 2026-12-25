@@ -8,7 +8,7 @@ import { beijingDate } from "@amp/contracts/time";
 
 export type Metal = MetalPrices["metals"][number];
 export type Quote = Metal["quotes"][number];
-export type Source = MetalPrices["sources"][number];
+type Source = MetalPrices["sources"][number];
 export type Note = MetalPrices["notes"][number];
 
 /** A period label without the current Beijing year ("2026年11月4日" → "11月4日"). */
@@ -101,7 +101,7 @@ export function sourceLinks(prices: MetalPrices, source: Source) {
 // ── The list ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** How the list groups metals. A metal the page does not know yet still shows, under "other", in the API's order. */
-export const METAL_GROUPS = [
+const METAL_GROUPS = [
   { key: "precious", metals: ["gold", "silver", "platinum", "palladium"] },
   { key: "base", metals: ["copper", "aluminum", "zinc", "lead", "tin", "nickel"] },
   { key: "materials", metals: ["lithium", "iron_ore", "sulfuric_acid"] },
@@ -128,7 +128,7 @@ export interface TrendPoint {
   raw: string;
   value: number;
 }
-export const TREND_RANGES = [
+const TREND_RANGES = [
   { key: "1m", days: 31 },
   { key: "3m", days: 93 },
   { key: "1y", days: 366 },
@@ -182,7 +182,7 @@ export interface ChartFrame {
   left: number;
   right: number;
 }
-export interface ChartMark {
+interface ChartMark {
   /** Where the period ends on the time axis; a daily price is this single place. */
   x: number;
   /** Where the period starts; equal to `x` for a daily price. */
@@ -259,7 +259,7 @@ export function valueTicks(min: number, max: number, wanted = 3): Array<{ value:
   return ticks;
 }
 
-export type TimeTick = { x: number; month: number } | { x: number; index: number };
+type TimeTick = { x: number; month: number } | { x: number; index: number };
 
 /**
  * Labels under the time axis: month starts when the chart spans more than about ten weeks (at most six), otherwise

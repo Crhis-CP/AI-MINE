@@ -30,9 +30,20 @@ import { markStalePendingReceipts } from "@amp/backend/providers/receipts";
 import { markStaleDeliveries } from "@amp/backend/notify/deliver";
 import { repairNewsLinks } from "@amp/backend/publication/news-link-index";
 import { repairNewsPlaces } from "@amp/backend/publication/news-geography";
+import { countVisits, openedItems } from "@amp/backend/visits/count";
+import { recordReaderInterest } from "@amp/backend/visits/reader-interest";
+import { runSourcePipeline } from "@amp/backend/source-pipeline/run";
 import { repairPublicationTimes, withdrawUnjudgedPublications } from "@amp/backend/publication/publish";
 
 const collecting = process.env.COLLECT_ENABLED !== "false";
+
+// Where a demand run that ran out of time got to; the next run goes on after it (a restart starts again from the top).
+let demandCursor: string | null = null;
+async function askOpenedTranslations() {
+  const run = await translatePending({ opened: await openedItems(), limit: 1000, afterId: demandCursor });
+  demandCursor = run.done ? null : run.cursor.afterId;
+  return run;
+}
 
 export const SCHEDULES: Scheduled[] = [
   { name: "sources.preview-recovery", cron: "*/5 * * * *", run: () => recoverSourcePreviews(100) },
@@ -46,6 +57,9 @@ export const SCHEDULES: Scheduled[] = [
   { name: "content.sweep", cron: "*/5 * * * *", run: sweepUnprocessed },
   // Repair missing per-item translation dispatch; this cron never calls a model itself.
   { name: "content.translate", cron: "*/5 * * * *", run: () => translatePending() },
+  // A non-selected foreign item is translated once a reader opens it: the views the api wrote in the last 10 seconds
+  // ask for it within the minute. Selected items were queued at publication.
+  { name: "ops.translation-demand", cron: "* * * * *", run: askOpenedTranslations },
   { name: "hot.rank", cron: "*/5 * * * *", run: () => computeHotRanking() },
   { name: "hot.snapshot", cron: "2 * * * *", run: () => snapshotHeat() },
   { name: "stories.status", cron: "7 * * * *", run: refreshStoryStatuses },
@@ -56,6 +70,9 @@ export const SCHEDULES: Scheduled[] = [
   { name: "events.remerge", cron: "37 * * * *", run: () => remergeSingleReportFacts() },
   { name: "reports.correction-sweep", cron: "*/5 * * * *", run: () => enqueuePendingReportCorrections(20) },
   { name: "reports.catch-up", cron: "*/30 * * * *", missed: "once", run: () => catchUpReports() },
+  { name: "ops.visit-count", cron: "*/10 * * * *", run: () => countVisits() },
+  // Each complete day once it has settled; an hour later again if a run failed.
+  { name: "ops.reader-interest", cron: "25 * * * *", run: () => recordReaderInterest() },
   { name: "ops.retention", cron: "30 3 * * *", missed: "once", run: () => dailyRetention() },
   // Completed queue jobs past two days, in bounded runs that carry on the next hour (TASK-0772).
   { name: "ops.queue-retention", cron: "25 * * * *", run: async () => clearRetiredQueues(await getBoss()).then(() => hourlyQueueRetention()) },
@@ -82,6 +99,9 @@ export const SCHEDULES: Scheduled[] = [
   { name: "reports.usage-weekly", cron: "5 9 * * 1", missed: "once", run: () => usageWeekly() },
   // The job checks the Owner-configured Beijing push time; notification claiming prevents duplicate delivery.
   { name: "reports.usage-monthly", cron: "* * * * *", missed: "once", run: () => usageMonthly() },
+  // Probes, isolated trials, promotion, repair (docs/runbooks/source-pipeline.md). Does nothing unless the setting
+  // 'sources.pipeline' is "trial" or "on", or while news collection is switched off.
+  { name: "sources.pipeline", cron: "*/10 * * * *", run: () => runSourcePipeline() },
   ...(collecting
     ? [
         { name: "sources.schedule", cron: "* * * * *", run: () => scheduleDueSources(undefined, "news") },

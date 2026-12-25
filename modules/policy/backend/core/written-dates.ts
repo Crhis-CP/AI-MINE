@@ -106,7 +106,7 @@ export function spanishYear(words: string): number | null {
   return rest === null ? null : (match[1] === "dos mil" ? 2000 : 1900) + rest;
 }
 const pad = (n: number) => String(n).padStart(2, "0");
-export function isoDate(year: number, month: number, day: number): string | null {
+function isoDate(year: number, month: number, day: number): string | null {
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? `${year}-${pad(month)}-${pad(day)}` : null;
 }
@@ -161,7 +161,7 @@ const hanYear = (value: string) => Number([...value].map((digit) => chineseNumbe
 const hanNumber = (value: string) => chineseNumber(value.replace("廿", "二十").replace("卅", "三十")) ?? 0;
 
 /** One whole date of a text and where it stands. */
-export type WrittenDate = { from: number; to: number; date: string };
+type WrittenDate = { from: number; to: number; date: string };
 /** Every whole date of a text, in its order. */
 export function writtenDates(text: string): WrittenDate[] {
   const folded = foldKeepingPositions(text, "NFKD");

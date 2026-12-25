@@ -7,7 +7,7 @@ export const FUTURE_TOLERANCE_MS = 3600 * 1000;
 /** Reasons decideTimeline sets by itself; any other backfill reason was given explicitly and is kept on a re-decision. */
 export const AUTOMATIC_BACKFILL_REASONS: readonly string[] = ["unknown-publication-time", "future-publication-time", "stale-on-discovery"];
 
-export interface TimelineDecision {
+interface TimelineDecision {
   publishedAt: Date | null;
   timelineAt: Date;
   backfill: boolean;

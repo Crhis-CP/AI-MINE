@@ -83,8 +83,8 @@ export async function sweepPolicyMaterials() {
 const policyRetryAt = ({ reason, retryAt, runningSince }: CrawlDeferred, now = Date.now()): Date =>
   NOT_ITS_TURN.has(reason) || !runningSince ? retryAt : new Date(Math.max(retryAt.getTime(), now + Math.min(86_400_000, (now - runningSince.getTime()) / 2)));
 /** Stages that wait for the cheap hours. Recognition (vision) costs the same all day; archive and publication cost nothing. */
-export const POLICY_MODEL_STAGES: readonly PolicyStage[] = ["fulltext", "interpret"];
-export type PolicyQueueOptions = { now?: () => Date };
+const POLICY_MODEL_STAGES: readonly PolicyStage[] = ["fulltext", "interpret"];
+type PolicyQueueOptions = { now?: () => Date };
 export function policyQueues(ports: PolicyAutomationPorts = { publish: publishPolicyPublication }, options: PolicyQueueOptions = {}) {
   const now = options.now;
   return POLICY_STAGES.map((stage) => {

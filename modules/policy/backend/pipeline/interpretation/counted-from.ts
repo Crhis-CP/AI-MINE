@@ -100,7 +100,7 @@ function daysNear(words: string, { from, to }: Amount, chinese: boolean): Set<Ev
 const FROM_SOMETHING =
   /[自从]|之日|(?:后|起)|\b(?:contad|computad|desde|a\s+partir|siguientes?\s+al?|posteriores?\s+al?|de\s+(?:la\s+fecha|recib|notific|otorg|producid|vencid|efectuad|haber|su\s))/u;
 /** One sentence of the original that is quoted, and the provision it stands in. */
-export type Quoted = { sentence: string; provision: string };
+type Quoted = { sentence: string; provision: string };
 /** `own`: whether a time is counted there from that day of the document; `around`: what is said where it stands. */
 type Counts = { own: (amount: Amount, event: Event) => boolean; around: (amount: Amount) => string };
 /** What stands of that behind a Chinese number: “15 日内（自收到通知之日起计算）”; the rest of the sentence is what is to be done by then. */

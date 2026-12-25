@@ -2,7 +2,7 @@
 // says what was there. One behaviour for the reports by day, the heat and the prices.
 import { type ComponentProps, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
-export interface ScrubOptions {
+interface ScrubOptions {
   /** How many places can be read, from left to right. */
   count: number;
   /** The place nearest to a share of the width, 0 at the left edge and 1 at the right. */

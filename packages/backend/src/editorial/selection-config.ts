@@ -30,7 +30,7 @@ const hash = (value: unknown) =>
     .digest("hex")
     .slice(0, 10);
 
-export interface ConfigPart {
+interface ConfigPart {
   label: string;
   /** Part of the score standard: a change here changes the confirmed value. */
   score: boolean;
@@ -90,7 +90,7 @@ export function selectionConfigSnapshot(): SelectionConfigSnapshot {
   return { kind: "selection-config-v1", versions, parts };
 }
 
-export interface SelectionConfigComparison {
+interface SelectionConfigComparison {
   /** `<rule set>/<layout>` whose score standard the confirmed value names. */
   confirmedMatches: string[];
   /** Score-standard parts that changed since the baseline. */

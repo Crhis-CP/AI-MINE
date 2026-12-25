@@ -16,7 +16,7 @@ import { audit } from "../identity/audit.ts";
 import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
 import { markSourceEditorialResume } from "../content/grouping.ts";
 
-export interface SourceListFilters {
+interface SourceListFilters {
   q?: string;
   kind?: string;
   health?: string;

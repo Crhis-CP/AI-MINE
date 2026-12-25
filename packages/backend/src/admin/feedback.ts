@@ -12,8 +12,8 @@ import { feedbackSql as sql } from "../db.ts";
 import { audit } from "../identity/audit.ts";
 import { Conflict } from "../sources/store.ts";
 
-export const FEEDBACK_STATUSES = ["new", "triaged", "replied", "resolved", "spam", "archived"] as const;
-export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+const FEEDBACK_STATUSES = ["new", "triaged", "replied", "resolved", "spam", "archived"] as const;
+type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
 export async function listFeedback(f: { status?: string; q?: string; page?: number; id?: string }) {
   const page = Math.max(1, f.page ?? 1);
@@ -209,7 +209,7 @@ export async function weeklyFeedbackSummary(now = new Date()) {
   return summary;
 }
 
-export async function readWeeklyFeedbackSummary() {
+async function readWeeklyFeedbackSummary() {
   const [row] = await sql`SELECT summary,generated_at FROM feedback.feedback_weekly_summaries ORDER BY week_start DESC LIMIT 1`;
   return row ?? null;
 }

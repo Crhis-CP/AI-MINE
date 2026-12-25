@@ -6,7 +6,7 @@ import { writtenNumbers } from "../core/numbers.ts";
 import { proseFragments, type PolicyFragment } from "./processing-fragments.ts";
 
 export const POLICY_PLAN_LIMITS = Object.freeze({ documentBytes: 2_000_000, nodes: 8192, requestBytes: 2000, requestParts: 12, planBytes: 8 * 1024 * 1024 });
-export type PolicyPlanContext = {
+type PolicyPlanContext = {
   sourceId: string;
   expressionId: string;
   language: string;
@@ -36,7 +36,7 @@ export type PolicyPart = {
   unsure?: string[];
   disputed?: string[];
 };
-export type PolicyFulltextRequest = { id: string; partIds: string[]; sourceBytes: number };
+type PolicyFulltextRequest = { id: string; partIds: string[]; sourceBytes: number };
 export type PolicyFulltextPlan = {
   status: "planned";
   revisionId: string;

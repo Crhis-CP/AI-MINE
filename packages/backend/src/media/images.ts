@@ -82,7 +82,7 @@ async function fetchOriginal(url: string): Promise<GuardedResponse> {
  * The largest picture in a Windows icon (favicon.ico), as something sharp reads: PNG entries as they
  * are, 32- and 24-bit bitmap entries as raw RGBA. Other depths are skipped.
  */
-export function decodeIco(buf: Buffer): Buffer | { raw: Buffer; width: number; height: number } | null {
+function decodeIco(buf: Buffer): Buffer | { raw: Buffer; width: number; height: number } | null {
   if (buf.length < 6 || buf.readUInt16LE(0) !== 0 || buf.readUInt16LE(2) !== 1) return null;
   const entries = Array.from({ length: buf.readUInt16LE(4) }, (_, i) => 6 + i * 16)
     .filter((at) => at + 16 <= buf.length)

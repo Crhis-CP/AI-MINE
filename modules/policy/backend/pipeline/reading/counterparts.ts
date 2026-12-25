@@ -71,7 +71,7 @@ type Sides = {
 };
 
 /** A sentence of the other reading, and the one of the used reading it is another version of. */
-export type Pair = { said: Stretch; version: Stretch | undefined };
+type Pair = { said: Stretch; version: Stretch | undefined };
 
 /** With so much of the shorter one in common two sentences are two versions of one. */
 const ONE_SENTENCE = 0.6;

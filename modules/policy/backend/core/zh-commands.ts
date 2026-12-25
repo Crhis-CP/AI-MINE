@@ -110,7 +110,7 @@ function inFull(part: string, before: string | undefined): string {
 }
 
 export type Item = { named: Named; parts: string[] | null };
-export type Found = {
+type Found = {
   relation: CitedTarget["relation"];
   items: Item[];
   /** From when on, as far as the command says it. */

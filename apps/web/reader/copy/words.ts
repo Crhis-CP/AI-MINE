@@ -11,7 +11,7 @@ const ZH = {
   feedbackPage: "反馈页",
 };
 
-export type CopyWords = typeof ZH;
+type CopyWords = typeof ZH;
 
 const EN: CopyWords = {
   contents: "Contents",

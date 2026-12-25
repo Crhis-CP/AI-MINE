@@ -122,7 +122,7 @@ function Detail({ row }: { row: LawRow }) {
   );
 }
 
-export interface PlacedRow {
+interface PlacedRow {
   row: LawRow;
   /** Its place in the whole list, where the order says something. */
   place?: number;

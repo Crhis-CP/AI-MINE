@@ -7,7 +7,7 @@ import type { LocalStarredItem } from "../lib/local-state.ts";
 export const savedArticles = (refs: readonly LocalStarredItem[]) => refs.filter((ref) => ref.type === "item");
 
 export type Period = "today" | "week" | "earlier";
-export const PERIODS = ["today", "week", "earlier"] as const satisfies readonly Period[];
+const PERIODS = ["today", "week", "earlier"] as const satisfies readonly Period[];
 
 /**
  * When something was saved, by the reader's own calendar: today, the six days before it, or earlier. A time ahead of

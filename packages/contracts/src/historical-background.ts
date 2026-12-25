@@ -3,13 +3,13 @@ import { StoryBackgroundReport } from "./http/public.ts";
 import { SourceDateTask } from "./time-assertion.ts";
 
 /** Worker-side declarations only; parsing grants neither publication nor model-processing permission. */
-export const HistoricalMaterialBinding = z.strictObject({
+const HistoricalMaterialBinding = z.strictObject({
   articleId: z.string().min(1),
   materialRevision: z.number().int().positive(),
   publicationRevision: z.number().int().positive(),
   sourceDateVersion: SourceDateTask.shape.expectedSourceDateVersion,
 });
-export const HistoricalAnchor = z
+const HistoricalAnchor = z
   .strictObject({
     kind: z.enum(["project", "mine", "document"]),
     text: z.string().trim().min(2).max(160),

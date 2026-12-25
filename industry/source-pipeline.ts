@@ -136,9 +136,9 @@ const MINING_REGEX = new RegExp(`(?<![\\p{L}\\p{N}])(?:${MINING_PATTERNS.join("|
 const CHINESE_MINING = /矿|锂|铜|金矿|稀土|冶炼|勘探|采矿/u;
 
 export const LEXICONS = Object.freeze({ mining: true });
-export type LexiconName = keyof typeof LEXICONS;
+type LexiconName = keyof typeof LEXICONS;
 
-export function foldText(text: string): string {
+function foldText(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")

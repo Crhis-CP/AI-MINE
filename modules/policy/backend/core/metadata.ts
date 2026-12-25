@@ -60,7 +60,7 @@ async function told(metadata: PolicyMetadataObservation, config: Record<string, 
 }
 
 /** An observation with the page's own words for the document (printed-facts.ts): what readers, the gate and the model are told. */
-export type ObservedPolicyDocument = AsPrinted<PolicyMetadataObservation>;
+type ObservedPolicyDocument = AsPrinted<PolicyMetadataObservation>;
 /** What one stored revision is told as, whether or not it is the current one; the regate command reads documents by it. */
 export async function archivedPolicyDocument(revisionId: string): Promise<ObservedPolicyDocument | null> {
   const [row] = await sql<{ metadata: PolicyMetadataObservation }[]>`SELECT metadata FROM policy.metadata_observations

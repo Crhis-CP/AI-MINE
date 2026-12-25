@@ -221,12 +221,12 @@ export async function loadReportGroupedPage(q: ReadingGroupQuery, now: Date, db:
   return db === sql ? sql.begin("isolation level repeatable read read only", read) : read(db);
 }
 
-export interface ReportGroupReportsInput extends ReadingGroupQuery {
+interface ReportGroupReportsInput extends ReadingGroupQuery {
   reportGroupId: string;
   take: number;
   revision: string | null;
 }
-export type ReportGroupReportsResult = { kind: "ok"; body: ReportGroupReportsResponse } | { kind: "not_found" } | { kind: "changed" };
+type ReportGroupReportsResult = { kind: "ok"; body: ReportGroupReportsResponse } | { kind: "not_found" } | { kind: "changed" };
 export async function loadReportGroupReports(q: ReportGroupReportsInput, now = new Date()): Promise<ReportGroupReportsResult> {
   const read = async (db: Db): Promise<ReportGroupReportsResult> => {
     const { list } = await sharedPlans(q, now, db),

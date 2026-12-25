@@ -6,7 +6,7 @@ import type { Locale } from "../../i18n/locale.ts";
 import type { FilmData } from "../blocks/types.ts";
 
 /** What a film says, in both languages of the site. */
-export type Said = Record<Locale, string>;
+type Said = Record<Locale, string>;
 
 type SceneKind = "title" | "feed" | "trend" | "count" | "sideBySide" | "outro";
 

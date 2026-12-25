@@ -6,7 +6,7 @@
 // The candidate files stay out of the repository (DEC-79); only their format and checks are kept here.
 import { readFileSync } from "node:fs";
 import { initializeDb, closeDb } from "@amp/backend/db";
-import { importCandidates, sourcePipelineReport } from "../modules/site-admin/backend/source-pipeline/run.ts";
+import { importCandidates, sourcePipelineReport } from "../packages/backend/src/source-pipeline/run.ts";
 import type { CandidateFile } from "@amp/industry/source-candidates";
 
 if (import.meta.main) {

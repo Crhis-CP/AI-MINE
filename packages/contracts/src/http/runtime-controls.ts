@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { ProblemResponse } from "./common.ts";
-export const ControlLane = z.enum(["news", "policy", "all"]);
-export const ControlSwitch = z.enum(["collection", "processing", "publication"]);
-export const ControlHolder = z.enum(["owner", "deploy", "system"]);
+const ControlLane = z.enum(["news", "policy", "all"]);
+const ControlSwitch = z.enum(["collection", "processing", "publication"]);
+const ControlHolder = z.enum(["owner", "deploy", "system"]);
 export const LaneControl = z.strictObject({
   lane: ControlLane,
   switch: ControlSwitch,

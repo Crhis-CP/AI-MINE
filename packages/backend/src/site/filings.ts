@@ -7,7 +7,7 @@ import { environmentValue } from "../config.ts";
  * starting rather than being shown wrong or silently dropped; SITE_REQUIRE_FILINGS=true also refuses to start
  * without the ICP and public-security numbers (mainland China deployments should turn it on).
  */
-export const FILING_VARIABLES = {
+const FILING_VARIABLES = {
   icp: "SITE_ICP_FILING",
   publicSecurity: "SITE_PUBLIC_SECURITY_FILING",
   newsLicense: "SITE_NEWS_LICENSE",
@@ -23,7 +23,7 @@ const PUBLIC_SECURITY = /^\p{Script=Han}{1,2}公网安备(\d{10,20})号$/u;
 // Licence numbers differ by issuer; accept letters, digits and the usual separators only.
 const NEWS_LICENSE = /^[\p{Script=Han}A-Za-z0-9（）()\-]{4,60}$/u;
 
-export type FilingProblem = { variable: string; reason: "invalid" | "missing" };
+type FilingProblem = { variable: string; reason: "invalid" | "missing" };
 
 function value(read: Read, name: string): string | null {
   const raw = read(name)?.trim();

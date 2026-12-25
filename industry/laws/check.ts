@@ -168,7 +168,7 @@ export function claimsIn(text: string): Claim[] {
 /** 底账里要写成阿拉伯数字的量：写成汉字就躲过了核对。 */
 const SPELLED = /[二两三四五六七八九十百]+(?:年|个月|天|个工作日|倍|次|成|公顷|亩|美元|比索)/;
 
-export interface Allowed {
+interface Allowed {
   quotes: string;
   days: readonly string[];
   derived: Readonly<Record<string, string>>;

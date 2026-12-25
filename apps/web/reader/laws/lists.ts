@@ -88,7 +88,7 @@ export function nextStated(next: NonNullable<LawRow["next"]>): StatedNext {
   return { what: next.what, when: next.date, day: { start: next.date, end: null, by: false } };
 }
 
-export interface DayAhead {
+interface DayAhead {
   date: string;
   left: number;
   lines: DayLine[];
@@ -111,8 +111,8 @@ export function lastChangedSets(sets: readonly LawSetCard[], n: number): SetLine
 
 // ---- All documents --------------------------------------------------------------------------------------------------
 
-export type Period = { from: string; to: string } | { month: string } | { year: string } | { until: string } | "undated";
-export interface DocumentGroup {
+type Period = { from: string; to: string } | { month: string } | { year: string } | { until: string } | "undated";
+interface DocumentGroup {
   key: string;
   period: Period;
   documents: LawEntry[];
@@ -164,7 +164,7 @@ export function periodName(period: Period, today: string, words: LawWords, engli
 }
 
 const MONTHS_DRAWN = 24;
-export interface MonthBead {
+interface MonthBead {
   month: string;
   count: number;
   /** Its size in pixels: the area goes by the count. */

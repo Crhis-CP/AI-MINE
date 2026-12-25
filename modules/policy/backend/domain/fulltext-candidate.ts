@@ -39,16 +39,16 @@ export function candidateFromReply(reply: Record<string, unknown>, partId: strin
     : { partId, sourceHash: rest.sourceHash, classification: "translation", facts: [], zh: rest.zh ?? null };
 }
 /** Whether the original itself is what is read: a Chinese one, and one of which no translation may be shown. */
-export const readAsItIs = ({ language, translation }: Pick<PolicyFulltextPlan["context"], "language" | "translation">) =>
+const readAsItIs = ({ language, translation }: Pick<PolicyFulltextPlan["context"], "language" | "translation">) =>
   translation === "none" || isChineseOriginal(language);
 /** Every part of an original that is read as it is is accepted by code (zh=null), so fulltext costs no call. */
 export function originalReadingCandidates(plan: Pick<PolicyFulltextPlan, "parts" | "context">): PolicyPartCandidate[] | null {
   if (!readAsItIs(plan.context)) return null;
   return plan.parts.map((part) => ({ partId: part.partId, sourceHash: part.sourceHash, classification: "original_reading", facts: [], zh: null }));
 }
-export type CandidateIssue = { partId: string | null; code: string };
-export type CheckedPolicyPart = PolicyPartCandidate & { content: string; contentHash: string };
-export type AssembledPolicyResource = {
+type CandidateIssue = { partId: string | null; code: string };
+type CheckedPolicyPart = PolicyPartCandidate & { content: string; contentHash: string };
+type AssembledPolicyResource = {
   resourceUrl: string;
   resourceHash: string;
   blocks: { partId: string; nodeId: string; nodePath: string; format: PolicyPart["format"]; content: string; contentHash: string }[];

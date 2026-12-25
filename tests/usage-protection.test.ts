@@ -1,6 +1,7 @@
+import { syntheticPermit } from "./model-source-fixture.ts";
 import { boundEvaluationFixture } from "./bound-eval-fixture.ts";
 import { readCurrentBody } from "@amp/backend/content/bodies";
-import { prepareNewsFallback } from "../packages/backend/src/providers/news-fallback.ts";
+import { prepareNewsPermit } from "../packages/backend/src/providers/news-permit.ts";
 import { DROP_RESPONSE, stub } from "./setup.ts";
 import { z } from "zod";
 import { chatJson, type ChatJsonOptions } from "../packages/backend/src/providers/llm.ts";
@@ -576,7 +577,7 @@ test("all new environment calls bind actual endpoint configuration to each physi
         permissionVersions: {},
         manifest: {},
       },
-      beforeRequest: async () => {},
+      materialPermit: syntheticPermit,
     };
     const first = await chatJson(options);
     process.env.LLM_BASE_URL = `${provider.url}/second`;
@@ -624,7 +625,7 @@ test("an exact unhashed legacy request remains held across namespace migration; 
       publishedAt: null,
     });
     const body = (await readCurrentBody(binding.analysisInput.id))!;
-    const factory = await prepareNewsFallback({
+    const factory = await prepareNewsPermit({
       root: new AbortController().signal,
       expected: body,
       current: () => readCurrentBody(body.id),
@@ -655,7 +656,7 @@ test("an exact unhashed legacy request remains held across namespace migration; 
     await assert.rejects(
       chatJson({
         model: "default",
-        fallbackPermit: permit,
+        materialPermit: permit,
         purpose,
         subject,
         promptVersion: "new-recipe",
@@ -687,7 +688,7 @@ test("an exact unhashed legacy request remains held across namespace migration; 
     await sql`DELETE FROM ai.usage_control_versions`;
     const reused = await chatJson({
       model: "default",
-      fallbackPermit: permit,
+      materialPermit: permit,
       purpose,
       subject,
       promptVersion: "old-recipe",

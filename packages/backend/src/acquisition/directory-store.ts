@@ -2,17 +2,17 @@ import { assertRuntimeControl } from "../operations/lane-controls.ts";
 import { randomUUID } from "node:crypto";
 import { sql, type Tx } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { identityKeyForUrl } from "@amp/backend/lib/url";
+import { identityKeyForUrl } from "../lib/url.ts";
 import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { lockPolicySourceConfiguration } from "../sources/store.ts";
-import { upsertMaterial, materialDateIdentityHeads } from "@amp/backend/content/materials";
+import { upsertMaterial, materialDateIdentityHeads } from "../content/materials.ts";
 import { emitMaterialDiscovered } from "../modules.ts";
 import { CrawlDeferred } from "./pacing.ts";
 import type { SourceRow, Candidate } from "../sources/types.ts";
 import type { DirectoryProfile } from "../sources/directory-profile.ts";
 import type { DirectoryPage, DirectoryEntry, DirectoryFailureEvidence } from "../sources/directory-page.ts";
 
-export type DirectoryScan = {
+type DirectoryScan = {
   id: string;
   source_id: string;
   contract_hash: string;

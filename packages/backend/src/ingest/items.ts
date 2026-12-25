@@ -9,7 +9,7 @@ import { upsertMaterial } from "../content/materials.ts";
 import { queueProcessing } from "../jobs/content.ts";
 import { normalizeUrl } from "../lib/url.ts";
 
-export const MAX_ITEMS = 50;
+const MAX_ITEMS = 50;
 
 export class IngestError extends Error {
   readonly status: number;

@@ -10,7 +10,7 @@ import { looksZh } from "../editorial/writing.ts";
 type Found = Extract<DetailResult, { kind: "found" }>;
 
 /** Preserve real semantic blocks; unsupported merged cells are explicitly partial rather than silently called complete. */
-export function newsReadingBlocks(html: string, base: string) {
+function newsReadingBlocks(html: string, base: string) {
   const $ = load(html),
     selector = "h1,h2,h3,h4,h5,h6,p,li,blockquote,table,pre,figcaption";
   const blocks: z.infer<typeof V3ReadingBlock>[] = [];

@@ -3,7 +3,7 @@ import { runtimeControlSnapshot, assertRuntimeControl } from "@amp/backend/opera
 import { sql, type Db } from "@amp/backend/db";
 import { newShortId, sha256, stableJson } from "@amp/backend/lib/ids";
 
-export async function policyPublicId(kind: string, internalId: string, db: Db = sql) {
+async function policyPublicId(kind: string, internalId: string, db: Db = sql) {
   const [r] = await db<
     { public_id: string }[]
   >`INSERT INTO publication.policy_ids(kind,internal_id,public_id) VALUES(${kind},${internalId},${`pol_${newShortId(12)}`})
@@ -362,7 +362,7 @@ export async function setPolicyPublicationPaused(input: { expectedVersion: numbe
 
 const GATE_ACTOR = "system:policy-instrument-gate";
 /** What the gate stores on a hidden document: enough to explain and to undo exactly this hold. */
-export function instrumentGateHold(gate: InstrumentGateResult) {
+function instrumentGateHold(gate: InstrumentGateResult) {
   return { kind: gate.kind, final: gate.final, mining: gate.mining, reason: gate.reason, detail: gate.detail, recipe: gate.recipe };
 }
 /**

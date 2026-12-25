@@ -3,7 +3,7 @@
 // so no reader waits for a refresh. Past `maxStaleMs` (or before the first read) callers wait for the
 // read. Concurrent readers always share one read.
 
-export interface Cached<T> {
+interface Cached<T> {
   get(): Promise<T>;
   clear(): void;
 }

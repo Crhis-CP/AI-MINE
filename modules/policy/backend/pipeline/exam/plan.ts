@@ -9,7 +9,7 @@ const DAY = 86_400_000;
 const WEEK = 7 * DAY;
 /** Whole papers sat in any seven days, and sittings that settled nothing: more than that needs a person to look. */
 export const FULL_A_WEEK = 3;
-export const VOID_A_WEEK = 3;
+const VOID_A_WEEK = 3;
 /** A sitting that is not done after so long is given up; the next one starts anew. */
 export const LONGEST_SITTING_MS = 3 * DAY;
 
@@ -42,7 +42,7 @@ export const sameExaminee = (one: Pick<PastSitting, "program" | "routes">, other
   one.program === other.program && one.routes === other.routes;
 
 /** Whether a sitting that is not finished is still worth finishing. */
-export const stillWanted = (sitting: PastSitting, standing: Pick<Standing, "program" | "routes">, now: Date) =>
+const stillWanted = (sitting: PastSitting, standing: Pick<Standing, "program" | "routes">, now: Date) =>
   sameExaminee(sitting, standing) && now.getTime() - sitting.startedAt.getTime() < LONGEST_SITTING_MS;
 
 export function dueSitting(standing: Standing, now: Date): Due {

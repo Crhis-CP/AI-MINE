@@ -7,7 +7,7 @@ import type { V3ItemDetail } from "@amp/contracts/http/v3";
 
 type ReadingPage = z.infer<typeof V3ItemDetail>["reading_page"];
 
-export type ReadingView = {
+type ReadingView = {
   /** A Chinese translation and its original both exist (or a quoted post has a translation): the 中文/原文 switch shows. */
   hasTranslation: boolean;
   /** The language this address shows: /items/:id the Chinese one, /items/:id/original the original. */

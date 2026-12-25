@@ -12,7 +12,7 @@
 import { environmentValue } from "../config.ts";
 
 /** Weekdays (UTC, `Date#getUTCDay`) on which the peak windows apply: Monday to Friday. */
-export const PROVIDER_PEAK_WEEKDAYS: readonly number[] = Object.freeze([1, 2, 3, 4, 5]);
+const PROVIDER_PEAK_WEEKDAYS: readonly number[] = Object.freeze([1, 2, 3, 4, 5]);
 /** Peak windows in UTC hours, start inclusive and end exclusive. */
 export const PROVIDER_PEAK_WINDOWS_UTC: readonly { readonly startHour: number; readonly endHour: number }[] = Object.freeze([
   Object.freeze({ startHour: 1, endHour: 4 }),

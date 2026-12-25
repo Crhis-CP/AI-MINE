@@ -44,7 +44,7 @@ import {
 } from "./interpretation-store.ts";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 
-export const interpretationRecipe = currentInterpretationRecipe;
+const interpretationRecipe = currentInterpretationRecipe;
 type Proof = NonNullable<Awaited<ReturnType<typeof readPolicyResponse>>>;
 import { policyModelEvidence, policyModelParts, policyModelQualification, questionAsked, type ModelEvidence } from "./model-evidence.ts";
 export type { ModelEvidence } from "./model-evidence.ts";
@@ -62,7 +62,7 @@ type BlockedStatus =
   | "blocked_capacity"
   | "waiting_receipt"
   | "provider_unavailable";
-export type FinishedInterpretation = InterpretationOutput & {
+type FinishedInterpretation = InterpretationOutput & {
   runId: string;
   interpretationRunId: string;
   recipeVersion: string;
@@ -78,7 +78,7 @@ export type FinishedInterpretation = InterpretationOutput & {
   contentHash: string;
   requestsAttempted: number;
 };
-export type PolicyInterpretationResult =
+type PolicyInterpretationResult =
   | FinishedInterpretation
   | { status: BlockedStatus; runId: string; requestsAttempted: number; semantic_verified: false; publication_authorized: false };
 class StageBlocked extends Error {

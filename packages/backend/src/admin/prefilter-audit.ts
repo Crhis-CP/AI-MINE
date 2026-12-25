@@ -1,6 +1,6 @@
 import { latestPrefilterAuditJudgments, prefilterAuditAnalysisCopies } from "../enrichment/records.ts";
-import { prefilterAuditMaterialSources, prefilterAuditMaterialCopies } from "@amp/backend/content/materials";
-import { prefilterAuditExclusions } from "@amp/backend/admin/content";
+import { prefilterAuditMaterialSources, prefilterAuditMaterialCopies } from "../content/materials.ts";
+import { prefilterAuditExclusions } from "./content.ts";
 import { newsAuditSourceNames } from "../sources/store.ts";
 // A small random look at articles the prefilter already judged. Drawing and labeling only write
 // these audit tables. They do not publish, withdraw, translate, or change the prefilter rules.
@@ -11,7 +11,7 @@ import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
 import { PrefilterAuditDrawRequest, PrefilterAuditLabel, PrefilterAuditLabelRequest, PrefilterAuditView } from "@amp/contracts/http/private";
 import { selectionCommand, SelectionConflict } from "./selectbench-state.ts";
 
-export const PREFILTER_AUDIT_BATCH = 20;
+const PREFILTER_AUDIT_BATCH = 20;
 /** Agreed takedown: the 16 China Geological Survey pieces stay out of the sample and stay unpublished. */
 const EXCLUDED_SOURCES = ["cgs-news"];
 
@@ -197,7 +197,7 @@ export async function prefilterAuditView(principal: AdminPrincipal) {
 }
 
 /** Insert one batch. Caller holds the transaction. Does not touch publications, translations, or jobs. */
-export async function recordPrefilterAuditDraw(db: Db, actor: string, seed: string) {
+async function recordPrefilterAuditDraw(db: Db, actor: string, seed: string) {
   await db`SELECT pg_advisory_xact_lock(hashtext('prefilter-audit-draw'))`;
   const pool = await auditPool(db);
   const pools = poolCounts(pool);

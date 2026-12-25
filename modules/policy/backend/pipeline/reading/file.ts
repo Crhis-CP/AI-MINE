@@ -13,7 +13,7 @@ import { type PdfReading, PdfTooLong, readPdf } from "./pdf.ts";
 import type { RecognisedPage } from "./recognised.ts";
 
 /** `direct`: the text was taken out of the file itself, not read from its printed pages. */
-export type Reading = { pages: RecognisedPage[]; direct: boolean };
+type Reading = { pages: RecognisedPage[]; direct: boolean };
 export type Refusal = "protected" | "unreadable" | "too_many_pages" | "too_large" | "timeout" | "not_accepted" | "unavailable";
 /** What the provider said about a file: its two readings, or why there will be none. */
 export type FileRecognition = { plain: Reading | null; layout: Reading | null; refusal: Refusal | null };
@@ -31,7 +31,7 @@ export function fileRecognition(plain: Answered, layout: Answered | null): FileR
     refusal: null,
   };
 }
-export type FileReading = {
+type FileReading = {
   blocks: ReadBlock[];
   /** Text of the file that was not read. */
   lost: string[];

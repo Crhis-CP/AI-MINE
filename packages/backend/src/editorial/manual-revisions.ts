@@ -1,7 +1,7 @@
 import { sql, type Db } from "../db.ts";
 import { sanitizeBody } from "../content/sanitize.ts";
 
-export type ManualState = "draft" | "active" | "needs_review" | "conflict" | "superseded" | "withdrawn";
+type ManualState = "draft" | "active" | "needs_review" | "conflict" | "superseded" | "withdrawn";
 
 /** The source revision and evidence belong to the immutable human revision, never an automatic output. */
 export async function manualRevisionState(articleId: string, revision: number, original: string, db: Db = sql) {

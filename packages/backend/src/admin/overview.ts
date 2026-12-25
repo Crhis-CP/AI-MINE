@@ -2,15 +2,15 @@
 // file holds no query of its own; one part failing leaves the rest standing and says so instead of showing a zero.
 import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { type OpsOverview, OpsProblem } from "@amp/contracts/http/private";
-import { latestAlertCheck, providerName } from "@amp/backend/operations/alerts";
-import { processHeartbeats } from "@amp/backend/operations/heartbeat";
-import { accountDaysLeft, modelSpendDays, recentDailySpend } from "@amp/backend/providers/account-balance";
-import { flowBetween, reconcileHistory } from "@amp/backend/operations/reconcile";
+import { latestAlertCheck, providerName } from "../operations/alerts.ts";
+import { processHeartbeats } from "../operations/heartbeat.ts";
+import { accountDaysLeft, modelSpendDays, recentDailySpend } from "../providers/account-balance.ts";
+import { flowBetween, reconcileHistory } from "../operations/reconcile.ts";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
-import { sourceStandings } from "./source-pipeline/run.ts";
+import { sourceStandings } from "../source-pipeline/run.ts";
 
 /** The worker checks every ten minutes; a last completed check older than this says nothing about now. */
-export const CHECK_STALE_MS = 30 * 60_000;
+const CHECK_STALE_MS = 30 * 60_000;
 /** Days of model spend shown; the balance day ledger keeps 31. */
 const SPEND_DAYS = 14;
 const LEVEL_ORDER = { now: 0, today: 1, digest: 2 } as const;

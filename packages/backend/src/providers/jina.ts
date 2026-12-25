@@ -6,14 +6,14 @@ import { credential } from "../config.ts";
 import { guardedFetch } from "../lib/http-fetch.ts";
 import { paidRequest, ProviderRejectedError } from "./receipts.ts";
 
-export interface JinaPage {
+interface JinaPage {
   title: string | null;
   url: string | null;
   publishedTime: string | null;
   markdown: string;
 }
 
-export function parseJinaText(text: string): JinaPage {
+function parseJinaText(text: string): JinaPage {
   const header = text.split(/\nMarkdown Content:\n/)[0] ?? "";
   const body = text.includes("\nMarkdown Content:\n")
     ? text

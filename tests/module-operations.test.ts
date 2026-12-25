@@ -143,20 +143,21 @@ test("unchanged legacy digest incidents persist their check ownership without se
   }
 });
 
-test("module source health joins the existing report without hiding unavailable checks", async (t) => {
+test("the weekly source report has a line on the source pipeline, also when it cannot be read", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  installModules([
-    {
-      name: "broken",
-      sourceHealth: async () => {
-        throw new Error("synthetic unavailable");
-      },
-    },
-    { name: "working", sourceHealth: async () => ["合成扩展来源正常"] },
-  ]);
-  await sourceHealthWeekly();
-  const output = log.mock.calls.map((call) => String(call.arguments[0])).find((value) => value.includes("信源周报")) ?? "";
-  assert.match(output, /合成扩展来源正常/);
-  assert.match(output, /broken.*暂时无法核对/);
-  assert.doesNotMatch(output, /没有需要处理的信源/);
+  const weekly = async () => {
+    log.mock.resetCalls();
+    await sourceHealthWeekly();
+    return log.mock.calls.map((call) => String(call.arguments[0])).find((value) => value.includes("信源周报")) ?? "";
+  };
+  assert.doesNotMatch(await weekly(), /信源流水线/, "nothing about it while it is off");
+  await sql`INSERT INTO settings (key,value,updated_by) VALUES ('sources.pipeline',${sql.json("trial")},'test')`;
+  t.after(() => sql`DELETE FROM settings WHERE key='sources.pipeline'`);
+  assert.match(await weekly(), /信源流水线：候选 \d+ 个/);
+  await sql`ALTER TABLE sources.source_candidates RENAME TO source_candidates_away`;
+  try {
+    assert.match(await weekly(), /信源流水线状态暂时无法核对/);
+  } finally {
+    await sql`ALTER TABLE sources.source_candidates_away RENAME TO source_candidates`;
+  }
 });

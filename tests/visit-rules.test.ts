@@ -17,7 +17,7 @@ import {
   visitorDevice,
   visitorKey,
   visitorNetwork,
-} from "../modules/site-admin/backend/visit-rules.ts";
+} from "../packages/backend/src/visits/rules.ts";
 
 const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -126,7 +126,7 @@ test("every reader page answers in both languages and is counted under its own p
     const path = page.replace(/^en\?\/?/, "");
     for (const address of [sample(path), `/en${sample(path) === "/" ? "" : sample(path)}`]) {
       const counted = readerPage(address);
-      assert.ok(counted, `not counted: ${address}; add its pattern to modules/site-admin/backend/visit-rules.ts`);
+      assert.ok(counted, `not counted: ${address}; add its pattern to packages/backend/src/visits/rules.ts`);
       assert.equal(counted.route, `/${path}`.replace(/:publicId/, ":id").replace(/^\/$/, "/"), address);
       assert.equal(counted.english, address.startsWith("/en"));
     }

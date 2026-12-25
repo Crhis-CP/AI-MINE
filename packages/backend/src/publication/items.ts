@@ -443,7 +443,7 @@ export function publicationDateCondition(start: Date | null | undefined, end: Da
  * Geography qualification stays in this established article/publication read port. Beside a place's code, `none` is what
  * belongs to no country, `unknown` what is not, or not fully, established, and `other` both.
  */
-export function currentGeographyMatch(code: string | null, codes: string[], recipe: string) {
+function currentGeographyMatch(code: string | null, codes: string[], recipe: string) {
   return sql`CASE WHEN ${code} IN ('unknown','none','other') THEN EXISTS (SELECT 1 FROM articles ga LEFT JOIN publication.news_geography g
     ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes(recipe)}::text[])
     WHERE ga.id=p.article_id AND ((${code}<>'none' AND (g.state IS NULL OR g.state IN ('unknown','partial'))) OR (${code}<>'unknown' AND g.state='none')))
@@ -451,7 +451,7 @@ export function currentGeographyMatch(code: string | null, codes: string[], reci
       ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes(recipe)}::text[])
       WHERE ga.id=p.article_id AND g.jurisdictions && ${codes}::text[]) END`;
 }
-export interface PublicReadScope {
+interface PublicReadScope {
   category: string | null;
   source: string | null;
   jurisdiction: string | null;
@@ -470,7 +470,7 @@ export interface PublicApiReadScope extends PublicReadScope {
   afterId: string | null;
   limit: number;
 }
-export interface PublicStoryReadScope extends PublicReadScope {
+interface PublicStoryReadScope extends PublicReadScope {
   merged: boolean;
   now: Date;
 }

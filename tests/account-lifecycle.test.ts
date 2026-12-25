@@ -150,7 +150,14 @@ test("named accounts, forced password changes, role revocation, capacity race an
   assert.ok(await sessionPrincipal(`${SESSION_COOKIE}=${token}`), "one from before that was written down counts from the day it began");
   const recovered = await recoverOwnerPassword("isolated synthetic recovery drill");
   assert.equal(await sessionPrincipal(`${SESSION_COOKIE}=${token}`), null);
+  const guesses = loginAccountHash(recovered.loginName);
+  await dbs.auth`INSERT INTO identity.auth_attempts(id,kind,account_hash,source_hash) SELECT 'recovery-guess-'||n,'login',${guesses},'from-'||n FROM generate_series(1,100)n`;
   const recovery = await namedPasswordLogin(recovered.loginName, recovered.temporaryPassword, "/admin", undefined, "synthetic-recovery");
+  await assert.rejects(
+    namedPasswordLogin(recovered.loginName, "guess", "/admin", undefined, "elsewhere"),
+    (e) => (e as { statusCode?: number }).statusCode === 429,
+    "once used, it opens the door to nobody else",
+  );
   assert.equal(recovery.returnTo, "/admin/account");
   await assert.rejects(namedPasswordLogin(recovered.loginName, recovered.temporaryPassword, "/admin", undefined, "synthetic-recovery"));
   const [row] = await dbs.auth`SELECT password_hash FROM identity.password_accounts WHERE user_id=${setup.userId}`;

@@ -11,7 +11,7 @@ const API = "https://open.feishu.cn/open-apis";
 /** The alerts switch exactly as written; only the process environment counts, never a credentials file. */
 const internalSwitch = () => process.env.FEISHU_INTERNAL_ENABLED;
 
-export const feishuInternalEnabled = () => internalSwitch() === "true";
+const feishuInternalEnabled = () => internalSwitch() === "true";
 
 let tokenCache: { token: string; expires: number } | null = null;
 
@@ -166,7 +166,7 @@ export async function sendAlert(title: string, lines: string[]): Promise<"sent" 
 // ---- Connection check (scripts/feishu-check.ts) -----------------------------------------------------
 
 /** Whether each Feishu setting is filled in. Chat ids are not secrets; the app id and secret are only "set or not". */
-export interface FeishuSettingsSummary {
+interface FeishuSettingsSummary {
   /** FEISHU_INTERNAL_ENABLED exactly as written, null when absent. */
   switchValue: string | null;
   enabled: boolean;

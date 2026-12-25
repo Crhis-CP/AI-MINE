@@ -61,7 +61,7 @@ export async function swipeJudgments(since: Date, db: Db = sql) {
     FROM analyses WHERE created_at>=${since} ORDER BY article_id,input_revision DESC,id DESC`;
 }
 
-export interface GroupingAnalysis {
+interface GroupingAnalysis {
   id: number;
   input_revision: number;
   origin: string;

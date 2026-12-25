@@ -8,7 +8,7 @@ import { config, environmentValue, REPO_ROOT } from "../config.ts";
 import { siteFilings } from "./filings.ts";
 
 /** Major notes and their source fragments carry a version; other kinds retain their original date identity. */
-export const CHANGELOG_KINDS = ["重大更新", "更新", "优化", "公告", "下线"] as const;
+const CHANGELOG_KINDS = ["重大更新", "更新", "优化", "公告", "下线"] as const;
 
 export interface ChangelogRelease {
   date: string;
@@ -141,8 +141,8 @@ export function releaseAnnouncementFile(filename: string): string {
   return `${filename}.announcements.json`;
 }
 
-export type ReleaseNote = Pick<ChangelogRelease, "kind" | "title" | "body" | "version">;
-export type ReleaseRecord = { sha: string; publishedAt: string; noteHash: string; release: ChangelogRelease };
+type ReleaseNote = Pick<ChangelogRelease, "kind" | "title" | "body" | "version">;
+type ReleaseRecord = { sha: string; publishedAt: string; noteHash: string; release: ChangelogRelease };
 export const maintenanceNote: ReleaseNote = { kind: "优化", title: "例行维护", body: ["对网站运行进行了例行维护。"] };
 
 export function validateReleaseNote(value: unknown): ReleaseNote {

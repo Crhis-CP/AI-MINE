@@ -5,7 +5,7 @@ import { z } from "zod";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { chatJson } from "@amp/backend/providers/llm";
-import { prepareNewsFallback } from "../packages/backend/src/providers/news-fallback.ts";
+import { prepareNewsPermit } from "../packages/backend/src/providers/news-permit.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { saveSourcePolicy } from "@amp/backend/admin/sources";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
@@ -24,7 +24,7 @@ test("primary sends and cached reuse recheck actual source external_model permis
   const m = await upsertMaterial({ sourceId, url, title: "材料", bodyText: "合成材料正文用于许可检验", via: "fetch" });
   await installUsageFixtureForModel("deepseek-flash");
   const prepare = () =>
-    prepareNewsFallback({
+    prepareNewsPermit({
       root: new AbortController().signal,
       expected: { id: m.articleId },
       current: async () => ({ id: m.articleId }),
@@ -41,7 +41,7 @@ test("primary sends and cached reuse recheck actual source external_model permis
   };
   const input = await prepare();
   assert.ok(input);
-  await chatJson({ ...request, fallbackPermit: input(request) });
+  await chatJson({ ...request, materialPermit: input(request) });
   const hits = provider.hits();
   policy = await saveSourcePolicy(
     sourceId,
@@ -54,9 +54,9 @@ test("primary sends and cached reuse recheck actual source external_model permis
   );
   const denied = await prepare();
   assert.ok(denied);
-  await assert.rejects(() => chatJson({ ...request, fallbackPermit: denied(request) }), /许可/);
+  await assert.rejects(() => chatJson({ ...request, materialPermit: denied(request) }), /许可/);
   assert.equal(provider.hits(), hits);
-  await assert.rejects(() => chatJson({ ...request, user: "new input", fallbackPermit: denied({ ...request, user: "new input" }) }), /许可/);
+  await assert.rejects(() => chatJson({ ...request, user: "new input", materialPermit: denied({ ...request, user: "new input" }) }), /许可/);
   assert.equal(provider.hits(), hits);
 });
 

@@ -4,20 +4,20 @@
 import { catalogueProblems, normalizeCandidateUrl, type CandidateFile, type SourceCandidateEntry } from "@amp/industry/source-candidates";
 import { PUBLISHER_DEFAULTS, SOURCE_PIPELINE, retryAfterDays, type CandidatePublisher } from "@amp/industry/source-pipeline";
 import { setTimeout as delay } from "node:timers/promises";
-import { sql, type Db } from "@amp/backend/db";
-import { sourceCollectionEnabled } from "@amp/backend/config";
-import { sha256, stableJson } from "@amp/backend/lib/ids";
-import { requireRuntimeRunning, RuntimeControlPaused, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
-import { readSourceTargetEvidence } from "@amp/backend/sources/evidence";
-import { createSource, findDuplicateSource, sourceDetail, sourceIdentity, updateSource } from "@amp/backend/admin/sources";
-import { previewSource } from "@amp/backend/sources/preview";
-import { Conflict } from "@amp/backend/sources/store";
-import { requestSourcePreview, runSourcePreview, sourcePreviewState } from "@amp/backend/admin/source-previews";
-import { hostReadyAt } from "@amp/backend/acquisition/pacing";
+import { sql, type Db } from "../db.ts";
+import { sourceCollectionEnabled } from "../config.ts";
+import { sha256, stableJson } from "../lib/ids.ts";
+import { requireRuntimeRunning, RuntimeControlPaused, runtimeControlSnapshot } from "../operations/lane-controls.ts";
+import { readSourceTargetEvidence } from "../sources/evidence.ts";
+import { createSource, findDuplicateSource, sourceDetail, sourceIdentity, updateSource } from "../admin/sources.ts";
+import { previewSource } from "../sources/preview.ts";
+import { Conflict } from "../sources/store.ts";
+import { requestSourcePreview, runSourcePreview, sourcePreviewState } from "../admin/source-previews.ts";
+import { hostReadyAt } from "../acquisition/pacing.ts";
 import { probeCandidate, type Attempt, type Preview, type ProbeOutcome } from "./probe.ts";
 
 export const PIPELINE_ACTOR = "pipeline:sources";
-export type PipelineMode = "off" | "trial" | "on";
+type PipelineMode = "off" | "trial" | "on";
 type Row = {
   id: string;
   url: string;
@@ -39,14 +39,14 @@ type Row = {
   attempts: number;
   trial_started_at: Date | null;
 };
-export interface PipelineDeps {
+interface PipelineDeps {
   preview?: Preview;
   probe?: (candidate: Row & { kind?: Attempt["kind"] }, preview: Preview) => Promise<ProbeOutcome>;
   now?: () => number;
 }
 
 /** settings 'sources.pipeline': "off" (default), "trial" (probe and run trials, promote nothing) or "on". */
-export async function pipelineMode(): Promise<PipelineMode> {
+async function pipelineMode(): Promise<PipelineMode> {
   const [row] = await sql<{ value: unknown }[]>`SELECT value FROM settings WHERE key='sources.pipeline'`;
   return row?.value === "trial" || row?.value === "on" ? row.value : "off";
 }
@@ -703,9 +703,9 @@ export async function pipelineWeeklyLine(since: Date): Promise<string | null> {
 }
 
 const CANDIDATE_STATES = ["pending", "trial", "promoted", "parked", "rejected", "released", "retired"] as const;
-export type CandidateState = (typeof CANDIDATE_STATES)[number];
+type CandidateState = (typeof CANDIDATE_STATES)[number];
 /** Why a candidate is parked or a trial was rejected, in the Owner's words. */
-export function candidateReasonZh(reason: string | null): string {
+function candidateReasonZh(reason: string | null): string {
   if (!reason) return "未写原因";
   return REASON_ZH[reason] ?? { unstable: "试运行不稳定", silent: "试运行没有新内容", undated: "试运行缺发布时间" }[reason] ?? reason;
 }

@@ -216,7 +216,7 @@ export async function loadTimeline(q: TimelineQuery): Promise<Omit<ReportGrouped
 }
 
 /** Earliest pending release in this scope; caches of this scope must expire by then. */
-export async function nextRelease(q: TimelineQuery, now: Date): Promise<string | null> {
+async function nextRelease(q: TimelineQuery, now: Date): Promise<string | null> {
   q = { ...q, ...newsJurisdictionScope(q.jurisdiction) };
   const matchers = readMatcherValues(
     q.tag,

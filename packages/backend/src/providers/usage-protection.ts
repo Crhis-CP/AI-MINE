@@ -29,8 +29,8 @@ import {
   type UsageQuote,
 } from "./usage-pricing.ts";
 
-export type UsageConfig = z.infer<typeof UsageProtectionConfig>;
-export type Scope = z.infer<typeof UsageScope>;
+type UsageConfig = z.infer<typeof UsageProtectionConfig>;
+type Scope = z.infer<typeof UsageScope>;
 export type UsageContext = { lane: "news" | "policy"; capability: string; sourceIds: string[]; object: { kind: "article" | "policy"; id: string } | null };
 export type UsageReservation = {
   context: UsageContext;
@@ -131,7 +131,7 @@ const capabilityScope = (lane: "news" | "policy", capability: string, source: st
   object_id: null,
 });
 /** Retire the replaced automatic rules, retaining their history and independent manual pauses. */
-export async function activeUsageBlocker(db: Db, _context: UsageContext): Promise<string | null> {
+async function activeUsageBlocker(db: Db, _context: UsageContext): Promise<string | null> {
   const reason = "Owner 2026-10-15：按上游请求次数控制；费用与重复次数仅提醒";
   const rows = await db<{ id: string }[]>`UPDATE ai.usage_breakers SET state='recovered',revision=revision+1,
     recovered_at=now(),recovered_by='system:usage-alignment',recovery_reason=${reason}

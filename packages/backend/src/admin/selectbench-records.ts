@@ -36,7 +36,7 @@ async function submissionFor(id: string | undefined, db: Db) {
       })
     : null;
 }
-export async function appendSelectionRecord(payload: Record<string, unknown>, principal: AdminPrincipal, db: Db) {
+async function appendSelectionRecord(payload: Record<string, unknown>, principal: AdminPrincipal, db: Db) {
   const fields = {
     submissionId: null,
     runId: null,

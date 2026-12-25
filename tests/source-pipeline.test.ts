@@ -20,8 +20,8 @@ import {
   importCandidates,
   trialVerdict,
   pipelineWeeklyLine,
-} from "@amp/site-admin/source-pipeline";
-import { attemptsFor, guessListConfig, judgePreview, probeCandidate } from "@amp/site-admin/source-pipeline/probe";
+} from "@amp/backend/source-pipeline/run";
+import { attemptsFor, guessListConfig, judgePreview, probeCandidate } from "@amp/backend/source-pipeline/probe";
 import { catalogueProblems } from "@amp/industry/source-candidates";
 import { matchesLexicon, retryAfterDays } from "@amp/industry/source-pipeline";
 

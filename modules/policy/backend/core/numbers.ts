@@ -57,7 +57,7 @@ const NUMBER = new RegExp(
 );
 
 /** One number of a text: where it stands, and its value as it is written, without white space and in ordinary digits. */
-export type WrittenNumber = { from: number; to: number; value: string };
+type WrittenNumber = { from: number; to: number; value: string };
 export function writtenNumbers(text: string): WrittenNumber[] {
   const marked = text.replace(/[Ⅰ-Ⅻⅰ-ⅻ]/gu, (sign) => String.fromCharCode(SIGN + (sign.charCodeAt(0) % 16)));
   return [...foldKeepingPositions(marked, "NFKD").matchAll(NUMBER)].map((match) => ({

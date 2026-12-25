@@ -22,7 +22,7 @@ export interface CopyCandidate {
  * (events/relate.ts certainDuplicate); headlines too short to tell reports apart never tie. Each group lists the
  * copy to keep first: an official one, then the earliest. Every reader list that shows reports uses this.
  */
-export function copyGroups<R extends CopyCandidate>(rows: R[]): R[][] {
+function copyGroups<R extends CopyCandidate>(rows: R[]): R[][] {
   const itemOf = (r: R) => {
     const key = titleKey(r.original_title || r.title);
     return [...key].length >= TITLE_KEY_MIN_CHARS ? `${beijingDate(r.at)}|${key}` : `report:${r.id}`;

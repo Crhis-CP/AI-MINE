@@ -37,7 +37,7 @@ export function postPermission(value: unknown, sourceId: string, url: string, pu
   }
 }
 
-export interface PostSummaryProjection {
+interface PostSummaryProjection {
   is_original_post?: boolean;
   post_summary_kind?: string | null;
   source_id: string;
@@ -76,7 +76,7 @@ export function projectPostView(post: XPostData | null, sourceId: string, url: s
   });
 }
 
-export interface PostProjection {
+interface PostProjection {
   original_post_admission_required?: boolean | null;
   is_original_post?: boolean;
   x_post?: unknown;

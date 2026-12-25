@@ -7,9 +7,9 @@ import { usePresence, widen } from "./motion.tsx";
 
 type Action = { label: string; act: () => void };
 /** `alert` where it cannot wait. `turn` counts how often the same words were called for: they answer each time. */
-export type Line = { text: string; action?: Action; alert?: boolean; turn?: number };
+type Line = { text: string; action?: Action; alert?: boolean; turn?: number };
 /** Says something that goes by itself; the action is usually what takes back what was done. */
-export type Say = (text: string, more?: Omit<Line, "text">) => void;
+type Say = (text: string, more?: Omit<Line, "text">) => void;
 
 function Foot({ line, onRest }: { line: Line | null; onRest: (resting: boolean) => void }) {
   const { ref, mounted, on } = usePresence<HTMLDivElement>(line !== null);

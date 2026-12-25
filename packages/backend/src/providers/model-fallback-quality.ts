@@ -28,7 +28,7 @@ const Approval = z.strictObject({
   installedAt: z.iso.datetime(),
   revoked: z.boolean(),
 });
-export type ModelRouteApproval = z.infer<typeof Approval>;
+type ModelRouteApproval = z.infer<typeof Approval>;
 const PROMPT_OF: Record<string, () => string> = {
   ...Object.fromEntries(Object.keys(PROMPT_VERSIONS).map((step) => [step, () => PROMPT_VERSIONS[step as keyof typeof PROMPT_VERSIONS]])),
   group: () => BATCH_PROMPT_VERSION,

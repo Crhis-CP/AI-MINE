@@ -1,9 +1,8 @@
 // A publication date the page itself labels as such. A date that only appears in the body
 // (an effective date, a quote, a signed date) is not a publication date and is left unread.
 import { dropBlocks, dropTags } from "../lib/text.ts";
-import { sourcePublishedAt } from "./published-at.ts";
 
-export interface LabeledPublicationDate {
+interface LabeledPublicationDate {
   raw: string;
   /** YYYY-MM-DD as printed. */
   localDate: string;
@@ -55,11 +54,4 @@ function readMetaPublicationDate(html: string): LabeledPublicationDate | null {
     if (parsed) return parsed;
   }
   return null;
-}
-
-/** The instant to store: a labeled clock in the source offset, or the start of that day when no clock was printed. */
-export function labeledPublicationInstant(html: string, utcOffset = "+08:00"): Date | null {
-  const labeled = readLabeledPublicationDate(html);
-  if (!labeled) return null;
-  return sourcePublishedAt({ raw: labeled.raw, utc: null, local_date: labeled.localDate }, utcOffset);
 }

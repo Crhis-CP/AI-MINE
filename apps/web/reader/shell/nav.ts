@@ -5,7 +5,7 @@
 // shell/icons.tsx.
 import { basePath } from "../i18n/locale.ts";
 
-export type IconName = "bolt" | "scales" | "calendar" | "trend" | "grid" | "bookmark" | "plug" | "heart" | "history" | "message" | "settings";
+type IconName = "bolt" | "scales" | "calendar" | "trend" | "grid" | "bookmark" | "plug" | "heart" | "history" | "message" | "settings";
 
 export type NavEntry = {
   to: string;

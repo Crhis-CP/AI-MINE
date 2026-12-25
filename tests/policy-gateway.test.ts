@@ -136,12 +136,12 @@ test("policy permission denial, input changes and manual processing pause preven
     },
     "test",
   );
-  await assert.rejects(f.run(), /permit denied/);
+  await assert.rejects(f.run(), /许可未通过：purpose_denied/);
   const changed = await fixture();
   changed.state.onRead = () => {
     if (changed.state.reads > 1) changed.state.input.user += "changed";
   };
-  await assert.rejects(changed.run(), /input changed|permit denied/);
+  await assert.rejects(changed.run(), /材料版本已变化/);
   assert.equal(seen.length, before);
   await assert.rejects(
     chatJson({ model: "default", purpose: "policy_verify", subject: "bypass", system: "s", user: "u", promptVersion: "x", schema }),

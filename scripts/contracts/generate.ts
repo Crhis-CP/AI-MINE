@@ -14,7 +14,7 @@ import * as privateContracts from "@amp/contracts/http/private";
 const written = (version: "v1" | "v3") => new URL(`../../reference/contracts/${version}.openapi.json`, import.meta.url);
 
 // biome-ignore lint/suspicious/noExplicitAny: an OpenAPI document, read by path in the tests
-export type OpenApi = any;
+type OpenApi = any;
 function ordered(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(ordered);
   if (!value || typeof value !== "object") return value;
@@ -113,13 +113,13 @@ function slice(source: OpenApi, prefix: string, info: { title: string; version: 
   const schemas = Object.fromEntries([...used].map((name) => [name, source.components.schemas[name]]));
   return ordered({ openapi: "3.1.0", info, paths, components: { schemas } });
 }
-export const v1OpenApi = (source: OpenApi) => slice(source, "/api/v1/", { title: "AI矿策 API v1", version: "1.0.0" });
+const v1OpenApi = (source: OpenApi) => slice(source, "/api/v1/", { title: "AI矿策 API v1", version: "1.0.0" });
 /** Response extensions may inline bodies; published component names remain valid external references. */
-export const v3OpenApi = (source: OpenApi) =>
+const v3OpenApi = (source: OpenApi) =>
   slice(source, "/api/v3/", { title: "AI矿策公开 API", version: "3.1.0" }, Object.keys({ ...v3Schemas, ...publicContracts.policySchemas }));
 
 /** Valid JSON with one line for each route and each schema: small to serve, and a change still shows as one line. */
-export function compact(doc: OpenApi): string {
+function compact(doc: OpenApi): string {
   const lines = (entries: object) =>
     Object.entries(entries)
       .map(([key, value]) => `${JSON.stringify(key)}:${JSON.stringify(value)}`)

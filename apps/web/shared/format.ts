@@ -2,7 +2,7 @@ import { beijingDate, beijingTime, beijingWeekday } from "@amp/contracts/time";
 
 export { beijingDate, beijingTime, beijingWeekday };
 
-export function relativeTime(iso: string, now = Date.now()): string {
+function relativeTime(iso: string, now = Date.now()): string {
   const t = Date.parse(iso);
   const s = Math.max(0, Math.round((now - t) / 1000));
   if (s < 60) return "刚刚";
@@ -20,7 +20,7 @@ export function fullDateTime(iso: string): string {
 }
 
 /** "9月24日 10:51" (Beijing), for lists that span days. */
-export function monthDayTime(iso: string): string {
+function monthDayTime(iso: string): string {
   const [, m, d] = beijingDate(iso).split("-").map(Number) as [number, number, number];
   return `${m}月${d}日 ${beijingTime(iso)}`;
 }
@@ -44,7 +44,7 @@ function sourceDateTime(iso: string): string {
 }
 
 /** A source time as "9月24日 10:51", or "9月24日" alone when the source gave only the date. */
-export function sourceMonthDayTime(iso: string): string {
+function sourceMonthDayTime(iso: string): string {
   if (!isDateOnlyInstant(iso)) return monthDayTime(iso);
   const [, m, d] = beijingDate(iso).split("-").map(Number) as [number, number, number];
   return `${m}月${d}日`;

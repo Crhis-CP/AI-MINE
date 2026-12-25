@@ -23,7 +23,7 @@ export function useOpenRows(name: string) {
 }
 
 /** How a row's columns stand on a wide screen: a name and its text, before beside after, or a rule and where it stands. */
-export type RowForm = "compared" | "sourced";
+type RowForm = "compared" | "sourced";
 
 /** A row that opens to the words behind it; one with nothing behind it is only a row. */
 export function Row({
@@ -94,7 +94,7 @@ export function DatesCard({ id, dates, className }: { id: string; dates: readonl
   );
 }
 
-export interface PathStep {
+interface PathStep {
   document: LawDocumentRef;
   date: string | null;
   status: LawStatus;

@@ -15,8 +15,8 @@ import {
   lastCompleteDay,
   recordReaderInterest,
   storeInterestDay,
-} from "../modules/site-admin/backend/reader-interest.ts";
-import { visitOverview } from "../modules/site-admin/backend/visits.ts";
+} from "../packages/backend/src/visits/reader-interest.ts";
+import { visitOverview } from "../packages/backend/src/visits/count.ts";
 
 after(closeDb);
 const at = (iso: string) => new Date(iso);

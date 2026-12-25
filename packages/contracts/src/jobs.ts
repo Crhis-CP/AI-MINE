@@ -1,7 +1,7 @@
 /** Persisted engine payloads. Queue names and optional fields remain compatible with existing jobs. */
 export type JobLane = "news" | "policy";
 type News = { lane: "news" };
-export type SourceFetchData = { sourceId: string; force?: boolean; crawlSessionId?: string; scheduled?: boolean };
+type SourceFetchData = { sourceId: string; force?: boolean; crawlSessionId?: string; scheduled?: boolean };
 export interface JobData {
   "content.analyze": News & { articleId: string; attemptTag?: string };
   /**

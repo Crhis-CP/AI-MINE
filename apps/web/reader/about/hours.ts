@@ -13,7 +13,7 @@ export function beadUnit(hours: readonly Hour[], tallest = 24): number {
   return BEAD_UNITS.find((unit) => busiest / unit <= tallest) ?? BEAD_UNITS.at(-1)!;
 }
 
-export interface HourColumn {
+interface HourColumn {
   start: string;
   collected: number;
   selected: number;

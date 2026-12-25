@@ -99,7 +99,7 @@ function goesOn({ path, before }: Under, entry: Entry): Under & { against: numbe
 /** So many lines of each reading are looked at to find the place of one: more than a page seldom lacks. */
 const LOOKED_AT = 40;
 /** The lines each reading has of its own between two that both have. `known` are the clauses before them, and the last line. */
-export type Place = { lines: readonly Entry[]; others: readonly Entry[]; known: readonly Entry[]; next: Sign | undefined };
+type Place = { lines: readonly Entry[]; others: readonly Entry[]; known: readonly Entry[]; next: Sign | undefined };
 /** The used reading, or the other one. */
 export type Which = 0 | 1;
 /**

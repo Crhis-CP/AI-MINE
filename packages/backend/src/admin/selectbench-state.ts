@@ -7,7 +7,7 @@ import { SelectionToolRequest, SelectionToolState } from "@amp/contracts/http/pr
 export class SelectionConflict extends Error {
   readonly code = "conflict";
 }
-export class SelectionUnavailable extends Error {
+class SelectionUnavailable extends Error {
   readonly statusCode = 503;
 }
 export async function toolState(db: Db = sql, lock = false) {

@@ -6,7 +6,7 @@ import { credential } from "../config.ts";
 import { guardedFetch } from "../lib/http-fetch.ts";
 import { paidRequest, ProviderRejectedError, type CallOutcome } from "./receipts.ts";
 
-export interface MpPost {
+interface MpPost {
   position: number;
   url: string;
   title: string;
@@ -18,7 +18,7 @@ export interface MpPost {
   item_show_type?: number;
 }
 
-export interface MpHistory {
+interface MpHistory {
   posts: MpPost[];
   nickname: string | null;
   remainMoney: number | null;

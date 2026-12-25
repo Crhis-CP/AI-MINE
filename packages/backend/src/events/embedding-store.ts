@@ -1,7 +1,7 @@
 import { sql } from "../db.ts";
 import { assertRuntimeControl, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
-import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
-import { lockNewsModelMaterials } from "@amp/backend/content/materials";
+import { lockNewsProcessingPermissions } from "../providers/news-permit.ts";
+import { lockNewsModelMaterials } from "../content/materials.ts";
 
 /** Store one actual provider batch atomically; partial writes would change its paid recovery key. */
 export async function storeEmbeddingBatch(

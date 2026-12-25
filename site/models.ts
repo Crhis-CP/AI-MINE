@@ -1,5 +1,5 @@
 /** Optional site presets name environment variables, never credential values. No supplier is enabled by declaring a preset. */
-export interface ModelPreset {
+interface ModelPreset {
   service: string;
   model: string;
   baseUrlEnv: string;

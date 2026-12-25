@@ -7,11 +7,10 @@ import {
   LEGACY_MINING_CATEGORY_TARGETS,
   MINING_CATEGORY_KEYS,
   MiningCategoryKeySchema,
-  MiningCategorySchema,
   isMiningCategoryKey,
   normalizeMiningCategory,
 } from "@amp/contracts/mining-taxonomy";
-import { MINING_CATEGORIES, MINING_CATEGORY_LABELS, MINING_CATEGORY_GUIDE, MINING_REPORT_SECTIONS, miningReportSection } from "@amp/industry/mining-taxonomy";
+import { MINING_CATEGORIES, MINING_CATEGORY_LABELS, MINING_CATEGORY_GUIDE } from "@amp/industry/mining-taxonomy";
 import { ROOT } from "../../scripts/verify/lib.ts";
 
 const legacy = ["ai-models", "ai-products", "industry", "paper", "tip", "opinion"];
@@ -31,15 +30,13 @@ test("nine stable keys, their names, definitions and report sections", () => {
 
 test("schemas reject legacy/invalid keys while public normalization preserves only nine keys or null", () => {
   for (const key of MINING_CATEGORY_KEYS) {
-    assert.equal(MiningCategorySchema.parse(key), key);
     assert.equal(MiningCategoryKeySchema.parse(key), key);
     assert.equal(isMiningCategoryKey(key), true);
     assert.equal(normalizeMiningCategory(key), key);
   }
-  assert.equal(MiningCategorySchema.parse(null), null);
   assert.equal(MiningCategoryKeySchema.safeParse(null).success, false);
   for (const value of [...legacy, "", "POLICY_REGULATION", "policy_regulation ", "铜", "mine", 0, false, {}, [], undefined]) {
-    assert.equal(MiningCategorySchema.safeParse(value).success, false);
+    assert.equal(MiningCategoryKeySchema.safeParse(value).success, false);
     assert.equal(isMiningCategoryKey(value), false);
     assert.equal(normalizeMiningCategory(value), null);
   }
@@ -52,7 +49,7 @@ test("schemas reject legacy/invalid keys while public normalization preserves on
 test("ADR-0031 retired keys stay out of the schemas and map to their single successor, 企业与项目 to none", () => {
   assert.deepEqual(LEGACY_MINING_CATEGORY_KEYS, ["company_project", "supply_trade_controls", "esg_community_labor", "safety_incident"]);
   for (const key of LEGACY_MINING_CATEGORY_KEYS) {
-    assert.equal(MiningCategorySchema.safeParse(key).success, false);
+    assert.equal(MiningCategoryKeySchema.safeParse(key).success, false);
     assert.equal(isMiningCategoryKey(key), false);
     for (const target of LEGACY_MINING_CATEGORY_TARGETS[key]) assert.equal(isMiningCategoryKey(target), true);
   }
@@ -63,13 +60,8 @@ test("ADR-0031 retired keys stay out of the schemas and map to their single succ
   assert.deepEqual(LEGACY_MINING_CATEGORY_TARGETS.company_project, ["operations_output", "project_development"]);
 });
 
-test("each category has one report section, and nothing else falls into one", () => {
-  assert.deepEqual(MINING_REPORT_SECTIONS, ["政策与安全", "企业与项目", "市场与技术"]);
-  for (const category of MINING_CATEGORIES) {
-    assert.ok(MINING_REPORT_SECTIONS.includes(category.section), category.key);
-    assert.equal(miningReportSection(category.key), category.section);
-  }
-  for (const unknown of [null, undefined, ...legacy, "中国", "海外", "铜"]) assert.equal(miningReportSection(unknown), null);
+test("each category falls into one of three report sections, and the guide says how to choose", () => {
+  assert.deepEqual([...new Set(MINING_CATEGORIES.map((c) => c.section))], ["政策与安全", "企业与项目", "市场与技术"]);
   assert.match(MINING_CATEGORY_GUIDE, /核心动作/);
   assert.match(MINING_CATEGORY_GUIDE, /返回 null/);
 });
@@ -94,8 +86,7 @@ test("contracts and industry load independently and dormant schemas register now
         return next(specifier, context);
       }});
       const loaded = await import(target);
-      for (const schema of [loaded.MiningCategorySchema, loaded.MiningCategoryKeySchema].filter(Boolean))
-        assert.equal(z.globalRegistry.has(schema), false);
+      if (loaded.MiningCategoryKeySchema) assert.equal(z.globalRegistry.has(loaded.MiningCategoryKeySchema), false);
     `,
         target!,
         forbidden!,

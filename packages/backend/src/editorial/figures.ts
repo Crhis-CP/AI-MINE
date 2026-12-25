@@ -31,7 +31,7 @@ export function chineseNumber(text: string): number | null {
 }
 
 /** Which mark a text groups thousands with: "comma" writes 1,234.5; "dot" writes 1.234,5 (most Spanish, Portuguese). */
-export type NumberStyle = "comma" | "dot";
+type NumberStyle = "comma" | "dot";
 
 const SCALE_OR_PERCENT = "(?=\\s?(?:%|mil\\b|mill|mil[hm]|bil|bn\\b))";
 const DOT_THOUSANDS = new RegExp(

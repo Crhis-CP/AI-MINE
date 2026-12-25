@@ -54,9 +54,9 @@ const MINERAL_ENGLISH: Record<string, string[]> = {
   铂族金属: ["platinum", "palladium", "pgm"],
 };
 
-export type MentionKind = "country" | "mineral" | "company";
+type MentionKind = "country" | "mineral" | "company";
 type Needle = { kind: "like" | "latin" | "guarded"; text: string; blockers: string[] };
-export type Mention = { kind: MentionKind; id: string; label: string; needles: Needle[]; aliases: string[] };
+type Mention = { kind: MentionKind; id: string; label: string; needles: Needle[]; aliases: string[] };
 
 type Draft = { kind: MentionKind; id: string; label: string; aliases: Set<string> };
 
@@ -180,7 +180,7 @@ for (const mention of mentions) {
 }
 
 /** Every company and mineral the filters know (for the filter-hit audit, TASK-0589). */
-export function filterMentions(): readonly Mention[] {
+function filterMentions(): readonly Mention[] {
   return mentions.filter((m) => m.kind !== "country");
 }
 
@@ -225,13 +225,13 @@ export function textHits(searchText: string, needles: Needle[]): boolean {
 }
 
 /** Only a single-country topic changes geography scope; mixed business/company topics keep their meanings. */
-export function topicJurisdiction(topicTags: string[] | null | undefined): string | null {
+function topicJurisdiction(topicTags: string[] | null | undefined): string | null {
   const mention = topicTags?.length === 1 ? mentionByTag(topicTags[0]!) : null;
   return mention?.kind === "country" && JURISDICTIONS.some((row) => row.id === mention.id && row.kind === "country") ? mention.id : null;
 }
 
 /** Whether a report is in a topic, by its tags, its search text in lower case and its places. */
-export type TopicMatcher = (tags: string[], searchText: string, jurisdictions: string[] | null) => boolean;
+type TopicMatcher = (tags: string[], searchText: string, jurisdictions: string[] | null) => boolean;
 /** Made once per topic: the counts put every report to every topic, too often to look the topic's names up each time. */
 export function topicMatcher(topicTags: string[]): TopicMatcher {
   const country = topicJurisdiction(topicTags);

@@ -43,7 +43,7 @@ async function currentGeography(tx: Tx, article: GeographyArticle, analysisId: n
 }
 
 /** Each place once, with every role it was given, in the order the checked answer names them. */
-export function placeRoles(assignments: NewsGeography["assignments"]) {
+function placeRoles(assignments: NewsGeography["assignments"]) {
   const places = new Map<string, Set<string>>();
   for (const { code, role } of assignments) places.set(code, (places.get(code) ?? new Set()).add(role));
   return [...places].map(([code, roles]) => ({ code, roles: [...roles] }));

@@ -8,7 +8,7 @@ const https = z
     return u.protocol === "https:" && !u.username && !u.password;
   }, "请使用完整HTTPS地址，且不包含登录凭据");
 export const OfficialMetalLink = z.strictObject({ name: z.string().trim().min(1).max(100), url: https, note: z.string().trim().min(1).max(300) });
-export const SiteInformationFields = z.strictObject({
+const SiteInformationFields = z.strictObject({
   about: z.string().trim().max(5000),
   contactEmail: z.email().max(254).nullable(),
   contactPage: https.nullable(),

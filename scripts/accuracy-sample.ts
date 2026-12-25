@@ -22,11 +22,11 @@ import { closeDb, initializeDb, type Sql, sql, type Tx } from "@amp/backend/db";
 import { readSnapshot } from "./read-snapshot.ts";
 import { browseFloorCondition, listedCondition } from "../packages/backend/src/publication/items.ts";
 
-export type Metric = "E1" | "E2" | "E3" | "E4";
-export const METRICS: Metric[] = ["E1", "E2", "E3", "E4"];
+type Metric = "E1" | "E2" | "E3" | "E4";
+const METRICS: Metric[] = ["E1", "E2", "E3", "E4"];
 
 /** One article as the judges see it: where it came from, its title and opening, and the link to the original. */
-export interface CaseArticle {
+interface CaseArticle {
   article_id: string;
   source: string;
   title: string;
@@ -44,20 +44,20 @@ export interface Unit {
   articles: CaseArticle[];
 }
 
-export interface SampleCase extends Unit {
+interface SampleCase extends Unit {
   case: string;
   metric: Metric;
   population: number;
 }
 
-export interface MetricSample {
+interface MetricSample {
   metric: Metric;
   strata: { name: string; population: number; drawn: number }[];
   cases: SampleCase[];
 }
 
 /** Cases per metric each week when nothing else is asked; four weeks give the 300 clear cases a month needs. */
-export const DEFAULT_CASES = 80;
+const DEFAULT_CASES = 80;
 /** Articles shown per event: the judges answer for the event, so the strongest few reports are enough. */
 const EVENT_ARTICLES = 5;
 
@@ -187,7 +187,7 @@ export function eventUnits(rows: (ArticleRow & { event: string })[], answer: boo
 const NEAR_MISS_SCORE = 45;
 const missStratum = (articles: CaseArticle[]) => ((articles[0]?.score ?? 0) >= 55 ? "score-55-up" : "score-45-55");
 
-export type Units = Record<Metric, Unit[]> & {
+type Units = Record<Metric, Unit[]> & {
   /** Articles in 全部 whose first public time was never observed (rows from before it was recorded): no week holds them. */
   unobserved: number;
 };
@@ -329,7 +329,7 @@ export function countedEvents(root: string, week: string): { events: Set<string>
 }
 
 /** Counts only: what may go on the public board. */
-export function summaryLines(samples: MetricSample[], week: string, since: Date, until: Date, unobserved = 0): string[] {
+function summaryLines(samples: MetricSample[], week: string, since: Date, until: Date, unobserved = 0): string[] {
   return [
     `误差核对抽样 ${week}（只读快照：是，${since.toISOString()} 至 ${until.toISOString()}）`,
     ...(unobserved ? [`  没有首次公开时间记录、归不进任何一周的稿：${unobserved} 篇（不抽）`] : []),

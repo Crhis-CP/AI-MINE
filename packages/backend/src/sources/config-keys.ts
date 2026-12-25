@@ -345,7 +345,7 @@ export function unsupportedConfig(kind: SourceRow["kind"], config: Record<string
   return out;
 }
 
-export class UnsupportedConfig extends Error {
+class UnsupportedConfig extends Error {
   readonly statusCode = 400;
 }
 

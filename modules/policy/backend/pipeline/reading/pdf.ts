@@ -8,7 +8,7 @@ import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PDF_IMAGE_AREA_MIXED, type PdfPageKind, pdfPageKind, pdfTextCounts } from "../../core/pdf-text.ts";
 import type { LayoutPage, Rule, Run } from "./layout.ts";
 
-export type PdfPageReading = LayoutPage & {
+type PdfPageReading = LayoutPage & {
   kind: PdfPageKind;
   /** Beside its text it shows a map or another large drawing made of lines. */
   drawn: boolean;

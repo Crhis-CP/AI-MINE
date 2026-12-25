@@ -5,7 +5,7 @@ import { currentModelConfiguration, readStoredBackup, type StoredBackup } from "
 import { modelRegistryLock } from "./model-registry.ts";
 import { backupAdmission, type BackupAdmission } from "./model-fallback-admission.ts";
 import { logicalKeyFor, ProviderRejectedError, ReceiptUnknownError, ReceiptPhysicalLimitError, type ReceiptRequest } from "./receipts.ts";
-import type { FallbackPermitPort } from "./model-fallback-permit.ts";
+import type { MaterialPermit } from "./material-permit.ts";
 import type { ChatJsonResult } from "./llm.ts";
 
 /** Policy-line context for backup-model admission; declared here so engine callers need no policy forward for the type. */
@@ -45,7 +45,7 @@ type Input = {
   usagePurpose?: string;
   registeredProbe?: unknown;
   fallbackHop?: boolean;
-  permit?: FallbackPermitPort;
+  permit?: MaterialPermit;
   policy?: PolicyFallbackContext;
   contractHash: string;
   vision: boolean;
@@ -164,51 +164,47 @@ export async function withModelFallback<T>(
     .catch((error) => {
       throw new ModelFallbackBlocked(error instanceof Error ? error.message : "备用来源许可未满足");
     });
-  try {
-    await sql.begin(async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtext(${`model-fallback:${key}`}))`;
-      const current = await admission(input, capability, tx),
-        prior = await resolution(key, selected.route.revision, tx),
-        original = circuitEvidence
-          ? null
-          : await proof(key, input.configurationHash, tx, !!input.request.policy, retryPrimary ? null : (prior?.primary_attempt_id ?? null));
-      if (
-        !current ||
-        current.route.revision !== selected.route.revision ||
-        (!original && !circuitEvidence) ||
-        (prior &&
-          (prior.route_revision !== selected.route.revision ||
-            (!!input.request.policy && prior.permit_fingerprint !== permit.inputFingerprint) ||
-            prior.blocked_reason))
-      )
-        throw new ModelFallbackBlocked("主路由未有明确可安全回退证据，或备用配置已变化");
-      await tx`INSERT INTO ai.model_fallback_resolutions(primary_key,route_revision,capability,primary_receipt_id,primary_attempt_id,primary_circuit,backup_model,backup_configuration_hash,source_ids,permit_fingerprint)
+  await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${`model-fallback:${key}`}))`;
+    const current = await admission(input, capability, tx),
+      prior = await resolution(key, selected.route.revision, tx),
+      original = circuitEvidence
+        ? null
+        : await proof(key, input.configurationHash, tx, !!input.request.policy, retryPrimary ? null : (prior?.primary_attempt_id ?? null));
+    if (
+      !current ||
+      current.route.revision !== selected.route.revision ||
+      (!original && !circuitEvidence) ||
+      (prior &&
+        (prior.route_revision !== selected.route.revision ||
+          (!!input.request.policy && prior.permit_fingerprint !== permit.inputFingerprint) ||
+          prior.blocked_reason))
+    )
+      throw new ModelFallbackBlocked("主路由未有明确可安全回退证据，或备用配置已变化");
+    await tx`INSERT INTO ai.model_fallback_resolutions(primary_key,route_revision,capability,primary_receipt_id,primary_attempt_id,primary_circuit,backup_model,backup_configuration_hash,source_ids,permit_fingerprint)
     VALUES(${key},${selected.route.revision},${capability},${original?.receiptId ?? null},${original?.attemptId ?? null},${circuitEvidence ? tx.json(circuitEvidence) : null},${selected.route.backup_model!},${selected.approved.configurationHash},${[...input.permit!.sourceIds]},${permit.inputFingerprint}) ON CONFLICT(primary_key,route_revision) DO UPDATE SET
       primary_receipt_id=EXCLUDED.primary_receipt_id,primary_attempt_id=EXCLUDED.primary_attempt_id,primary_circuit=EXCLUDED.primary_circuit,
       source_ids=EXCLUDED.source_ids,permit_fingerprint=EXCLUDED.permit_fingerprint,updated_at=now()`;
-    });
-    const authorize = async () => {
-      await permit.beforeRequest();
-      const current = await sql.begin((tx) => admission(input, capability, tx));
-      if (!current || current.route.revision !== selected.route.revision) throw new ModelFallbackBlocked("备用接入或质量资格已变更");
-    };
-    await authorize();
-    let result: ChatJsonResult<T>;
-    try {
-      result = await backup(selected.route.backup_model!, authorize, { primaryKey: key, routeRevision: selected.route.revision });
-    } catch (error) {
-      if (
-        (error instanceof ProviderRejectedError || error instanceof ReceiptUnknownError || error instanceof ModelContentFiltered) &&
-        error.receiptId !== null &&
-        error.attemptId !== null
-      )
-        await sql`UPDATE ai.model_fallback_resolutions SET backup_receipt_id=${error.receiptId},backup_attempt_id=${error.attemptId},accepted_at=NULL,updated_at=now() WHERE primary_key=${key} AND route_revision=${selected.route.revision}`;
-      throw error;
-    }
-    await authorize();
-    await verifyResponse(result, selected.route, selected.approved, key);
-    return result;
-  } finally {
-    permit.close();
+  });
+  const authorize = async () => {
+    await permit.beforeRequest();
+    const current = await sql.begin((tx) => admission(input, capability, tx));
+    if (!current || current.route.revision !== selected.route.revision) throw new ModelFallbackBlocked("备用接入或质量资格已变更");
+  };
+  await authorize();
+  let result: ChatJsonResult<T>;
+  try {
+    result = await backup(selected.route.backup_model!, authorize, { primaryKey: key, routeRevision: selected.route.revision });
+  } catch (error) {
+    if (
+      (error instanceof ProviderRejectedError || error instanceof ReceiptUnknownError || error instanceof ModelContentFiltered) &&
+      error.receiptId !== null &&
+      error.attemptId !== null
+    )
+      await sql`UPDATE ai.model_fallback_resolutions SET backup_receipt_id=${error.receiptId},backup_attempt_id=${error.attemptId},accepted_at=NULL,updated_at=now() WHERE primary_key=${key} AND route_revision=${selected.route.revision}`;
+    throw error;
   }
+  await authorize();
+  await verifyResponse(result, selected.route, selected.approved, key);
+  return result;
 }

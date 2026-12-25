@@ -29,7 +29,7 @@ function withoutIslands(runs: Run[], firm: number, [a0, a1, b0, b1]: Range): Run
   return kept;
 }
 
-export type Alignment = Pick<Laid, "inB" | "inA"> & {
+type Alignment = Pick<Laid, "inB" | "inA"> & {
   /** Where in `a` the words that stand at a place of `b` can stand in another order. */
   around: (place: number) => Stretch[];
   /** Where in `a` a sign of `b` was laid before their lines were found to be two; −1 where it was not. */

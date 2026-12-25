@@ -26,7 +26,7 @@ import { autoReleaseUnknownReceipts, receiptObservedVersion, releaseReceipt } fr
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { readCurrentBody } from "@amp/backend/content/bodies";
 import { boundEvaluationFixture } from "./bound-eval-fixture.ts";
-import { prepareNewsFallback } from "../packages/backend/src/providers/news-fallback.ts";
+import { prepareNewsPermit } from "../packages/backend/src/providers/news-permit.ts";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { changeOwnerLaneControls, changeSystemLaneControl, laneControlHolderRevisions } from "../packages/backend/src/operations/lane-controls.ts";
 
@@ -448,7 +448,7 @@ test("each real chat identity has one automatic recovery and retains every earli
     publishedAt: null,
   });
   const current = (await readCurrentBody(binding.analysisInput.id))!;
-  const prepare = await prepareNewsFallback({
+  const prepare = await prepareNewsPermit({
     root: new AbortController().signal,
     expected: current,
     current: () => readCurrentBody(current.id),
@@ -462,7 +462,7 @@ test("each real chat identity has one automatic recovery and retains every earli
     purpose: "score_article",
     subject,
     promptVersion: "identity-recovery",
-    fallbackPermit: prepare({ system: "s", user: "same original input" }),
+    materialPermit: prepare({ system: "s", user: "same original input" }),
     system: "s",
     user: "same original input",
     schema: z.object({ ok: z.boolean() }),

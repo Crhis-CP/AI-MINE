@@ -24,7 +24,7 @@ export function titled(title: string): string {
   return `${title} · ${SITE.webName}`;
 }
 
-export type PageMeta = {
+type PageMeta = {
   /** The site address, from the loader. */
   base: string;
   locale: Locale;

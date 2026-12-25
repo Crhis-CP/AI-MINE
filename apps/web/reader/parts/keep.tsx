@@ -39,7 +39,7 @@ const WORDS = {
 } as const satisfies Record<Locale, Record<string, string>>;
 export const keepWords = (locale: Locale) => WORDS[locale];
 
-export interface Keepable {
+interface Keepable {
   type: "item" | "story" | "policy";
   id: string;
   /** How an event stands now, where the page knows; what comes after that is new to this reader. */

@@ -74,7 +74,7 @@ export async function stopAll(): Promise<void> {
   await Promise.all([...running.keys()].map(shutdown));
 }
 
-export interface RunOptions {
+interface RunOptions {
   log: Log;
   env: NodeJS.ProcessEnv;
   cwd?: string;

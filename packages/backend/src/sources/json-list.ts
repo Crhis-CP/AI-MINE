@@ -63,7 +63,7 @@ function firstString(obj: unknown, paths: string[] | undefined): string | null {
 }
 
 /** "{path}" → encoded value, "{raw:path}" → raw value. Returns null when a referenced value is missing. */
-export function renderTemplate(template: string, item: unknown): string | null {
+function renderTemplate(template: string, item: unknown): string | null {
   let missing = false;
   const out = template.replace(/\{(raw:|compact:)?([^}]+)\}/g, (_m, mode: string | undefined, path: string) => {
     const v = getPath(item, path);

@@ -7,7 +7,7 @@ import { MODELS } from "./model-presets.ts";
 import { registeredModelKey, resolveRegisteredModel } from "./model-registry.ts";
 
 /** One account's money as the provider reports it; granted and topped-up are null when the provider does not split it. */
-export interface BalanceParts {
+interface BalanceParts {
   total: number;
   granted: number | null;
   topped: number | null;
@@ -23,9 +23,9 @@ export const BALANCE_WARN_DAYS = 3;
 /** With no spend on record yet, warn below this many yuan. */
 export const BALANCE_FLOOR_YUAN = 5;
 /** A reading older than this says nothing about now. */
-export const BALANCE_FRESH_MS = 3 * 3600_000;
+const BALANCE_FRESH_MS = 3 * 3600_000;
 
-export interface BalanceReading {
+interface BalanceReading {
   /**
    * Yuan left on the provider's account with the least money among those in use (TASK-0641): one account's money cannot
    * pay for another account's calls, so the accounts are never added up. Older readings (TASK-0631) were a sum.
@@ -42,7 +42,7 @@ export interface BalanceReading {
   granted?: number | null;
   topped?: number | null;
 }
-export type BalanceState = Record<string, BalanceReading>;
+type BalanceState = Record<string, BalanceReading>;
 
 const AMOUNT = /^-?\d+(\.\d+)?$/;
 /**
@@ -166,7 +166,7 @@ export async function recentDailySpend(now = Date.now()): Promise<number | null>
   return rows.reduce((sum, r) => sum + Number(r.amount), 0) / rows.length / 1_000_000;
 }
 
-export interface LowBalance {
+interface LowBalance {
   service: string;
   yuan: number;
   /** Accounts the reading covers; 1 for readings from before TASK-0641. */
@@ -248,7 +248,7 @@ const READING_GAP_MS = 2 * 3600_000;
  * after :00, so the 23:30–00:00 charge belongs to the day it was made on, where our own record of the calls puts it.
  */
 const MIDNIGHT_GRACE_MS = 5 * 60_000;
-export interface BalanceDay {
+interface BalanceDay {
   /** Yuan charged (the balance going down) and topped up (going up) between readings, on the day they were made. */
   spent: number;
   topped: number;
@@ -319,7 +319,7 @@ export function balanceDayComplete(day: string, entry: BalanceDay, today: string
   return entry.from <= beijingMidnight(day).getTime() + MIDNIGHT_GRACE_MS && entry.to >= beijingMidnight(addDays(day, 1)).getTime();
 }
 
-export interface ModelSpendDay {
+interface ModelSpendDay {
   day: string;
   /** From the provider's balance; null on a day with no comparable reading. complete: no gap that day (and the day is over). */
   platform: { spent: number; topped_up: number; complete: boolean } | null;

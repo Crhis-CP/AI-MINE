@@ -105,7 +105,7 @@ function lastDayOf(words: string): { date: string; how: string | null } | null {
   return { date: addDays(addMonths(first.date, 1), -1), how: `推算：原文只写有效期到 ${words.replace(/\s+/gu, "")}，按最后一天算` };
 }
 
-export type Term = NonNullable<Lifecycle["validity"]> & { since: string | null };
+type Term = NonNullable<Lifecycle["validity"]> & { since: string | null };
 type Days = { begins: string | null; issued: string | null };
 /** What a clause that is a term or a last day from its first word to its last says; `bare`: without a word for it. */
 function toldBy(clause: string, bare: { until: boolean; term: boolean }, days: Days): Omit<Term, "raw" | "at"> | null {

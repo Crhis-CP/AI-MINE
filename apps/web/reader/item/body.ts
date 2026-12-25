@@ -12,7 +12,7 @@ import { useRevalidator } from "react-router";
 import { apiFetch } from "../../shared/http.ts";
 import { useRetrying } from "../shell/Offline.tsx";
 
-export type BodyText = { zh: string | null; original: string | null; zhKind: "translation" | "original" | null; complete: boolean };
+type BodyText = { zh: string | null; original: string | null; zhKind: "translation" | "original" | null; complete: boolean };
 export type OutlineEntry = { id: string; text: string; level: number };
 export type BodyState = "ready" | "loading" | "failed";
 /** A social post's quoted text and its translation, read with the body (they carry the source's permission). */
@@ -23,7 +23,7 @@ type Loaded = { body: BodyText | null; outline: OutlineEntry[]; revision: number
  * changes `key`, which reads it again (TASK-0769). `lang` is the reading asked for.
  */
 export type TextAt = { path: string; revision: number; key: string; lang: "zh" | "original" };
-export type ShownText = Loaded & Pick<TextAt, "key" | "lang">;
+type ShownText = Loaded & Pick<TextAt, "key" | "lang">;
 
 /** The site address of this page's text: the Chinese address reads the Chinese reading, /original the original one. */
 export function sitePath(id: string, original: boolean): string {

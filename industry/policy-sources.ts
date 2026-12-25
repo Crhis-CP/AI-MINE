@@ -5,7 +5,7 @@ import data from "./policy-sources.json" with { type: "json" };
 
 /** Whether an entry can be collected now, and if not, what it waits for. */
 export const POLICY_SOURCE_STATUSES = ["ready", "needs_reader", "needs_overseas", "blocked", "reference_only", "identity_pending"] as const;
-export type PolicySourceStatus = (typeof POLICY_SOURCE_STATUSES)[number];
+type PolicySourceStatus = (typeof POLICY_SOURCE_STATUSES)[number];
 export const POLICY_SOURCE_TERMS = ["open", "reuse", "exempt", "restricted", "no_automation"] as const;
 /** The terms under which a source's full text, and a translation of it, may be shown here; a new source starts with that. */
 export const POLICY_FULLTEXT_TERMS: readonly (typeof POLICY_SOURCE_TERMS)[number][] = ["open"];
@@ -18,7 +18,7 @@ export const POLICY_SOURCE_TYPES = ["official_gazette", "law_database", "mining_
  * be registered as a policy source. A private database found behind an entry is kept only as reference_only, not collected.
  */
 export const POLICY_PUBLISHER_KINDS = ["official_gazette", "legislature", "government", "ministry", "regulator", "court", "official_law_database"] as const;
-export type PolicyPublisherKind = (typeof POLICY_PUBLISHER_KINDS)[number];
+type PolicyPublisherKind = (typeof POLICY_PUBLISHER_KINDS)[number];
 /** The seven business themes (docs/01-product/10-policy-service.md §2.3). */
 export const POLICY_THEMES = [
   "investment_company",
@@ -91,10 +91,10 @@ export const POLICY_PILOT_ADDITIONS: readonly PolicySource[] = Object.freeze(
 export const ALL_POLICY_SOURCES: readonly PolicySource[] = Object.freeze([...POLICY_SOURCES, ...POLICY_PILOT_ADDITIONS]);
 
 /** How a pilot source is read; “none” means metadata is curated by hand from the official page, nothing is polled. */
-export type PolicyPilotInterface = "json_api" | "list_page" | "rest_api" | "rss" | "none";
+type PolicyPilotInterface = "json_api" | "list_page" | "rest_api" | "rss" | "none";
 /** working: configured and verified against real pages; needs_server_verification: configured, waits for a production dry run; blocked: the site refuses or has nothing usable; reference_only: a standard cited by hand, never polled. */
-export type PolicyPilotState = "working" | "needs_server_verification" | "blocked" | "reference_only";
-export interface PolicyPilotSource {
+type PolicyPilotState = "working" | "needs_server_verification" | "blocked" | "reference_only";
+interface PolicyPilotSource {
   /** Catalogue or pilot-addition id when a collectable entry exists; null for reference-only standards. */
   sourceId: string | null;
   group: "cn_national" | "cn_mining_authority" | "ar_national" | "ar_province" | "standards";

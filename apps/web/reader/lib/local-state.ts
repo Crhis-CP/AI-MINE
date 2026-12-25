@@ -241,7 +241,7 @@ export function resolvedTheme(pref: ThemePreference = getThemePreference()): "li
   }
 }
 
-export type FontPreference = "browser" | null;
+type FontPreference = "browser" | null;
 let unsavedFont: FontPreference | undefined;
 export function getFontPreference(): FontPreference {
   return unsavedFont !== undefined ? unsavedFont : readRaw(KEYS.font) === "browser" ? "browser" : null;
@@ -256,10 +256,10 @@ export function useFontPreference(): FontPreference {
   return useSyncExternalStore(subscribeFont, getFontPreference, () => null);
 }
 /** Long reads in the system serif (宋体/明朝) instead of the sans; nothing is downloaded. */
-export type ReadingFace = "serif" | null;
+type ReadingFace = "serif" | null;
 let unsavedReadingFace: ReadingFace | undefined;
 const subscribeReadingFace = subscribeKey(KEYS.readingFace);
-export function getReadingFace(): ReadingFace {
+function getReadingFace(): ReadingFace {
   return unsavedReadingFace !== undefined ? unsavedReadingFace : readRaw(KEYS.readingFace) === "serif" ? "serif" : null;
 }
 export function setReadingFace(face: ReadingFace): boolean {

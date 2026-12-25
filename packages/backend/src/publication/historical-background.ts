@@ -10,7 +10,7 @@ import { StoryBackgroundReport, type StoryBackground } from "@amp/contracts/http
 import type { z } from "zod";
 import { foldMention, mentionByFold } from "./mentions.ts";
 import { publicMaterialVersions } from "../content/grouping.ts";
-import { newsRelationMaterials } from "@amp/backend/content/materials";
+import { newsRelationMaterials } from "../content/materials.ts";
 import { publicProcessingAllowed, evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { fetchItemsByIds, publicTimeMetadata, type ItemRow } from "./items.ts";

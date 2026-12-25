@@ -17,8 +17,8 @@ import { sql } from "../db.ts";
  * and pauses briefly between batches. The row cap is not a WAL cap: the WAL actually written is checked after release.
  */
 export const COMPLETED_JOB_DAYS = 2;
-export const KEEP_COMPLETED_QUEUES: readonly string[] = ["news.events.shadow"];
-export interface PruneLimits {
+const KEEP_COMPLETED_QUEUES: readonly string[] = ["news.events.shadow"];
+interface PruneLimits {
   batch: number;
   batches: number;
   /** Wall time for one run. */
@@ -27,14 +27,14 @@ export interface PruneLimits {
   /** Milliseconds now; tests give a fixed clock. */
   clock: () => number;
 }
-export const PRUNE_LIMITS: Readonly<PruneLimits> = { batch: 5000, batches: 40, budgetMs: 5 * 60_000, pauseMs: 200, clock: Date.now };
+const PRUNE_LIMITS: Readonly<PruneLimits> = { batch: 5000, batches: 40, budgetMs: 5 * 60_000, pauseMs: 200, clock: Date.now };
 
 /**
  * done: every eligible row found was handled; limit: the run's candidate cap was reached, more may be left; time: the
  * run's five minutes ran out; busy: a lock was not granted in 250 ms (the night compaction); locked: another run is
  * deleting; timeout: a statement ran past 2 s.
  */
-export type PruneStop = "done" | "limit" | "time" | "busy" | "locked" | "timeout";
+type PruneStop = "done" | "limit" | "time" | "busy" | "locked" | "timeout";
 export interface PruneResult {
   candidates: number;
   deleted: number;
