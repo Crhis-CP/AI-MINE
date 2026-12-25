@@ -1,10 +1,11 @@
 import { TimeAssertion } from "@amp/contracts/time-assertion";
 import { sql, type Db } from "../db.ts";
 
-/** Undefined means no human decision; null is an explicit withdrawal of an untrusted date. */
-export async function correctedSourceTime(articleId: string, db: Db): Promise<TimeAssertion | null | undefined> {
-  const [row] = await db<{ source_time: unknown }[]>`SELECT source_time FROM content.publication_date_corrections WHERE article_id=${articleId}`;
-  return row ? (row.source_time === null ? null : TimeAssertion.parse(row.source_time)) : undefined;
+/** No entry means no human decision; null is an explicit withdrawal of an untrusted date. */
+export async function correctedSourceTimes(articleIds: string[], db: Db): Promise<Map<string, TimeAssertion | null>> {
+  const rows = await db<{ article_id: string; source_time: unknown }[]>`
+    SELECT article_id,source_time FROM content.publication_date_corrections WHERE article_id=ANY(${articleIds}::text[])`;
+  return new Map(rows.map((row) => [row.article_id, row.source_time === null ? null : TimeAssertion.parse(row.source_time)]));
 }
 export async function saveCorrectedSourceTime(articleId: string, revision: number, time: TimeAssertion | null, evidence: string, actor: string, db: Db) {
   await db`INSERT INTO content.publication_date_corrections(article_id,material_revision,source_time,evidence,actor)
