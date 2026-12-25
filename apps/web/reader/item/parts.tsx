@@ -8,6 +8,7 @@ import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
 import { Glide, Settle } from "../parts/motion.tsx";
 import type { BodyState } from "./body.ts";
+import { holdPlaceAgain } from "./place.ts";
 import type { ItemWords } from "./words.ts";
 
 /**
@@ -163,16 +164,21 @@ export function Licence({ value: { license, notice, legalUrl }, words }: { value
 }
 
 const LINES = ["w-full", "w-[96%]", "w-full", "w-[58%]"];
-/** Holds the text's place until the browser has read it, a screen of it, so that what comes after is not seen first; without scripts it says how to read it. */
+/**
+ * Holds the text's place until the browser has read it, a screen of it, so that what comes after is not seen first, but
+ * a few lines where it is `brief`; without scripts it says how to read it.
+ */
 export function BodyPending({
   state,
   busy,
+  brief,
   original,
   onRetry,
   words,
 }: {
   state: BodyState;
   busy: boolean;
+  brief: boolean;
   original: string;
   onRetry: () => void;
   words: ItemWords;
@@ -201,13 +207,13 @@ export function BodyPending({
             </div>
           </>
         ) : (
-          <div className="min-h-dvh noscript:hidden">
+          <div ref={holdPlaceAgain} className={`noscript:hidden ${brief ? "" : "min-h-dvh"}`}>
             <span className="sr-only">{words.bodyLoading}</span>
             {/* Nothing to see where the text is there almost at once. */}
             <div aria-hidden="true" className="fade-in max-w-[684px] space-y-7 pt-1.5" style={{ animationDelay: "200ms" }}>
-              {[0, 1, 2, 3].map((part) => (
+              {[0, 1, 2, 3].slice(brief ? 3 : 0).map((part) => (
                 <div key={part} className="space-y-3.5">
-                  {LINES.map((width, i) => (
+                  {LINES.slice(brief ? 2 : 0).map((width, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: lines of nothing.
                     <div key={i} className={`skeleton h-4 ${width}`} />
                   ))}

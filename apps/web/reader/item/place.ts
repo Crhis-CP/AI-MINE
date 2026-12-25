@@ -30,6 +30,23 @@ export function holdReading(parts: string): () => void {
   };
 }
 
+/**
+ * Loaded again half-way down, the page could be put back only as far as it goes without its text. `room`, which holds the
+ * text's place until it is there, makes up for the rest of the way.
+ */
+export function holdPlaceAgain(room: HTMLElement | null): void {
+  if (!room) return;
+  try {
+    // Where the router's ScrollRestoration keeps it.
+    const at = JSON.parse(sessionStorage.getItem("react-router-scroll-positions")!)[history.state.key];
+    if (!(at > window.scrollY)) return;
+    room.style.minHeight = `${at + window.innerHeight}px`;
+    window.scrollTo({ top: at, behavior: "instant" });
+  } catch {
+    // Nothing kept: a page met for the first time.
+  }
+}
+
 /** Around the article's text: when `of` says that another text takes over, the reader goes on at the same place in it. */
 export class KeepReading extends Component<{ of: string | undefined; children: ReactNode }> {
   // The one moment when the old text is still there and nothing can be scrolled any more.
