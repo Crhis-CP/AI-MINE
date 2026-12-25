@@ -43,6 +43,9 @@ export function Collapse({ open, children, className = "", past }: { open: boole
   const was = useRef(open);
   const [kept, setKept] = useState(open);
   if (open && !kept) setKept(true);
+  // What it held stays in it until it has closed, also where there is nothing to hold any more.
+  const last = useRef(children);
+  if (open) last.current = children;
   useLayoutEffect(() => {
     if (was.current === open) return;
     was.current = open;
@@ -73,7 +76,7 @@ export function Collapse({ open, children, className = "", past }: { open: boole
   if (!open && !kept) return null;
   return (
     <div ref={box} inert={!open} className={`flow-root ${className}`}>
-      <div>{children}</div>
+      <div>{last.current}</div>
     </div>
   );
 }
