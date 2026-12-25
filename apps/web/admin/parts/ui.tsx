@@ -1,9 +1,9 @@
 // Shared admin building blocks: page frame, cards, stats, badges, tables, buttons, fields and a
 // reason dialog (manual changes always carry a reason for the audit log).
-import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ago, bj } from "./format.ts";
+import { Leaving } from "./leaving.tsx";
 import type { Tone } from "./Status.tsx";
 export { Badge, Dot } from "./Status.tsx";
 
@@ -370,62 +370,45 @@ export function ReasonDialog({
     };
   }, [open, focusReason]);
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-[75] flex items-end justify-center p-3 sm:items-center"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+    <Leaving show={open}>
+      <div className="dialog-veil fixed inset-0 z-[75] flex items-end justify-center p-3 sm:items-center">
+        <div className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" onClick={onClose} />
+        <form
+          ref={dialog}
+          role="dialog"
+          aria-labelledby={titleId}
+          aria-modal="true"
+          className="dialog-card relative max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-sheet bg-raised p-5 shadow-2xl ring-1 ring-line-strong"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (requireReason && !reason.trim()) return;
+            const closed = await onSubmit(reason.trim());
+            if (closed !== false) onClose();
+          }}
         >
-          <div className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" onClick={onClose} />
-          <motion.form
-            ref={dialog}
-            role="dialog"
-            aria-labelledby={titleId}
-            aria-modal="true"
-            initial={{ y: 16, scale: 0.98, opacity: 0 }}
-            animate={{ y: 0, scale: 1, opacity: 1 }}
-            exit={{ y: 10, scale: 0.98, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.25, 1, 0.5, 1] }}
-            className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-sheet bg-raised p-5 shadow-2xl ring-1 ring-line-strong"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (requireReason && !reason.trim()) return;
-              const closed = await onSubmit(reason.trim());
-              if (closed !== false) onClose();
-            }}
-          >
-            <h2 id={titleId} className="text-[16px] font-semibold text-ink">
-              {title}
-            </h2>
-            {description && <div className="mt-1.5 text-[13px] leading-relaxed text-ink-3">{description}</div>}
-            {children && <div className="mt-4 space-y-3">{children}</div>}
-            {reasonField && (
-              <div className="mt-4">
-                <Field label={requireReason ? "原因（写进审计记录）" : "备注（可选）"}>
-                  <Textarea
-                    ref={ref}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder={requireReason ? "为什么做这个改动" : ""}
-                    rows={2}
-                  />
-                </Field>
-              </div>
-            )}
-            <div className="mt-5 flex justify-end gap-2">
-              <Button tone="ghost" onClick={onClose}>
-                取消
-              </Button>
-              <Button type="submit" tone={danger ? "danger" : "primary"} busy={busy} disabled={requireReason && !reason.trim()}>
-                {confirmLabel}
-              </Button>
+          <h2 id={titleId} className="text-[16px] font-semibold text-ink">
+            {title}
+          </h2>
+          {description && <div className="mt-1.5 text-[13px] leading-relaxed text-ink-3">{description}</div>}
+          {children && <div className="mt-4 space-y-3">{children}</div>}
+          {reasonField && (
+            <div className="mt-4">
+              <Field label={requireReason ? "原因（写进审计记录）" : "备注（可选）"}>
+                <Textarea ref={ref} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={requireReason ? "为什么做这个改动" : ""} rows={2} />
+              </Field>
             </div>
-          </motion.form>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          )}
+          <div className="mt-5 flex justify-end gap-2">
+            <Button tone="ghost" onClick={onClose}>
+              取消
+            </Button>
+            <Button type="submit" tone={danger ? "danger" : "primary"} busy={busy} disabled={requireReason && !reason.trim()}>
+              {confirmLabel}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </Leaving>
   );
 }
 

@@ -98,9 +98,9 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        // Framework code stays one stable chunk across releases, and motion is left to the admin pages. Everything but
-        // these splits by itself: a hand-made chunk of the code four or more pages share put parts of pages into every
-        // page and made each of them 7 to 13 KB heavier (measured 2026-12-25).
+        // Framework code stays one stable chunk across releases. Everything but these splits by itself: a hand-made
+        // chunk of the code four or more pages share put parts of pages into every page and made each of them 7 to 13 KB
+        // heavier (measured 2026-12-25).
         codeSplitting: {
           groups: [
             {
@@ -108,7 +108,6 @@ export default defineConfig({
               test: /node_modules[\\/](?:react|react-dom|scheduler|react-router|@react-router|cookie|set-cookie-parser|turbo-stream)[\\/]/,
               priority: 30,
             },
-            { name: "motion", test: /node_modules[\\/](?:motion|framer-motion|motion-dom|motion-utils)[\\/]/, priority: 20 },
             // What stands round every page of the reader, with all it needs, in one piece: every page loads all of it, and
             // as two dozen small chunks it was 7 KB heavier.
             { name: "frame", test: /apps[\\/]web[\\/]reader[\\/]shell[\\/]/, priority: 15 },

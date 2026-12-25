@@ -211,5 +211,3 @@ export async function runPolicyFulltext(expressionId: string, profileValue: Extr
     return { status, runId: run.id, requestsAttempted: requests, semantic_verified: false as const, runtime_authorization: "none" as const };
   }
 }
-
-export { readPolicyFulltextRun, withCurrentPolicyRun, type FulltextRun } from "./fulltext-store.ts";

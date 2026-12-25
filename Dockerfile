@@ -36,8 +36,10 @@ COPY packages/backend/vendor packages/backend/vendor
 RUN npm ci --no-audit --no-fund ${NPM_REGISTRY:+--registry=$NPM_REGISTRY} \
  && npm cache clean --force
 FROM dependencies AS production-dependencies
+# The libraries that only the web pages use are in the bundles, so they count as development dependencies.
 RUN npm prune --omit=dev --no-audit --no-fund ${NPM_REGISTRY:+--registry=$NPM_REGISTRY} \
- && npm cache clean --force
+ && npm cache clean --force \
+ && find node_modules -name '*.map' -type f -delete
 
 # npm extraction and workspace links inherit wall-clock mtimes on fresh builders.
 RUN find /app -depth -exec touch -h -d @0 {} +
