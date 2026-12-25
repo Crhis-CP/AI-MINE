@@ -29,7 +29,6 @@ const OLD = [
   "lists/IntentLink.tsx",
   "lists/PhoneBar.tsx",
   "lists/ReadingGroup.tsx",
-  "lists/Sheet.tsx",
   "lists/Tabs.tsx",
   "lists/ThemeSwitch.tsx",
   "lists/Timeline.tsx",
