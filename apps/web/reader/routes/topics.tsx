@@ -238,7 +238,7 @@ function Section({
         </div>
       ) : group === "field" ? (
         <ul
-          className="grid grid-cols-[repeat(auto-fill,minmax(max(var(--tile),100px),1fr))] gap-2 lg:grid-cols-6 lg:gap-3"
+          className="grid grid-cols-[repeat(auto-fill,minmax(max(var(--tile),100px),1fr))] gap-2 lg:grid-cols-[repeat(auto-fill,minmax(max(var(--tile)+8px,15%),1fr))] lg:gap-3"
           style={{ "--tile": `${Math.ceil(nameWidth(all.map((topic) => topic.label)) * 17) + 24}px` } as CSSProperties}
         >
           {rows.map((topic) => (

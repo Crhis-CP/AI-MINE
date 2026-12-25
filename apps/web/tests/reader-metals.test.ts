@@ -696,10 +696,10 @@ test("on a phone the metal pressed stays under the finger while the one open abo
   }
 });
 
-test("between a phone and a wide desktop every metal keeps its name, price and change in view", { timeout: 90_000 }, async () => {
+test("from a phone to a wide desktop every metal keeps its name, its day, price and change in view", { timeout: 90_000 }, async () => {
   // Codex review of TASK-0941: at 961–1024px the list is the narrow column of two and the name had no room left.
   for (const locale of ["zh", "en"] as const)
-    for (const width of [768, 844, 961, 1024, 1100, 1279, 1280]) {
+    for (const width of [390, 768, 844, 961, 1024, 1100, 1279, 1280]) {
       const { context, page, errors } = await open(width, locale);
       try {
         await page.goto(`${webs.new.origin}${locale === "en" ? "/en" : ""}/metals`);
@@ -712,11 +712,12 @@ test("between a phone and a wide desktop every metal keeps its name, price and c
               const part = el.getBoundingClientRect();
               return part.width > 0 && part.left >= box.left - 1 && part.right <= box.right + 1 && el.scrollWidth <= el.clientWidth + 1;
             };
-            const name = row.querySelector("[data-metal-name]") as HTMLElement;
+            const name = row.querySelector("[data-metal-name]") as HTMLElement,
+              unitAndDay = name.nextElementSibling!;
             return {
               name: name.innerText,
               lines: Math.round(name.getBoundingClientRect().height / 22),
-              fits: inside("[data-metal-name]") && inside("[data-price]"),
+              fits: inside("[data-metal-name]") && inside("[data-price]") && unitAndDay.scrollWidth <= unitAndDay.clientWidth,
             };
           }),
         );

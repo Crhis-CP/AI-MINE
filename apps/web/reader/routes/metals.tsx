@@ -229,21 +229,20 @@ function MetalRow({ prices, words, locale, metal, quote, chosen, to }: View & { 
         <span className="block text-[17px] font-semibold leading-[22px] text-ink" data-metal-name="">
           {metal.name}
         </span>
-        <span className="block truncate text-[13px] leading-[18px] text-ink-3">
-          {quote.unit}
-          {/* So is the day, which the chart beside it says. */}
-          <span className="lg:max-xl:hidden">
-            {" · "}
+        {/* Where the two do not fit side by side the day has a line of its own, and the dot before it is out of sight. */}
+        <span className="-ml-[13px] flex flex-wrap text-[13px] leading-[18px] text-ink-3 [clip-path:inset(0_0_0_13px)]">
+          <span className="pl-[13px]">{quote.unit}</span>
+          <span className="relative pl-[13px] before:absolute before:left-[5px] before:content-['·']">
             <span data-period="">{periodOf(prices, quote, words)}</span>
+            <Marks prices={prices} words={words} locale={locale} metal={metal} quote={quote} />
           </span>
-          <Marks prices={prices} words={words} locale={locale} metal={metal} quote={quote} />
         </span>
       </span>
       {/* Left out where the list is the narrow column beside the big chart (961–1279px), so the name keeps its room. */}
       <Sparkline points={trendPoints(quote)} className="max-lg:w-14 max-[359px]:hidden lg:max-xl:hidden" />
       <span className="flex w-[94px] shrink-0 flex-col items-end gap-1 lg:w-auto lg:flex-row lg:items-center lg:gap-3">
         <span
-          className={`text-[17px] leading-[22px] tabular-nums lg:min-w-[104px] lg:text-right ${quote.value === null ? "text-ink-4" : "font-semibold text-ink"}`}
+          className={`text-[17px] leading-[22px] tabular-nums lg:min-w-[88px] lg:text-right xl:min-w-[104px] ${quote.value === null ? "text-ink-4" : "font-semibold text-ink"}`}
           data-price=""
         >
           <Price quote={quote} words={words} />
