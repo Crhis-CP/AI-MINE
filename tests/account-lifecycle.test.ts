@@ -145,6 +145,8 @@ test("named accounts, forced password changes, role revocation, capacity race an
     await dbs.auth`UPDATE admin_sessions SET last_seen_at=now()-${days} * interval '1 day' WHERE user_id=${setup.userId}`;
     assert.equal(!!(await sessionPrincipal(`${SESSION_COOKIE}=${token}`)), live, `unused for ${days} days`);
   }
+  await dbs.auth`UPDATE admin_sessions SET last_seen_at=null WHERE user_id=${setup.userId}`;
+  assert.ok(await sessionPrincipal(`${SESSION_COOKIE}=${token}`), "one from before that was written down counts from the day it began");
   const recovered = await recoverOwnerPassword("isolated synthetic recovery drill");
   assert.equal(await sessionPrincipal(`${SESSION_COOKIE}=${token}`), null);
   const recovery = await namedPasswordLogin(recovered.loginName, recovered.temporaryPassword, "/admin", undefined, "synthetic-recovery");

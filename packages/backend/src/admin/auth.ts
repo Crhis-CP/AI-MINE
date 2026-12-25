@@ -197,7 +197,7 @@ export async function sessionPrincipal(cookieHeader: string | undefined): Promis
     >`
       WITH live AS (
        UPDATE admin_sessions s SET last_seen_at=now()
-       WHERE s.id_hash=${sha256(token)} AND s.expires_at>now() AND s.last_seen_at>now()-${IDLE_DAYS} * interval '1 day'
+       WHERE s.id_hash=${sha256(token)} AND s.expires_at>now() AND coalesce(s.last_seen_at,s.created_at)>now()-${IDLE_DAYS} * interval '1 day'
         AND NOT EXISTS(SELECT 1 FROM identity.account_access a WHERE a.user_id=s.user_id AND NOT a.active)
        RETURNING s.user_id,s.csrf_token
       ) SELECT s.user_id, s.csrf_token, u.display_name AS name, u.email,access.revision AS access_revision,access.must_change_password FROM live s JOIN admin_users u ON u.id = s.user_id
