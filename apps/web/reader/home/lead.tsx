@@ -2,7 +2,7 @@
 // stands, why it is worth reading, how long until the next stated day. Beside it on a wide screen, the way it came.
 import { beijingDate, beijingTime } from "@amp/contracts/time";
 import { isDateOnlyInstant } from "../../app/lib/format.ts";
-import { markRead, useReadSet } from "../../app/lib/local-state.ts";
+import { markRead } from "../../app/lib/local-state.ts";
 import { categoryName, dayOnly } from "../feed/card.tsx";
 import { spanLabel } from "../lib/dates.ts";
 import { outletName } from "../lib/outlet.ts";
@@ -15,7 +15,7 @@ import { ACTION } from "../parts/phone-actions.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { SECTION } from "../story/sections.ts";
 import { KeepRow } from "./keep.tsx";
-import { type EventLine, isRead, type LeadStep, type LeadStory, type Row } from "./model.ts";
+import type { EventLine, LeadStep, LeadStory, Row } from "./model.ts";
 import { readRow, rowMarks, Score } from "./rows.tsx";
 import { copyOf, useHomeView } from "./view.tsx";
 
@@ -29,9 +29,8 @@ export interface ToldLead {
 }
 
 /** `told` is null when the browser leaves out what the server led with: arrivals are held back while a withdrawal is read. */
-export function Lead({ row, told, line }: { row: Row; told: ToldLead | null; line: EventLine | undefined }) {
+export function Lead({ row, told, line, read }: { row: Row; told: ToldLead | null; line: EventLine | undefined; read: boolean }) {
   const { words, english, contentLang, locale, to, today, day, dayName } = useHomeView();
-  const read = isRead(row, useReadSet());
   const { item, anchor_at } = row.top;
   const copy = copyOf(item, english);
   const story = told?.story ?? null;

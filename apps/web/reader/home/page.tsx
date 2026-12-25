@@ -1,30 +1,34 @@
 // The home page put together (TASK-1043): the event that leads and the way it came, the picks as one row per event, the
 // days ahead, the news by country and the ranking. The list can be read in one go; what stands beside it on a wide
 // screen comes after its first two days on a phone. What the server reads for it is in read.server.ts.
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
-import { useReadSet } from "../../app/lib/local-state.ts";
+import { getReadIds } from "../../app/lib/local-state.ts";
 import { hrefWith, scopePath, withoutFilters } from "../feed/address.ts";
 import { DayList } from "../feed/days.tsx";
 import { categoryOf, FeedBar } from "../feed/filters.tsx";
 import type { GroupFilters } from "../feed/groups.tsx";
 import type { Locale } from "../i18n/locale.ts";
 import { tagLabel } from "../item/words.ts";
+import { useAsked } from "../lib/asked.ts";
+import { glide } from "../lib/motion.ts";
+import { isHydrated } from "../lib/restore.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Columns, STACK } from "../parts/columns.tsx";
 import { Link } from "../parts/link.tsx";
 import { Said, Switch } from "../parts/list.tsx";
-import { useHeldItems } from "../shell/ContentGuard.tsx";
+import { useAskedForNew, useHeldItems } from "../shell/ContentGuard.tsx";
 import { Icon } from "../shell/icons.tsx";
+import { useMending } from "../shell/Offline.tsx";
 import { Coming } from "./coming.tsx";
-import { HomeFilters, useAsked } from "./filters.tsx";
-import { Lead, LeadPath } from "./lead.tsx";
+import { HomeFilters } from "./filters.tsx";
+import { Lead, LeadPath, type ToldLead } from "./lead.tsx";
 import { usePicks } from "./list.ts";
 import { LocalNews } from "./local.tsx";
-import { type Block, blocksOf, isRead, leadOf, type Row, rowKey, rowsOf, unfinishedDay } from "./model.ts";
+import { type Block, blocksOf, isRead, leadOf, type Row, rowKey, rowsOf, stillLeads, unfinishedDay } from "./model.ts";
 import { Places } from "./places.tsx";
 import type { HomeData } from "./read.server.ts";
-import { DayBlock, ListEnd } from "./rows.tsx";
+import { Counted, DayBlock, ListEnd } from "./rows.tsx";
 import { Trending } from "./trending.tsx";
 import { HomeViewProvider, useHomeView } from "./view.tsx";
 
@@ -64,40 +68,86 @@ function Beside({ data, path }: { data: HomeData; path?: ReactNode }) {
 const OPENING_DAYS = 2;
 
 type ListData = HomeData & { list: NonNullable<HomeData["list"]> };
+
+/** How long what led the page when the reader came goes on leading it, whatever comes in: about as long as a visit. */
+const VISIT_MS = 30 * 60_000;
+/** What leads the page the reader is on, or comes back to. */
+let led: { page: string; list: ListData["list"]; asked: number; row: Row; told: ToldLead | null; at: number } | null = null;
+/**
+ * The event that leads stays while it is being read: a better one that comes by itself stands in its day's list until the
+ * next visit, or until the reader asks for what is new.
+ */
+function useLead(rows: readonly Row[], { list, unfiltered }: ListData, settled: boolean): { lead: Row | null; told: ToldLead | null } {
+  const { key } = useLocation();
+  const asked = useAskedForNew();
+  const same = led?.list === list;
+  const kept = led?.page === key && (same || (led.asked === asked && Date.now() - led.at < VISIT_MS)) ? led : null;
+  const held = kept && stillLeads(rows, kept.row);
+  const lead = unfiltered ? (held ?? leadOf(rows, list.since)) : null;
+  const told = lead && (list.lead?.key === rowKey(lead) ? list.lead : held ? kept.told : null);
+  useEffect(() => {
+    if (lead && settled) led = { page: key, list, asked: same ? led!.asked : asked, row: lead, told, at: held ? kept.at : Date.now() };
+  });
+  return { lead, told };
+}
+
+/**
+ * What had been read when the reader came to the page, or came back to it: a title pressed just now does not change under
+ * the finger. `look` takes in what has been read since.
+ */
+function useReadBefore(area: RefObject<Element | null>): { read: ReadonlySet<string>; look: () => void } {
+  const [read, setRead] = useState<ReadonlySet<string>>(() => new Set(isHydrated() ? getReadIds() : []));
+  useEffect(() => {
+    const look = () => setRead(new Set(getReadIds()));
+    look();
+    const back = () => document.visibilityState === "visible" && glide(area.current, look);
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [area]);
+  return { read, look: () => setRead(new Set(getReadIds())) };
+}
+
 function PicksPage({ data }: { data: ListData }) {
   const { list, filters, unfiltered, today } = data;
   const { words, feed, day, dayName, to } = useHomeView();
   const { search } = useLocation();
   const picks = usePicks({ initial: list.timeline, quoted: list.quoted, events: list.events, filters, today });
   const held = useHeldItems();
-  const { cards, dayCounts, more, events, choices, fresh } = picks;
+  const { cards, dayCounts, more, events, choices } = picks;
+  const area = useRef<HTMLDivElement>(null);
+  const { read, look } = useReadBefore(area);
+  const skipped = choices.unreadOnly ? read : null;
 
-  // What was read when the switch was turned: a row opened since stays under the finger until the reader comes back.
-  const read = useReadSet();
-  const latestRead = useRef(read);
-  latestRead.current = read;
-  const skipped = useMemo(() => (choices.unreadOnly ? latestRead.current : null), [choices.unreadOnly]);
+  // Another choice is another list: nothing of the last one goes over to it. Its rows are here once `picks` has settled.
+  const choice = useRef("");
+  if (picks.settled) choice.current = [filters.category, filters.tag, filters.jurisdiction].join();
 
-  const { lead, blocks, rows } = useMemo(() => {
+  const { rows, waits } = useMemo(() => {
     const allowed = held ? cards.filter((card) => held.has(card.item.id)) : cards;
-    const rows = rowsOf(allowed, events);
-    const lead = unfiltered ? leadOf(rows, list.since) : null;
-    const waits = unfinishedDay(allowed, dayCounts, more);
-    const blocks = blocksOf(rows, { lead, shows: (row) => row.day !== waits && !(skipped && isRead(row, skipped)) });
-    return { lead, blocks, rows };
-  }, [cards, held, events, unfiltered, list.since, dayCounts, more, skipped]);
+    return { rows: rowsOf(allowed, events), waits: unfinishedDay(allowed, dayCounts, more) };
+  }, [cards, held, events, dayCounts, more]);
+  const { lead, told } = useLead(rows, data, picks.settled);
+  const leading = lead && rowKey(lead);
+  const blocks = useMemo(
+    () => blocksOf(rows, { leading, shows: (row) => row.day !== waits && !(skipped && isRead(row, skipped)) }),
+    [rows, leading, waits, skipped],
+  );
 
   const groupFilters = useMemo<GroupFilters>(() => ({ ...filters, scope: "selected", from: list.groupFrom }), [filters, list.groupFrom]);
-  let order = 0;
-  /** A row that came with the last page fades in after the one above it. */
-  const delayOf = (row: Row) => (row.cards.every((card) => fresh.has(card.key)) ? Math.min(order++, 10) * 40 : null);
-  const headOf = ({ day: date, rows: shown }: Block): { title: string; note: ReactNode } => {
-    if (date === today && lead?.day === today) return { title: words.restOfToday(shown.length), note: null };
+  const headOf = ({ day: date, rows: shown }: Block): { title: ReactNode; note: ReactNode } => {
+    if (date === today && lead?.day === today) return { title: <Counted n={shown.length} say={words.restOfToday} />, note: null };
     const name = dayName(date),
       label = day(date);
     // A day the reader knows by name needs no weekday, and one that has none no second date.
     const which = name === label ? feed.weekdays.split(",")[new Date(`${date}T12:00:00+08:00`).getUTCDay()] : label;
-    return { title: name, note: `${which} · ${words.events(shown.length)}` };
+    return {
+      title: name,
+      note: (
+        <>
+          {which} · <Counted n={shown.length} say={words.events} />
+        </>
+      ),
+    };
   };
   const quiet = unfiltered && rows.length > 0 && !rows.some((row) => row.day === today);
   const switches = rows.length > 1 || choices.unreadOnly;
@@ -110,78 +160,84 @@ function PicksPage({ data }: { data: ListData }) {
       picks={picks}
       filters={groupFilters}
       isRead={(row) => isRead(row, read)}
-      delayOf={delayOf}
     />
   );
 
   const opening = blocks.slice(0, quiet ? OPENING_DAYS - 1 : OPENING_DAYS);
-  const told = lead && list.lead?.key === rowKey(lead) ? list.lead : null;
   const params = new URLSearchParams(search);
   const seeAll = (
     <Link to={to(scopePath("/all", params))} className={TEXT_BUTTON}>
       {words.seeAll} <Icon name="chevronRight" size={16} />
     </Link>
   );
+  // What the switch leaves out goes, what stays closes up, and back again.
+  const setUnreadOnly = (on: boolean) =>
+    glide(area.current, () => {
+      look();
+      picks.setUnreadOnly(on);
+    });
   return (
-    <Columns
-      lead={lead && <Lead row={lead} told={told} line={lead.event ? events.lines[lead.event] : undefined} />}
-      beside={<Beside data={data} path={told?.story && lead?.event ? <LeadPath story={told.story} path={to(`/story/${lead.event}`)} /> : undefined} />}
-      first={
-        rows.length === 0 ? (
-          <div className="mb-7 lg:mb-9">
-            {unfiltered ? (
-              <Said title={words.none} action={seeAll}>
-                {words.noneText}
-              </Said>
-            ) : (
-              <Said
-                title={words.noneHere}
-                action={
-                  <>
-                    {seeAll}
-                    <Link to={to(withoutFilters("/", params))} className={TEXT_BUTTON}>
-                      {feed.clearAll}
-                    </Link>
-                  </>
-                }
-              >
-                {words.noneHereText}
-              </Said>
-            )}
-          </div>
-        ) : (
+    <div key={choice.current} ref={area} className="relative">
+      <Columns
+        lead={lead && <Lead row={lead} told={told} line={lead.event ? events.lines[lead.event] : undefined} read={isRead(lead, read)} />}
+        beside={<Beside data={data} path={told?.story && lead?.event ? <LeadPath story={told.story} path={to(`/story/${lead.event}`)} /> : undefined} />}
+        first={
+          rows.length === 0 ? (
+            <div className="mb-7 lg:mb-9">
+              {unfiltered ? (
+                <Said title={words.none} action={seeAll}>
+                  {words.noneText}
+                </Said>
+              ) : (
+                <Said
+                  title={words.noneHere}
+                  action={
+                    <>
+                      {seeAll}
+                      <Link to={to(withoutFilters("/", params))} className={TEXT_BUTTON}>
+                        {feed.clearAll}
+                      </Link>
+                    </>
+                  }
+                >
+                  {words.noneHereText}
+                </Said>
+              )}
+            </div>
+          ) : (
+            <>
+              {switches && (
+                <div data-glide="unread" className="absolute right-0 top-0 z-30 noscript:hidden">
+                  <Switch label={words.unreadOnly} on={choices.unreadOnly} onChange={setUnreadOnly} />
+                </div>
+              )}
+              {quiet && (
+                <section aria-labelledby="today" data-glide="today" className="mb-7 lg:mb-9">
+                  <h2 id="today" className="flex min-h-12 items-center gap-x-3 pb-1 text-[22px] font-bold leading-7 text-ink">
+                    {words.today}
+                    <span className="num text-[15px] font-normal leading-[22px] text-ink-3">{day(today)}</span>
+                  </h2>
+                  <Said title={words.noneToday}>{words.noneTodayText}</Said>
+                </section>
+              )}
+              {choices.unreadOnly && blocks.length === 0 && (
+                <div key={more ? "some" : "all"} data-glide="read" className={`fade-in mb-7 lg:mb-9 ${quiet ? "" : "pt-14"}`}>
+                  <Said title={more ? words.allRead : words.noneUnread}>{more ? words.allReadText : words.noneUnreadText}</Said>
+                </div>
+              )}
+              {opening.map(draw)}
+            </>
+          )
+        }
+        older={
           <>
-            {switches && (
-              <div className="absolute right-0 top-0 z-30 noscript:hidden">
-                <Switch label={words.unreadOnly} on={choices.unreadOnly} onChange={picks.setUnreadOnly} />
-              </div>
-            )}
-            {quiet && (
-              <section aria-labelledby="today" className="mb-7 lg:mb-9">
-                <h2 id="today" className="flex min-h-12 items-center gap-x-3 pb-1 text-[22px] font-bold leading-7 text-ink">
-                  {words.today}
-                  <span className="num text-[15px] font-normal leading-[22px] text-ink-3">{day(today)}</span>
-                </h2>
-                <Said title={words.noneToday}>{words.noneTodayText}</Said>
-              </section>
-            )}
-            {choices.unreadOnly && blocks.length === 0 && !picks.loading && (
-              <div className={`mb-7 lg:mb-9 ${quiet ? "" : "pt-14"}`}>
-                <Said title={more ? words.allRead : words.noneUnread}>{more ? words.allReadText : words.noneUnreadText}</Said>
-              </div>
-            )}
-            {opening.map(draw)}
+            {blocks.slice(opening.length).map(draw)}
+            <div ref={picks.sentinel} aria-hidden="true" />
+            <ListEnd picks={picks} />
           </>
-        )
-      }
-      older={
-        <>
-          {blocks.slice(opening.length).map(draw)}
-          <div ref={picks.sentinel} aria-hidden="true" />
-          <ListEnd picks={picks} />
-        </>
-      }
-    />
+        }
+      />
+    </div>
   );
 }
 
@@ -221,6 +277,7 @@ function Latest({ data, latest }: { data: HomeData; latest: NonNullable<HomeData
 function NoList({ data }: { data: HomeData }) {
   const { words, to } = useHomeView();
   const { pathname, search } = useLocation();
+  const { busy, again } = useMending(data.failed);
   return (
     <Columns
       beside={<Beside data={data} />}
@@ -232,8 +289,16 @@ function NoList({ data }: { data: HomeData }) {
               title={words.listFailed}
               action={
                 <>
-                  {/* The same address read afresh: it works before the page's scripts do. */}
-                  <a href={pathname + search} className={TEXT_BUTTON}>
+                  {/* The same address, so that it works before the page's scripts do. */}
+                  <a
+                    href={pathname + search}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      again();
+                    }}
+                    data-waiting={busy}
+                    className={`${TEXT_BUTTON} waiting`}
+                  >
                     {words.retry}
                   </a>
                   <Link to={to(hrefWith("/all", new URLSearchParams(search), {}))} className={TEXT_BUTTON}>

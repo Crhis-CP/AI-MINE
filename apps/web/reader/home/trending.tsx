@@ -4,7 +4,7 @@ import { type HotEntry, hotPath, rankColor, TrendMark } from "../feed/hot.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { Aside } from "./coming.tsx";
+import { Aside, ROW_LINK } from "./coming.tsx";
 import { useHomeView } from "./view.tsx";
 
 export function Trending({ entries }: { entries: HotEntry[] }) {
@@ -26,7 +26,7 @@ export function Trending({ entries }: { entries: HotEntry[] }) {
         <ol className="mt-1.5">
           {entries.map((entry, i) => (
             <li key={entry.rank}>
-              <IntentLink to={to(hotPath(entry))} className="group grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3.5 py-[9px]">
+              <IntentLink to={to(hotPath(entry))} className={`${ROW_LINK} group grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3.5 py-[9px]`}>
                 <span className={`num text-center text-[17px] font-bold leading-6 ${rankColor(i)}`}>{entry.rank}</span>
                 <span lang={contentLang} className="text-pretty text-[15px] font-semibold leading-[22px] text-ink transition-colors group-hover:text-accent">
                   {entry.title}
