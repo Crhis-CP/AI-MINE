@@ -119,7 +119,13 @@ export function Swap({ id, roll = false, className = "", children }: { id: strin
   const left = useRef<HTMLSpanElement>(null);
   const room = useRef<Animation>(null);
   const last = useRef<ReactNode>(children);
-  const [shown, setShown] = useState<{ id: string | number; old: ReactNode; up: boolean; turn: number; quiet: boolean }>({ id, old: null, up: true, turn: 0, quiet: true });
+  const [shown, setShown] = useState<{ id: string | number; old: ReactNode; up: boolean; turn: number; quiet: boolean }>({
+    id,
+    old: null,
+    up: true,
+    turn: 0,
+    quiet: true,
+  });
   if (shown.id !== id) setShown({ id, old: last.current, up: !(id < shown.id), turn: shown.turn + 1, quiet: still() });
   useLayoutEffect(() => {
     if (!shown.turn) return;

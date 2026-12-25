@@ -2,6 +2,7 @@
 // a link that someone sent, the page has nothing before it; the button then leads into its section, and names it.
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
+import { useEntrance } from "../../app/lib/hydration.ts";
 import { localeOf, localizedPath, navLabel, wordsFor } from "../i18n/locale.ts";
 import { cameFromSite, useBack } from "../lib/back.ts";
 import { Icon } from "../shell/icons.tsx";
@@ -14,7 +15,8 @@ export function BackButton({ to, name, className = "" }: { to: string; name?: st
   const locale = localeOf(useLocation().pathname);
   const parent = localizedPath(to, locale);
   const back = useBack(parent);
-  const [came, setCame] = useState(true);
+  // A page met as a document of its own was, as a rule, opened from outside; its first sight says so already.
+  const [came, setCame] = useState(useEntrance());
   useEffect(() => setCame(cameFromSite()), []);
   return (
     <Link

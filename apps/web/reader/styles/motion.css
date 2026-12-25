@@ -289,7 +289,7 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
 }
 
 /* What is about to be replaced steps back, unless its successor is here at once. */
-.waiting {
+.waiting:not(.press) {
   transition: opacity var(--move) ease;
 }
 .waiting[data-waiting="true"] {
