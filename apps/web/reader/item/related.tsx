@@ -142,7 +142,9 @@ function OtherReports({
   const readSet = useReadSet();
   const [open, setOpen] = useKept(`${path} open`, false);
   const [list, setList] = useKept<{ reports: Report[] | null; next: string | null }>(path, { reports: null, next: null });
+  // Kept whole: the same list stands under every report of the group, and each leaves itself out.
   const { reports, next } = list;
+  const others = reports?.filter((report) => report.id !== own);
   const panel = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLUListElement>(null);
   const { busy, failed, read } = useReading(async () => {
@@ -156,10 +158,10 @@ function OtherReports({
     }
     const { body } = answer;
     if (!body) throw new Error(String(answer.status));
-    const added = body.reports.filter((other) => other.id !== own);
     const before = from ? (reports ?? []) : [];
-    bring(panel.current, () => grow(box.current, () => setList({ reports: [...before, ...added], next: body.next_cursor })));
-    if (before.length) for (const row of [...(box.current?.children ?? [])].slice(before.length)) appear(row);
+    const shown = before.length ? (box.current?.children.length ?? 0) : 0;
+    bring(panel.current, () => grow(box.current, () => setList({ reports: [...before, ...body.reports], next: body.next_cursor })));
+    if (shown) for (const row of [...(box.current?.children ?? [])].slice(shown)) appear(row);
   }, open);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once, as it opens.
   useEffect(() => {
@@ -178,10 +180,10 @@ function OtherReports({
       </button>
       <Collapse open={open}>
         <div ref={panel} className="rounded-control bg-bg-sunk px-3 py-1 dark:bg-bg-muted/60">
-          <Settle id={reports ? "list" : failed ? "failed" : "coming"}>
-            {reports ? (
+          <Settle id={others ? "list" : failed ? "failed" : "coming"}>
+            {others ? (
               <ul ref={box} className="fade-in divide-y divide-line-soft">
-                {reports.map((other) => (
+                {others.map((other) => (
                   <OtherReport key={other.id} report={other} read={readSet.has(other.id)} words={words} locale={locale} />
                 ))}
               </ul>

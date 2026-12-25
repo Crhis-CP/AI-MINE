@@ -233,7 +233,6 @@ export function ContentGuard({ children }: { children: ReactNode }) {
         if (!result.ok) throw new Error("version unavailable");
         const now = versionsIn(await result.json());
         if (controller.signal.aborted) return;
-        fails.current = 0;
         const previous = seen.current;
         if (!previous) {
           const first = seed.current;
@@ -244,6 +243,7 @@ export function ContentGuard({ children }: { children: ReactNode }) {
             if (controller.signal.aborted) return;
           }
           seen.current = now;
+          fails.current = 0;
           setStatus("idle");
           return;
         }
@@ -289,6 +289,8 @@ export function ContentGuard({ children }: { children: ReactNode }) {
           else setArrivalsAbove(true);
           if (controller.signal.aborted) return;
         }
+        // Not before all of it is answered: what stands on the page may be the very thing that could not be asked about.
+        fails.current = 0;
         setStatus(removed.current > 0 ? "notice" : "idle");
       } catch {
         // Without a network the line that says so is there already (shell/Offline.tsx).

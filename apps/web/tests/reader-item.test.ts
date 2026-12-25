@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { type Browser, chromium, type Page } from "@playwright/test";
+import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { V3ItemDetail } from "@amp/contracts/http/v3";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { headOf } from "./head.ts";
@@ -415,6 +415,24 @@ test("a report without a guide shows the source's excerpt in its place, as the s
   assert.match(await page.locator("article").innerText(), new RegExp(`Passages from the original\\s+${excerpt}`));
   assert.doesNotMatch(await page.locator("article").innerText(), /AI summary/);
   await page.close();
+});
+
+test("each report of a group lists the others, also when the next one is opened from that list", async (t) => {
+  // The other report of the group, as an article of its own.
+  const other = JSON.parse(JSON.stringify(answers.get("fx-translated")).replaceAll("fx-translated", "fx-other")) as Answers;
+  answers.set("fx-other", other);
+  const page = await browser.newPage();
+  t.after(async () => {
+    answers.delete("fx-other");
+    await page.close();
+  });
+  await open(page, `${web.origin}/items/fx-translated`);
+  const list = page.locator("article div:has(> button[aria-expanded]) li");
+  await expect(list).toHaveText([/fx-other/]);
+  await list.getByRole("link").first().click();
+  await page.waitForURL(/fx-other$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/fx-other/);
+  await expect(list).toHaveText([/fx-translated/]);
 });
 
 test("an unknown article answers 404 with the shell", async () => {

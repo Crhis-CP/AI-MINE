@@ -217,6 +217,37 @@ test("country cards join the existing withdrawal guard and remove a withdrawn ti
   }
 });
 
+test("what cannot be asked whether it still stands is said after three tries, and taken back once it can", async () => {
+  const { context, page } = await open();
+  let version = "1",
+    answered = false;
+  const asks = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  try {
+    await page.route("**/api/site/content-version", (route) => route.fulfill({ json: { version: "1", withdrawalVersion: version } }));
+    let asked = 0;
+    await page.route("**/api/site/items/availability?**", (route) => {
+      asked++;
+      return answered ? route.continue() : route.fulfill({ status: 503, json: { code: "unavailable" } });
+    });
+    await page.reload({ waitUntil: "networkidle" });
+    version = "2";
+    const line = page.getByRole("status").filter({ hasText: "暂时无法确认最新内容" });
+    for (const nth of [1, 2, 3]) {
+      await expect(line).toHaveCount(0);
+      await asks();
+      await expect.poll(() => asked).toBe(nth);
+      await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
+    }
+    await expect(line).toBeVisible();
+    await expect(page.locator("[data-item-id]")).toHaveCount(6);
+    answered = true;
+    await page.getByRole("button", { name: "重试", exact: true }).click();
+    await expect(line).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
 test("optional counts and policies can fail independently; unknown is never printed as zero", async () => {
   const { context, page } = await open();
   try {
