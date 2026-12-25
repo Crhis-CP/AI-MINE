@@ -312,10 +312,8 @@ export async function itemFeed(kind: ItemFeedKind, category: CategoryFilterKey |
 }
 
 export async function dailyFeed(): Promise<string> {
-  const index = await reportIndex("daily");
-  const rows = index.rows.slice(0, 30);
+  const { rows, gone } = await reportIndex("daily", 30);
   const m = FEEDS.daily;
-  const gone = index.gone;
   const items = rows.map((r) => {
     const url = dailyUrl(r.key);
     const lead = reportHeadline(r.content, "daily", gone);
