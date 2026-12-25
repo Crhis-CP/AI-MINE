@@ -53,6 +53,11 @@ export function useToast(standing: Line | null = null): [ReactNode, Say] {
     const timer = setTimeout(() => setSaid(null), said.action ? 6000 : said.alert || said.text.length > 12 ? 3600 : 1800);
     return () => clearTimeout(timer);
   }, [said, resting]);
+  // What cannot wait does not wait for a sentence to end.
+  const urgent = standing?.alert ? `${standing.turn} ${standing.text}` : null;
+  useEffect(() => {
+    if (urgent) setSaid(null);
+  }, [urgent]);
   const say = useCallback<Say>((text, more) => {
     const action = more?.action;
     setSaid({

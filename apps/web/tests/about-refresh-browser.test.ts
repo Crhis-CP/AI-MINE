@@ -160,7 +160,7 @@ test("about refreshes while visible, resumes on focus and recovers from honest f
   // An empty site: zeros as published, and no made-up source names or picks.
   unavailable = false;
   count = 0;
-  await failed.getByRole("button", { name: "重试", exact: true }).click();
+  await failed.getByRole("link", { name: "重试", exact: true }).click();
   await expect(failed).toHaveCount(0);
   await expect(source).toHaveText("0");
   await expect(about.locator("[data-about-picks]"), "no picks are made up for an empty site").toHaveCount(0);

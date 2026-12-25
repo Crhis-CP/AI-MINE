@@ -44,14 +44,26 @@ test("no page has a curve or a length of its own", () => {
   assert.deepEqual(saying(/\b(transition|animation)(-duration)?:.*[1-9]\d*m?s\b/, own), [], "use --quick, --leave, --move or --sheet");
 });
 
+/** What each opening tag in `text` says between its name and its end; a `>` inside braces is not its end. */
+function tags(text: string, names: string): Array<[tag: string, said: string]> {
+  return [...text.matchAll(new RegExp(`<(${names})\\b`, "g"))].map((found) => {
+    let [depth, end] = [0, found.index];
+    for (; end < text.length && !(text[end] === ">" && !depth); end++) depth += { "{": 1, "}": -1 }[text[end]!] ?? 0;
+    return [found[1]!, text.slice(found.index, end)];
+  });
+}
+
 test("what is pressed answers in the one way: a page does not say how its links and buttons change", () => {
   // `transition-colors` on one of them would take the answer to a press away with it (styles/motion.css, 1).
+  const own = /\btransition(-\w+)?\b/;
+  const example = "<button onClick={() => { a({ b: 1 }); }} className={`x transition-colors`}>";
+  assert.ok(own.test(tags(example, "button")[0]![1]));
   const pressed = files
     .filter(({ name }) => name.endsWith(".tsx"))
     .flatMap(({ name, text }) =>
-      [...text.matchAll(/<(a|button|summary|label|Link|IntentLink)\b((?:[^>"`{]|"[^"]*"|`[^`]*`|=>|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)]
-        .filter(([, , said]) => /\btransition(-\w+)?\b/.test(said!))
-        .map(([, tag]) => `${name} <${tag}>`),
+      tags(text, "a|button|summary|label|Link|IntentLink")
+        .filter(([, said]) => own.test(said))
+        .map(([tag]) => `${name} <${tag}>`),
     );
   assert.deepEqual(pressed, [], "leave it to the base styles, or use `press`, `press-row`");
 });
@@ -73,7 +85,7 @@ test("one way to go from page to page, and one to go to a place on it", () => {
 
 test("whoever asks for less motion gets none: every movement by script asks first", () => {
   // Each of these either asks still() itself or goes through a helper of lib/motion.ts that does.
-  const unasked = files.filter(({ text }) => /\.animate\(/.test(text) && !/\bstill\(\)|\bopenTo\(/.test(text)).map(({ name }) => name);
+  const unasked = files.filter(({ text }) => /\.animate\(/.test(text) && !/\b(still|lessMotion)\(\)|\bopenTo\(/.test(text)).map(({ name }) => name);
   assert.deepEqual(unasked, []);
   const sideways = files.filter(({ text }) => /"smooth"/.test(text) && !/\bstill\(\)/.test(text)).map(({ name }) => name);
   assert.deepEqual(sideways, []);

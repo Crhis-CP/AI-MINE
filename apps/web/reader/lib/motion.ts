@@ -7,8 +7,10 @@ export const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 /** In milliseconds: a colour, an icon or a word changing where it is; something leaving; something moving or opening; a sheet coming up. */
 export const TIME = { quick: 160, leave: 180, move: 260, sheet: 360 } as const;
 
-/** Whether nothing is to move: the reader asked for less motion, or the page is only just being put together (lib/early.ts). */
-export const still = (): boolean => "settling" in document.documentElement.dataset || matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Whether the reader asks the system for less motion. */
+export const lessMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Whether nothing is to move just now: that, or the page is only being put together (lib/early.ts). It is asked at each movement, never once for all. */
+export const still = (): boolean => "settling" in document.documentElement.dataset || lessMotion();
 
 /** What has just come, or come back in another form, fades in where it stands. */
 export function appear(el: Element | null | undefined, from = 0, duration: number = TIME.quick): void {

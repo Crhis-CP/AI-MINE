@@ -502,7 +502,7 @@ test("a quiet day, a site with nothing yet, and reads that fail each show what t
         assert.ok(failed.includes(words.statsUnavailable) && failed.includes(flat(INFORMATION.about!)) && failed.includes(INFORMATION.contactEmail!), failed);
         assert.equal(await page.locator("[data-figure], [data-about-hours], [data-about-picks], [data-about-tracking], [data-flow]").count(), 0);
         state.stats = FULL;
-        await page.getByRole("button", { name: wordsFor(locale).retry, exact: true }).click();
+        await page.getByRole("link", { name: wordsFor(locale).retry, exact: true }).click();
         await expect.poll(() => page.locator("[data-figure]").count()).toBe(4);
         assert.equal(await page.locator("[data-about-unavailable]").count(), 0);
 

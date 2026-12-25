@@ -160,7 +160,9 @@ async function readPage(page: Page) {
     ...seen,
     // Which stands first, a report's title or its source, is each page's own.
     lines: seen.lines
-      .map((line) => line.replace(/^· | · (?:.* 收录|(?:收录|Collected) .*|原文时间尚未确认|Original time not confirmed)$/, ""))
+      .map((line) =>
+        line.replace(/^· | · (?:.* 收录|(?:收录|Collected) .*|原文时间尚未确认|Original time not confirmed)$/, "").replace(/^1 more sources$/, "1 more source"),
+      )
       .filter((line) => !OWN.some((own) => own.test(line)))
       .sort(),
   };

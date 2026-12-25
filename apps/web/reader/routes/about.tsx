@@ -336,9 +336,9 @@ function Picks({ latest, words, locale }: { latest: NonNullable<SiteStats["lates
   const step = useRef(go);
   step.current = go;
   useEffect(() => {
-    if (held || byHand || total <= SHOWN || still()) return;
+    if (held || byHand || total <= SHOWN) return;
     const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible" || box.current!.closest("[data-unseen]")) return;
+      if (still() || document.visibilityState !== "visible" || box.current!.closest("[data-unseen]")) return;
       step.current(news.current ? 0 : (Math.round(box.current!.scrollTop / ROW) % total) + 1);
       news.current = false;
     }, 4000);

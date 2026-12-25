@@ -1,7 +1,7 @@
 // Moving through a page. What is near is scrolled to, so the reader sees where it is; what is far is gone to at once and
 // only the last stretch is seen, because a page rushing past says nothing. With less motion, all of it is at once.
 import { useEffect, useRef, useState } from "react";
-import { appear, still, TIME } from "./motion.ts";
+import { appear, lessMotion, still, TIME } from "./motion.ts";
 import { blocks } from "./way.ts";
 
 const FAR = 1.5;
@@ -49,7 +49,7 @@ export function goTo(target: Element | Range, { center = false }: { center?: boo
 
 /** Tints for a moment what the reader was led to: a page's end holds several short parts, and any could be meant. */
 export function point(element: Element): void {
-  if (still()) return;
+  if (lessMotion()) return;
   // It fades to the colour the element has itself: a card is not seen through on the way.
   element.animate([{ backgroundColor: "var(--accent-soft)", offset: 0 }], {
     duration: 900,

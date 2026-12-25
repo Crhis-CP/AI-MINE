@@ -493,7 +493,7 @@ test("a failed read, an empty directory, a project group, picks as the basis and
       await page.waitForTimeout(300);
       assert.equal(state.asked, asked, "a failed read is not asked again at once");
       state.mode = "ok";
-      const retry = page.getByRole("button", { name: wordsFor(locale).retry });
+      const retry = page.getByRole("link", { name: wordsFor(locale).retry });
       if (locale === "zh") await retry.click();
       else assert.equal(await retry.count(), 1);
       await expect.poll(() => shown(page), { timeout: 8000 }).toEqual(everything());

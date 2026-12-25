@@ -801,7 +801,7 @@ test("no prices yet, and prices that cannot be read, each say so and leave a way
         assert.ok(!failed.includes("合成"), "nothing is shown as a price when none was read");
         // The way on reads them again where the reader is.
         state.scenario = "prices";
-        await page.getByRole("button", { name: wordsFor(locale).retry, exact: true }).click();
+        await page.getByRole("link", { name: wordsFor(locale).retry, exact: true }).click();
         await page.locator("[data-metal-list]").waitFor();
         assert.equal(new URL(page.url()).pathname, path);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

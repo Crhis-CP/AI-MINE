@@ -299,7 +299,9 @@ for (const width of [1440, 390])
         await backup.click();
         assert.ok((await textOf(page, "[data-saved-device] [role=menu]")).includes(words.moveHint));
         assert.equal(await page.locator("[data-saved-count]").count(), 0);
-        for (const button of await page.locator("[data-saved-device] button").all()) assert.ok((await button.boundingBox())!.height >= 44);
+        // As tall as it is laid out: the menu is still growing out of its button.
+        for (const button of await page.locator("[data-saved-device] button").all())
+          assert.ok((await button.evaluate((el: HTMLElement) => el.offsetHeight)) >= 44);
         await page.keyboard.press("Escape");
         assert.equal(await backup.getAttribute("aria-expanded"), "false");
 
