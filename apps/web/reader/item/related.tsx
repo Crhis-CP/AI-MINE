@@ -13,7 +13,7 @@ import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink, Link } from "../parts/link.tsx";
 import { Collapse, Settle } from "../parts/motion.tsx";
-import { OtherReport, type Report } from "../parts/other-report.tsx";
+import { bring, OtherReport, type Report } from "../parts/other-report.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { useRetrying } from "../shell/Offline.tsx";
 import { dayOf, momentOf } from "./when.ts";
@@ -143,6 +143,7 @@ function OtherReports({
   const [open, setOpen] = useKept(`${path} open`, false);
   const [list, setList] = useKept<{ reports: Report[] | null; next: string | null }>(path, { reports: null, next: null });
   const { reports, next } = list;
+  const panel = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLUListElement>(null);
   const { busy, failed, read } = useReading(async () => {
     const page = (cursor: string | null) => readV3(cursor ? `${path}?${new URLSearchParams({ cursor })}` : path, (shapes) => shapes.V3GroupReports);
@@ -157,12 +158,8 @@ function OtherReports({
     if (!body) throw new Error(String(answer.status));
     const added = body.reports.filter((other) => other.id !== own);
     const before = from ? (reports ?? []) : [];
-    if (!before.length) return setList({ reports: added, next: body.next_cursor });
-    grow(box.current, () => setList({ reports: [...before, ...added], next: body.next_cursor }));
-    const rowsNow = [...(box.current?.children ?? [])].slice(before.length);
-    for (const row of rowsNow) appear(row);
-    // The keyboard goes on with the first of them; the page itself does not move.
-    rowsNow[0]?.querySelector("a")?.focus({ preventScroll: true });
+    bring(panel.current, () => grow(box.current, () => setList({ reports: [...before, ...added], next: body.next_cursor })));
+    if (before.length) for (const row of [...(box.current?.children ?? [])].slice(before.length)) appear(row);
   }, open);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once, as it opens.
   useEffect(() => {
@@ -180,7 +177,7 @@ function OtherReports({
         <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
       </button>
       <Collapse open={open}>
-        <div className="rounded-control bg-bg-sunk px-3 py-1 dark:bg-bg-muted/60">
+        <div ref={panel} className="rounded-control bg-bg-sunk px-3 py-1 dark:bg-bg-muted/60">
           <Settle id={reports ? "list" : failed ? "failed" : "coming"}>
             {reports ? (
               <ul ref={box} className="fade-in divide-y divide-line-soft">
@@ -280,7 +277,7 @@ function Followups({ item, story, words, locale }: Shown & { story: string }) {
   const { busy, failed, read } = useReading(async () => {
     const { body, status } = await readV3(`/api/v3/stories/${encodeURIComponent(story)}/followups`, (shapes) => shapes.V3StoryFollowups);
     if (!body) throw new Error(String(status));
-    setItems(body.items.filter((d) => d.item.id !== item.id && d.fact_id !== item.fact_group?.id));
+    bring(anchor.current, () => setItems(body.items.filter((d) => d.item.id !== item.id && d.fact_id !== item.fact_group?.id)));
   }, true);
   const anchor = useRef<HTMLElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the reader comes near.

@@ -3,7 +3,7 @@
 // ("N 条进展"). The browser reads them from the public v3 lists (TASK-0798, TASK-0905) with the list's filters,
 // each list only the filters it applies (v3 refuses the others). Each loads on first open and pages on demand; on the way
 // back from an article it stands as it was left, and is read again behind that.
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import type { z } from "zod";
 import type { V3StoryDevelopments } from "@amp/contracts/http/v3";
 import { newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
@@ -15,7 +15,7 @@ import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
 import { Collapse, Settle } from "../parts/motion.tsx";
-import { OtherReport, type Report } from "../parts/other-report.tsx";
+import { bring, OtherReport, type Report } from "../parts/other-report.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { useRetrying } from "../shell/Offline.tsx";
 import type { Card } from "./card.tsx";
@@ -51,13 +51,19 @@ type ReadPage<T> = (body: unknown, shapes: V3Shapes) => { items: T[]; next: stri
 type Paged<T> = { loading: boolean; items: T[]; error: boolean; next: string | null; loaded: boolean };
 const EMPTY = { loading: false, items: [], error: false, next: null, loaded: false };
 
+/** Counts what has been opened, on any card. */
+let turns = 0;
+
 /**
  * Whether one group is open, and what it holds. One list at a time: when the filters change, earlier pages and late
  * responses of the old list are dropped.
  */
 function useGroup<T>(name: string, url: (cursor: string | null) => string, read: ReadPage<T>) {
   const scope = url(null);
-  const [open, setOpen] = useEntryState(`${name} open`, false);
+  /** The turn it was opened at, less than nothing once it is folded. */
+  const [turn, setTurn] = useEntryState(`${name} open`, 0);
+  const open = turn > 0;
+  const panel = useRef<HTMLDivElement>(null);
   const [kept, keep] = useEntryState<Paged<T> & { scope: string }>(name, { ...EMPTY, scope });
   const state = kept.scope === scope ? kept : { ...EMPTY, scope };
   const now = useRef(state);
@@ -97,7 +103,9 @@ function useGroup<T>(name: string, url: (cursor: string | null) => string, read:
       const { items, next } = read(await res.json(), shapes);
       const had = now.current.items;
       const same = again && items.length > 0 && JSON.stringify(items) === JSON.stringify(had.slice(0, items.length));
-      change({ loading: false, error: false, loaded: true, ...(same ? {} : { items: cursor ? [...had, ...items] : items, next }) });
+      const show = () => change({ loading: false, error: false, loaded: true, ...(same ? {} : { items: cursor ? [...had, ...items] : items, next }) });
+      if (again) show();
+      else bring(panel.current, show);
     } catch {
       // That it could not be read is so until it has been.
       if (!again) change({ loading: false, error: true });
@@ -115,7 +123,15 @@ function useGroup<T>(name: string, url: (cursor: string | null) => string, read:
     if (open && state.loaded) void load(true);
   }, []);
   useRetrying(open && state.error, () => void load());
-  return { open, toggle: () => setOpen(!open), state, more: () => void load() };
+  return {
+    open,
+    // Taken back while it is still closing, it keeps its place.
+    toggle: () => setTurn(open || panel.current ? -turn : ++turns),
+    state,
+    more: () => void load(),
+    panel,
+    turn: Math.abs(turn),
+  };
 }
 
 /** `roomy`: in a row that itself opens in place and leads on to the whole event (the home page, TASK-1043). */
@@ -139,25 +155,21 @@ function Toggle({ open, onToggle, roomy, children }: Size & { open: boolean; onT
 const FIRST = { reports: 20, developments: 10 } as const;
 
 /**
- * Opens over the card's whole width, under whichever buttons stand in its last row. While it is read it is as tall as
- * the `rows` that come; what could not be read says so in `failed`.
+ * Opens over the card's whole width, right under whichever buttons stand in its last row: the one opened last comes
+ * first. While it is read it is as tall as the `rows` that come; what could not be read says so in `failed`.
  */
 function Panel<T>({
-  open,
-  state,
+  group: { open, state, more, panel, turn },
   rows,
   failed,
-  onMore,
   foot,
   words,
   locale,
   children,
 }: {
-  open: boolean;
-  state: Paged<T>;
+  group: { open: boolean; state: Paged<T>; more: () => void; panel: RefObject<HTMLDivElement | null>; turn: number };
   rows: number;
   failed: string;
-  onMore: () => void;
   foot?: ReactNode;
   words: FeedWords;
   locale: Locale;
@@ -165,41 +177,43 @@ function Panel<T>({
 }) {
   const { loading, error, next, loaded, items } = state;
   return (
-    <Collapse open={open} className="relative z-10 order-1 min-w-0 basis-full">
-      <Settle id={`${error} ${loaded} ${items.length} ${next === null}`} className="mb-2.5 mt-1 rounded-control bg-bg-sunk dark:bg-bg-muted/60">
-        <div className="px-3 py-1">
-          {loaded ? (
-            <div className="fade-in">{children}</div>
-          ) : error ? null : (
-            <div aria-hidden="true">
-              {Array.from({ length: rows }, (_, row) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: they are all alike.
-                <div key={row} className="flex h-[60px] flex-col justify-center gap-2">
-                  <div className="skeleton h-3.5 w-4/5" />
-                  <div className="skeleton h-3 w-24" />
-                </div>
-              ))}
-            </div>
-          )}
-          {error && (
-            <p role="status" className="flex flex-wrap items-center gap-x-3 text-[15px] leading-[22px] text-ink-3">
-              {failed}
-              <button type="button" onClick={onMore} data-waiting={loading} className={`${TEXT_BUTTON} waiting`}>
-                {wordsFor(locale).retry}
-              </button>
-            </p>
-          )}
-          <div className="flex flex-wrap gap-x-5">
-            {loaded && next && !error && (
-              <button type="button" onClick={onMore} aria-busy={loading} data-waiting={loading} className={`${TEXT_BUTTON} waiting`}>
-                {words.loadMore}
-              </button>
+    <div className="relative z-10 min-w-0 basis-full" style={{ order: 9999 - turn }}>
+      <Collapse open={open}>
+        <Settle id={`${error} ${loaded} ${items.length} ${next === null}`} className="mb-2.5 mt-1 rounded-control bg-bg-sunk dark:bg-bg-muted/60">
+          <div ref={panel} className="px-3 py-1">
+            {loaded ? (
+              <div className="fade-in">{children}</div>
+            ) : error ? null : (
+              <div aria-hidden="true">
+                {Array.from({ length: rows }, (_, row) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: they are all alike.
+                  <div key={row} className="flex h-[60px] flex-col justify-center gap-2">
+                    <div className="skeleton h-3.5 w-4/5" />
+                    <div className="skeleton h-3 w-24" />
+                  </div>
+                ))}
+              </div>
             )}
-            {foot}
+            {error && (
+              <p role="status" className="flex flex-wrap items-center gap-x-3 text-[15px] leading-[22px] text-ink-3">
+                {failed}
+                <button type="button" onClick={more} data-waiting={loading} className={`${TEXT_BUTTON} waiting`}>
+                  {wordsFor(locale).retry}
+                </button>
+              </p>
+            )}
+            <div className="flex flex-wrap gap-x-5">
+              {loaded && next && !error && (
+                <button type="button" onClick={more} aria-busy={loading} data-waiting={loading} className={`${TEXT_BUTTON} waiting`}>
+                  {words.loadMore}
+                </button>
+              )}
+              {foot}
+            </div>
           </div>
-        </div>
-      </Settle>
-    </Collapse>
+        </Settle>
+      </Collapse>
+    </div>
   );
 }
 
@@ -230,7 +244,7 @@ export function GroupSources({
   const kind = report ? "report-groups" : "facts";
   const id = report?.id ?? fact!.id;
   const keys = report ? GROUP_KEYS : FACT_KEYS;
-  const { open, toggle, state, more } = useGroup<Report>(
+  const group = useGroup<Report>(
     `sources ${parentId}`,
     (cursor) => `/api/v3/${kind}/${encodeURIComponent(id)}/reports?${query(filters, keys, !!report, cursor)}`,
     (body, shapes) => {
@@ -245,21 +259,19 @@ export function GroupSources({
   const label = additional > 0 ? (said?.(additional) ?? others) : fill(words.reports, { count });
   return (
     <>
-      <Toggle open={open} roomy={roomy} onToggle={toggle}>
+      <Toggle open={group.open} roomy={roomy} onToggle={group.toggle}>
         {label}
       </Toggle>
       <Panel
-        open={open}
-        state={state}
+        group={group}
         rows={Math.max(1, Math.min(count - 1, FIRST.reports))}
         failed={words.reportsFailed}
-        onMore={more}
         foot={!roomy && !report && fact?.story && fact.development_count <= 1 && <FullEvent id={fact.story.id} words={words} locale={locale} />}
         words={words}
         locale={locale}
       >
         <ul className="divide-y divide-line-soft">
-          {state.items
+          {group.state.items
             .filter((other) => other.id !== parentId)
             .map((other) => (
               <OtherReport key={other.id} report={other} read={readSet.has(other.id)} words={words} locale={locale} />
@@ -272,10 +284,10 @@ export function GroupSources({
 
 /** "N 条进展": the facts of the card's event. */
 export function GroupDevelopments({ card, filters, words, locale }: { card: Card; filters?: GroupFilters; words: FeedWords; locale: Locale }) {
-  const group = card.fact_group!;
-  const story = group.story!;
+  const fact = card.fact_group!;
+  const story = fact.story!;
   const parentId = card.item.id;
-  const { open, toggle, state, more } = useGroup<Development>(
+  const group = useGroup<Development>(
     `developments ${parentId}`,
     (cursor) => `/api/v3/stories/${encodeURIComponent(story.id)}/developments?${query(filters, FACT_KEYS, true, cursor)}`,
     (body, shapes) => {
@@ -285,21 +297,19 @@ export function GroupDevelopments({ card, filters, words, locale }: { card: Card
   );
   return (
     <>
-      <Toggle open={open} onToggle={toggle}>
-        {fill(words.developments, { count: group.development_count })}
+      <Toggle open={group.open} onToggle={group.toggle}>
+        {fill(words.developments, { count: fact.development_count })}
       </Toggle>
       <Panel
-        open={open}
-        state={state}
-        rows={Math.min(group.development_count, FIRST.developments)}
+        group={group}
+        rows={Math.min(fact.development_count, FIRST.developments)}
         failed={words.developmentsFailed}
-        onMore={more}
         foot={<FullEvent id={story.id} words={words} locale={locale} />}
         words={words}
         locale={locale}
       >
         <ol className="relative pl-3.5 before:absolute before:bottom-5 before:left-[3px] before:top-5 before:w-px before:bg-line">
-          {state.items.map((d) => (
+          {group.state.items.map((d) => (
             <li key={d.fact_id} className="relative">
               <span
                 className={`absolute -left-[13.5px] top-[17px] size-[7px] rounded-full ring-2 ring-bg-sunk dark:ring-bg-muted ${d.representative.id === parentId ? "bg-accent" : "bg-line-strong"}`}
