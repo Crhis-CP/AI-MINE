@@ -1,6 +1,6 @@
 import { publicNewsDigestInput } from "../publication/items.ts";
 import { lockReportPublications } from "../publication/publish.ts";
-import { prepareNewsFallback } from "../providers/news-fallback.ts";
+import { prepareNewsPermit } from "../providers/news-permit.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 // Story digest: rewritten incrementally as reports arrive; contradictions with earlier reporting are
@@ -151,8 +151,8 @@ export async function composeStoryDigest(
   const materials = await newsMaterialBindings(ids);
   const read = () => publicNewsDigestInput(ids);
   const expected = await read();
-  const fallbackInput = await prepareNewsFallback({ root: shutdownSignal.signal, expected, current: read, articles: materials });
-  if (!fallbackInput) throw new Error("事件综述材料的模型处理许可未证明");
+  const newsPermit = await prepareNewsPermit({ root: shutdownSignal.signal, expected, current: read, articles: materials });
+  if (!newsPermit) throw new Error("事件综述材料的模型处理许可未证明");
   const res = await chatJson({
     model: await modelFor("digest"),
     purpose: "story_digest",
@@ -160,7 +160,7 @@ export async function composeStoryDigest(
     promptVersion: DIGEST_PROMPT_VERSION,
     system: SYSTEM,
     user,
-    fallbackPermit: fallbackInput({ system: SYSTEM, user }),
+    materialPermit: newsPermit({ system: SYSTEM, user }),
     schema: Schema,
     temperature: 0.3,
     maxTokens: 1200,

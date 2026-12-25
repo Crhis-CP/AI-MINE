@@ -18,7 +18,7 @@ import { withXArticle } from "../packages/backend/src/lib/text.ts";
 import { evaluationInputFingerprint } from "../packages/backend/src/editorial/evaluation-input.ts";
 import { geographyMaterial } from "../packages/backend/src/editorial/geography.ts";
 import { prefilterUser, understandUser, translateInputOf, buildArticlePrompt, parseShortPostOutput } from "@amp/backend/editorial/writing";
-import { prepareNewsFallback } from "../packages/backend/src/providers/news-fallback.ts";
+import { prepareNewsPermit } from "../packages/backend/src/providers/news-permit.ts";
 import { ensureModelSourceFixture } from "./model-source-fixture.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 import { scoreAxes } from "./score-axes.ts";
@@ -302,13 +302,13 @@ test("all model consumers distinguish quoted authors and acquired long text; ver
   const start = requests.length;
   await analyzeArticle(id);
   assert.ok(requests.slice(start).some((r) => r.step === "summarize" && r.user.includes("Actual acquired mining article.")));
-  const fallbackInput = await prepareNewsFallback({
+  const newsPermit = await prepareNewsPermit({
     root: shutdownSignal.signal,
     expected: acquired,
     current: () => loadAnalyzeInput(id),
     articles: [acquired],
   });
-  const selection = await runAnalysis(acquired, { stages: "selection", fallbackInput });
+  const selection = await runAnalysis(acquired, { stages: "selection", newsPermit });
   assert.equal(selection.writing, null);
   assert.equal(selection.structure, null);
   assert.equal(normalizeAnalysis(selection).relevance, "pass", "selection-only evaluation retains its prior score-only normalization");

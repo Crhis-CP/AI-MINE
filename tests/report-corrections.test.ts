@@ -12,7 +12,7 @@ import { saveSourcePolicy } from "@amp/backend/admin/sources";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { ReceiptUnknownError } from "@amp/backend/providers/receipts";
 import { ModelPostReceiptGuardError } from "@amp/backend/providers/llm";
-import { reportFallbackInput } from "../packages/backend/src/reports/fallback-input.ts";
+import { reportPermit } from "../packages/backend/src/reports/permit-input.ts";
 import { confirmedManualEdit } from "./confirmed-manual-fixture.ts";
 import { ensureModelSourceFixture } from "./model-source-fixture.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
@@ -150,7 +150,7 @@ test("second source deny blocks both a new report send and reuse of a previously
   const f = await fixture();
   for (const id of f.members) await correct(id, 0);
   const daily = f.reports[1]!;
-  const factory = await reportFallbackInput(await currentReportPublications(f.members));
+  const factory = await reportPermit(await currentReportPublications(f.members));
   assert.ok(factory);
   assert.deepEqual([...factory({ system: "fixture", user: "same two-source report" }).sourceIds].sort(), [...f.sources].sort());
   await correctNewsReport(daily.id);

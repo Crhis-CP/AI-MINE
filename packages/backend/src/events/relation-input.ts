@@ -1,7 +1,7 @@
 // The originals behind a comparison, held to the revisions they had when it was planned.
 import { newsRelationJurisdictions, readConfirmedGroupingItems } from "../publication/items.ts";
 import { newsRelationMaterials } from "../content/materials.ts";
-import { prepareNewsFallback } from "../providers/news-fallback.ts";
+import { prepareNewsPermit } from "../providers/news-permit.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import { GROUP_BODY_CHARS, type ReportView } from "./relate.ts";
 
@@ -38,7 +38,7 @@ export async function relationInput(reports: ReportView[], system: string, rende
     report.jurisdiction = material.jurisdiction;
   }
   const user = render();
-  const permit = await prepareNewsFallback({ root: shutdownSignal.signal, expected: initial, current: read, articles: initial });
+  const permit = await prepareNewsPermit({ root: shutdownSignal.signal, expected: initial, current: read, articles: initial });
   if (!permit) throw new Error("事件原材料处理许可未证明");
-  return { user, fallbackPermit: permit({ system, user }) };
+  return { user, materialPermit: permit({ system, user }) };
 }

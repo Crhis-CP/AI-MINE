@@ -6,7 +6,7 @@ import { lockReportPublications } from "../publication/publish.ts";
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { assertRuntimeControl, requireRuntimeRunning } from "../operations/lane-controls.ts";
-import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
+import { lockNewsProcessingPermissions } from "../providers/news-permit.ts";
 import { chatJson, ModelOutputError } from "../providers/llm.ts";
 import { ModelContentFiltered } from "../providers/model-fallback.ts";
 import { completeReceipt } from "../providers/receipts.ts";

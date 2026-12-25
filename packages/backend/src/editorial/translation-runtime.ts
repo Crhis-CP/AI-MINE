@@ -1,4 +1,4 @@
-import { prepareNewsFallback } from "../providers/news-fallback.ts";
+import { prepareNewsPermit } from "../providers/news-permit.ts";
 import {
   type SourceSegment,
   isChineseOriginal,
@@ -70,7 +70,7 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
     const { x_post: _unusedPostView, ...originalBody } = current;
     return originalBody;
   };
-  const fallbackInput = await prepareNewsFallback({
+  const newsPermit = await prepareNewsPermit({
     root: shutdownSignal.signal,
     expected: bodyInput(body),
     current: async () => bodyInput(await readCurrentBody(articleId)),
@@ -130,7 +130,7 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
         promptVersion: recipe.promptVersion,
         system: recipe.system,
         user,
-        fallbackPermit: fallbackInput?.({ system: recipe.system, user }),
+        materialPermit: newsPermit?.({ system: recipe.system, user }),
         schema: z.unknown(),
         parse: (content) => content,
         temperature: 0.2,
@@ -237,7 +237,7 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
         promptVersion: recipe.promptVersion,
         system: recipe.system,
         user,
-        fallbackPermit: fallbackInput?.({ system: recipe.system, user }),
+        materialPermit: newsPermit?.({ system: recipe.system, user }),
         // Retain usage before strict validation: unusable output without known usage must not buy a retry.
         schema: z.unknown(),
         parse: (content) => content,

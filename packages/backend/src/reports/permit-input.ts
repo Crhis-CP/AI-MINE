@@ -1,12 +1,12 @@
 import { newsCompositionPublications } from "../publication/publish.ts";
 import { analysisMaterialRevisions } from "../editorial/analyze.ts";
-import { prepareNewsFallback } from "../providers/news-fallback.ts";
+import { prepareNewsPermit } from "../providers/news-permit.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
 
 type ReportFallbackEntry = { itemId: string; sourceId: string; title: string; summary: string; category?: string | null };
 /** Only the entries actually sent to the model. An old projection must not be relabelled with today's article revision. */
-export async function reportFallbackInput(entries: ReportFallbackEntry[]) {
+export async function reportPermit(entries: ReportFallbackEntry[]) {
   const ids = entries.map((e) => e.itemId);
   const current = async () => {
     const publications = await newsCompositionPublications(ids);
@@ -35,7 +35,7 @@ export async function reportFallbackInput(entries: ReportFallbackEntry[]) {
   };
   const expected = await current();
   if (!expected) return undefined;
-  return prepareNewsFallback({
+  return prepareNewsPermit({
     root: shutdownSignal.signal,
     expected,
     current,

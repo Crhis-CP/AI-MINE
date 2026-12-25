@@ -675,8 +675,7 @@ test("source-time compatibility accepts optional evidence while preserving legac
     generatedAt: oldItem.timelineAt,
   };
   assert.equal(TimelineResponse.safeParse(oldTimeline).success, true);
-  const next = { ...oldTimeline, cards: [{ ...oldTimeline.cards[0], item, day: "2026-10-05" }] };
-  assert.equal(TimelineResponse.safeParse(next).success, true);
+  assert.equal(TimelineResponse.safeParse({ ...oldTimeline, cards: [{ ...oldTimeline.cards[0], item }] }).success, true);
   const oldRuns = { receipts: { counts: {}, issues: [] }, deliveries: [] };
   assert.equal(ReceiptReconciliationResponse.safeParse(oldRuns).success, true);
   assert.equal(SourceDatedReceiptReconciliationResponse.safeParse(oldRuns).success, false);

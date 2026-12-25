@@ -12,7 +12,7 @@ import { shutdownSignal } from "../jobs/queue.ts";
 import { originalPostCopy } from "../lib/text.ts";
 import { assertRuntimeControl, runtimeControlSnapshot } from "../operations/lane-controls.ts";
 import { ModelPostReceiptGuardError } from "../providers/llm.ts";
-import { lockNewsProcessingPermissions, prepareNewsFallback } from "../providers/news-fallback.ts";
+import { lockNewsProcessingPermissions, prepareNewsPermit } from "../providers/news-permit.ts";
 import { completeReceipt } from "../providers/receipts.ts";
 import { promptVersionsFor } from "./analysis-layout.ts";
 import {
@@ -140,10 +140,10 @@ export async function analyzeArticle(articleId: string, opts: StepOpts = {}, aft
   opts = {
     ...opts,
     copyAttempt,
-    fallbackInput:
+    newsPermit:
       awaitsMaterial(input) || (input.translationZh && !input.bodyText && !input.xPost)
         ? undefined
-        : await prepareNewsFallback({
+        : await prepareNewsPermit({
             root: shutdownSignal.signal,
             expected: analysisInputIdentity(input),
             current: async () => {

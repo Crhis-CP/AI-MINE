@@ -100,63 +100,6 @@ export const SourcePolicySchema = z
 export type SourcePurpose = z.infer<typeof SourcePurposeSchema>;
 export type SourcePolicy = Readonly<z.infer<typeof SourcePolicySchema>>;
 
-/** Untrusted serialized payload; expires_at is licence expiry, not issuer/credential lifetime. */
-export const ProcessingPermitPayloadSchema = z.strictObject({
-  __brand: z.literal("ProcessingPermit"),
-  source_id: Id,
-  lane: PermissionLaneSchema,
-  capability: SourcePurposeSchema,
-  permission_version: Version,
-  expires_at: Instant.nullable(),
-  issued_at: Instant,
-});
-export const PermitInputBindingSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: z.literal("material"),
-    material_id: Id,
-    revision: Version,
-    content_hash: Hash,
-    input_fingerprint: Hash,
-    resource: SourceResourceSchema,
-  }),
-  z.strictObject({ kind: z.literal("acquisition"), config_fingerprint: Hash, input_fingerprint: Hash, resource: SourceResourceSchema }),
-]);
-export const SignedProcessingPermitSchema = z
-  .strictObject({
-    schema_version: z.literal(1),
-    algorithm: z.literal("Ed25519"),
-    issuer_id: Id,
-    credential_expires_at: Instant,
-    payload: ProcessingPermitPayloadSchema,
-    binding: PermitInputBindingSchema,
-    signature: z.string().regex(/^[A-Za-z0-9_-]{85}[AQgw]$/),
-  })
-  .refine((permit) => permit.binding.kind !== "acquisition" || permit.payload.capability === "fetch", "acquisition binding is only for fetch");
-export type SignedProcessingPermit = z.infer<typeof SignedProcessingPermitSchema>;
-declare const issuedPermit: unique symbol;
-/** Only the future trusted sources factory supplies this brand; parsing a wire object does not. */
-export type ProcessingPermit = Readonly<SignedProcessingPermit> & { readonly [issuedPermit]: true };
-
-export const PermissionFailureCodeSchema = z.enum([
-  "missing_permit",
-  "malformed_permit",
-  "missing_policy",
-  "permission_unknown",
-  "purpose_denied",
-  "permission_expired",
-  "version_changed",
-  "source_mismatch",
-  "lane_mismatch",
-  "purpose_mismatch",
-  "resource_mismatch",
-  "material_mismatch",
-  "input_mismatch",
-  "invalid_signature",
-  "untrusted_issuer",
-  "credential_expired",
-  "lifecycle_revoked",
-  "verification_unavailable",
-]);
 export const EvaluateSourcePolicyInputSchema = z.strictObject({
   source_id: Id,
   expected_permission_version: Version,
@@ -164,34 +107,23 @@ export const EvaluateSourcePolicyInputSchema = z.strictObject({
   capability: SourcePurposeSchema,
   resource: SourceResourceSchema,
 });
-const EvaluationContext = {
-  source_id: Id,
-  lane: PermissionLaneSchema,
-  capability: SourcePurposeSchema,
-  permission_version: Version.nullable(),
-  scope: PermissionScopeSchema.nullable(),
-  expires_at: Instant.nullable(),
-};
-export const SourcePolicyEvaluationSchema = z.discriminatedUnion("decision", [
-  z.strictObject({ ...EvaluationContext, decision: z.literal("allow"), permission_version: Version, scope: PermissionScopeSchema }),
-  z.strictObject({ ...EvaluationContext, decision: z.literal("deny"), reason: PermissionFailureCodeSchema }),
-  z.strictObject({ ...EvaluationContext, decision: z.literal("unknown"), reason: PermissionFailureCodeSchema }),
-]);
-export const IssueProcessingPermitInputSchema = z
-  .strictObject({
-    source_id: Id,
-    lane: PermissionLaneSchema,
-    capability: SourcePurposeSchema,
-    permission_version: Version,
-    binding: PermitInputBindingSchema,
-  })
-  .refine((input) => input.binding.kind !== "acquisition" || input.capability === "fetch", "acquisition binding is only for fetch");
-export type PermitIssuanceResult = { ok: true; permit: ProcessingPermit } | { ok: false; reason: z.infer<typeof PermissionFailureCodeSchema> };
-interface SourcePolicyPort {
-  evaluate(input: z.infer<typeof EvaluateSourcePolicyInputSchema>): Promise<z.infer<typeof SourcePolicyEvaluationSchema>>;
-  issueProcessingPermit(input: z.infer<typeof IssueProcessingPermitInputSchema>): Promise<PermitIssuanceResult>;
-}
-export type SourcePolicyQueryPort = Pick<SourcePolicyPort, "evaluate">;
+type Refusal =
+  | "missing_policy"
+  | "permission_unknown"
+  | "purpose_denied"
+  | "permission_expired"
+  | "version_changed"
+  | "resource_mismatch"
+  | "verification_unavailable";
+/** What the stored permission says about one use of one resource. Only "allow" lets it happen. */
+export type SourcePolicyEvaluation = {
+  source_id: string;
+  lane: z.infer<typeof PermissionLaneSchema>;
+  capability: SourcePurpose;
+  permission_version: number | null;
+  scope: SourcePolicy["scope"] | null;
+  expires_at: string | null;
+} & ({ decision: "allow" } | { decision: "deny" | "unknown"; reason: Refusal });
 
 /** Exact derived-output identity. A current membership list cannot substitute for its stored inputs. */
 const InputArtifactReferenceSchema = z.strictObject({
@@ -207,41 +139,6 @@ const SourceMaterialReferenceSchema = z.strictObject({
   content_hash: Hash,
   resource: SourceResourceSchema,
 });
-const RegisteredInputArtifact = z.strictObject({ id: Id, content_hash: Hash });
-const RegisteredInputContext = {
-  artifact: RegisteredInputArtifact,
-  caller: Id,
-  lane: PermissionLaneSchema,
-  model_capability: Id,
-  purpose: z.literal("external_model"),
-};
-
-/** An untrusted declaration. The server registry must verify artifact bytes, caller and rendered input. */
-export const CapabilityInputAuthorizationRequestSchema = z.strictObject({
-  ...RegisteredInputContext,
-  input_fingerprint: Hash,
-});
-const CapabilityInputAuthorizationPayloadSchema = z.strictObject({
-  ...RegisteredInputContext,
-  __brand: z.literal("CapabilityInputAuthorization"),
-  input_fingerprint: Hash,
-  issued_at: Instant,
-});
-export const SignedCapabilityInputAuthorizationSchema = z
-  .strictObject({
-    schema_version: z.literal(1),
-    algorithm: z.literal("Ed25519"),
-    issuer_id: Id,
-    credential_expires_at: Instant,
-    payload: CapabilityInputAuthorizationPayloadSchema,
-    signature: SignedProcessingPermitSchema.shape.signature,
-  })
-  .refine((wire) => Date.parse(wire.credential_expires_at) > Date.parse(wire.payload.issued_at), "credential lifetime must be positive");
-export type SignedCapabilityInputAuthorization = z.infer<typeof SignedCapabilityInputAuthorizationSchema>;
-declare const authorizedCapabilityInput: unique symbol;
-/** The future current-root authority grants this brand only after exact registered-artifact verification. */
-export type CapabilityInputAuthorization = Readonly<SignedCapabilityInputAuthorization> & { readonly [authorizedCapabilityInput]: true };
-
 export const SourceInputManifestSchema = z
   .strictObject({
     schema_version: z.literal(1),
@@ -277,76 +174,3 @@ export const SourceInputManifestSchema = z
       artifacts.add(key);
     }
   });
-export const ProcessingInputManifestSchema = z.discriminatedUnion("kind", [
-  SourceInputManifestSchema,
-  z.strictObject({ schema_version: z.literal(1), kind: z.literal("registered_artifact"), ...RegisteredInputContext }),
-]);
-
-/** Reserved for the explicit account activation. Existing URL schemas and HTTP remain unchanged. */
-const WechatBizSchema = z
-  .string()
-  .min(4)
-  .max(160)
-  .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$/);
-const declaredWechatBiz = (value: string): string | null => {
-  try {
-    const url = new URL(value),
-      values = url.searchParams.getAll("__biz");
-    if (
-      !/^https?:$/.test(url.protocol) ||
-      url.hostname !== "mp.weixin.qq.com" ||
-      url.port ||
-      url.username ||
-      url.password ||
-      url.pathname !== "/s" ||
-      values.length !== 1
-    )
-      return null;
-    const biz = WechatBizSchema.safeParse(values[0]);
-    return biz.success ? biz.data : null;
-  } catch {
-    return null;
-  }
-};
-export const WechatSourceDeclarationSchema = z.strictObject({
-  referenceArticleUrl: z
-    .url({ protocol: /^https?$/ })
-    .refine((url) => declaredWechatBiz(url) !== null, "explicit WeChat long article URL with one canonical __biz required"),
-  ghid: z
-    .string()
-    .regex(/^gh_[A-Za-z0-9_-]{1,80}$/)
-    .optional(),
-});
-/** Parses an Owner-declared join identity, not third-party content or a verified provider response. */
-export function declaredWechatAccount(input: z.infer<typeof WechatSourceDeclarationSchema>) {
-  const declaration = WechatSourceDeclarationSchema.parse(input);
-  return { ...declaration, biz: declaredWechatBiz(declaration.referenceArticleUrl)! };
-}
-export const WechatAccountPermissionScopeSchema = z.strictObject({
-  kind: z.literal("wechat_account"),
-  biz: WechatBizSchema,
-  document_types: unique(Text),
-  excluded_content: unique(Text),
-});
-const WechatAccountResourceSchema = z.strictObject({
-  kind: z.literal("wechat_account"),
-  biz: WechatBizSchema,
-  document_type: Text.nullable(),
-  attachment: z.literal(false),
-});
-const WechatContentResourceSchema = z
-  .strictObject({
-    kind: z.literal("wechat_content"),
-    biz: WechatBizSchema,
-    url: z.url({ protocol: /^https?$/ }),
-    document_type: Text.nullable(),
-    attachment: z.boolean(),
-  })
-  .superRefine((resource, ctx) => {
-    const url = new URL(resource.url);
-    if (url.username || url.password) ctx.addIssue({ code: "custom", path: ["url"], message: "credentialed resource URL refused" });
-    const declared = url.searchParams.getAll("__biz");
-    if (declared.length && (declared.length !== 1 || declared[0] !== resource.biz))
-      ctx.addIssue({ code: "custom", path: ["url"], message: "URL account identity disagrees" });
-  });
-export const WechatSourceResourceSchema = z.discriminatedUnion("kind", [WechatAccountResourceSchema, WechatContentResourceSchema]);

@@ -407,7 +407,7 @@ test("upgrade recovers an own paid attempt before any segment or observation exi
     const legacyRequest = { system: recipe.system, user: JSON.stringify({ text: `Legacy ${initial} ${T}.` }) };
     const stopped = chatJson({
       ...recipe,
-      fallbackPermit: await materialFixturePermit(articleId, legacyRequest),
+      materialPermit: await materialFixturePermit(articleId, legacyRequest),
       purpose: "translate_body",
       subject: `${stage}#0`,
       user: JSON.stringify({ text: `Legacy ${initial} ${T}.` }),

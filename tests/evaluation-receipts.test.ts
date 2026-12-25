@@ -40,7 +40,7 @@ async function fixture() {
       ...request,
       schema: z.object({ ok: z.boolean() }),
       usagePurpose,
-      fallbackPermit: await materialFixturePermit(f.analysisInput.id, request),
+      materialPermit: await materialFixturePermit(f.analysisInput.id, request),
     });
   return { ...f, call };
 }

@@ -1,7 +1,7 @@
 import { modelSourceDate } from "./source-time.ts";
 import { ModelContentFiltered } from "../providers/model-fallback.ts";
 import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
-import type { NewsFallbackInput } from "../providers/news-fallback.ts";
+import type { NewsPermit } from "../providers/news-permit.ts";
 import type { RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // The prompt steps of an article's judgement and their versions, schemas and input builders. The order they run in
 // and the commit of the result are analyzeArticle's (analyze-article.ts); this file is the step library it calls,
@@ -262,7 +262,7 @@ export type StepOpts = {
   copyAttempt?: number;
   scoreModel?: string;
   runtimeControl?: RuntimeControlSnapshot;
-  fallbackInput?: NewsFallbackInput;
+  newsPermit?: NewsPermit;
   /** The prompt layout of every step; defaults to the configured one (ANALYSIS_PROMPT_LAYOUT). */
   layout?: AnalysisPromptLayout;
 };
@@ -294,7 +294,7 @@ async function runPrefilter(a: AnalyzeInputArticle, opts: StepOpts): Promise<Non
     promptVersion: promptVersionsFor(layout).prefilter,
     ...request,
     usagePurpose: opts.usagePurpose,
-    fallbackPermit: opts.fallbackInput?.(request),
+    materialPermit: opts.newsPermit?.(request),
     schema: PrefilterSchema,
     ...PREFILTER_CALL,
     attemptTag: opts.attemptTag,
@@ -344,7 +344,7 @@ async function runScores(a: AnalyzeInputArticle, threshold: number, opts: StepOp
         promptVersion: promptVersionsFor(layout).score,
         ...request,
         usagePurpose: opts.usagePurpose,
-        fallbackPermit: opts.fallbackInput?.(request),
+        materialPermit: opts.newsPermit?.(request),
         schema: ScoreSchema,
         temperature: call.temperature,
         maxTokens: call.maxTokens,
@@ -431,7 +431,7 @@ export async function runStructure(a: AnalyzeInputArticle, opts: StepOpts): Prom
     promptVersion: promptVersionsFor(layout).structure,
     ...request,
     usagePurpose: opts.usagePurpose,
-    fallbackPermit: opts.fallbackInput?.(request),
+    materialPermit: opts.newsPermit?.(request),
     schema: StructureSchema,
     temperature: 0.2,
     maxTokens: 1500,
@@ -476,7 +476,7 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
       promptVersion: promptVersionsFor(layout).understand,
       ...request,
       usagePurpose: opts.usagePurpose,
-      fallbackPermit: opts.fallbackInput?.(request),
+      materialPermit: opts.newsPermit?.(request),
       beforeRequest: image
         ? async () => {
             const url = firstInputImage(a)?.url;
@@ -574,7 +574,7 @@ export async function mendWording(
       subject: subjectOf(a),
       promptVersion: promptVersionsFor(layout).wording,
       ...request,
-      fallbackPermit: opts.fallbackInput?.(request),
+      materialPermit: opts.newsPermit?.(request),
       schema: MendSchema,
       temperature: 0.1,
       maxTokens: 2048,
@@ -663,7 +663,7 @@ export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Prom
     promptVersion: a.xPost ? POST_SUMMARIZE_PROMPT_VERSION() : promptVersionsFor(layout).summarize,
     ...request,
     usagePurpose: opts.usagePurpose,
-    fallbackPermit: opts.fallbackInput?.(request),
+    materialPermit: opts.newsPermit?.(request),
     ...(shortTranslation
       ? {
           beforeRequest: async () => {

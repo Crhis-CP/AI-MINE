@@ -22,7 +22,7 @@ import {
 import { groupingSelectionCandidate } from "../publication/publish.ts";
 import { newsRelationMaterials, lockNewsModelMaterials, lockMaterialForGrouping } from "../content/materials.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
-import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
+import { lockNewsProcessingPermissions } from "../providers/news-permit.ts";
 import { shutdownSignal, ensureQueue, QUEUES } from "../jobs/queue.ts";
 // Event grouping. A report attaches to a fact, the same real-world occurrence, and
 // facts hang on a story, an occurrence with its direct developments. Recall: the same title-and-

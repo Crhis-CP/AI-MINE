@@ -2,7 +2,7 @@ import { databaseLifetimeSignal, sql, type Db, type Tx } from "../db.ts";
 import { newsMaterialBindings, readCurrentBody } from "../content/bodies.ts";
 import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { createFallbackPermitPort, type FallbackMaterialSnapshot, type FallbackPermitPort } from "./model-fallback-permit.ts";
+import { createMaterialPermit, type MaterialSnapshot, type MaterialPermit } from "./material-permit.ts";
 import { originalPostInputBlocked } from "../lib/original-post-admission.ts";
 
 type Material = Awaited<ReturnType<typeof newsMaterialBindings>>[number];
@@ -15,7 +15,7 @@ const defaultPorts: Ports = {
   permissionVersion: async (id) => (await readCurrentSourcePolicy(id))?.permission_version ?? null,
 };
 /** The exact request a permit binds: its system prompt, any shared leading material (ChatJsonOptions.prefix) and the step message. */
-export type NewsFallbackInput = (request: { system: string; prefix?: unknown; user: unknown }) => FallbackPermitPort;
+export type NewsPermit = (request: { system: string; prefix?: unknown; user: unknown }) => MaterialPermit;
 
 /** Quote resources retain the parent's material identity but need their own current URL permission. */
 async function quotedResources(materials: Material[], db: Db = sql, checkAdmission = false) {
@@ -34,8 +34,8 @@ async function quotedResources(materials: Material[], db: Db = sql, checkAdmissi
   }
   return resources;
 }
-/** Prepared before the primary call. A later failure can only use this same input, never a new read substituted for it. */
-export async function prepareNewsFallback<T>(
+/** Prepared before the call. The primary model and a backup get this same input, never a new read substituted for it. */
+export async function prepareNewsPermit<T>(
   input: {
     root: AbortSignal;
     expected: T;
@@ -45,22 +45,22 @@ export async function prepareNewsFallback<T>(
     materialScope?: "body";
   },
   ports: Ports = defaultPorts,
-): Promise<NewsFallbackInput | undefined> {
+): Promise<NewsPermit | undefined> {
   const ids = [...new Set(input.articles.map((a) => a.id))].sort();
   if (!ids.length || ids.length !== input.articles.length) return undefined;
   const expected = stableJson(input.expected);
   const read = async () => {
     const value = await input.current();
     const materials = await ports.materials(ids);
-    if (value === null || stableJson(value) !== expected || materials.length !== ids.length) throw new Error("新闻备用输入已变化或缺失");
+    if (value === null || stableJson(value) !== expected || materials.length !== ids.length) throw new Error("新闻输入已变化或缺失");
     for (const m of materials) {
       if (!m.content_hash || !/^[a-f0-9]{64}$/.test(m.content_hash) || !input.articles.some((a) => a.id === m.id && a.revision === m.revision))
-        throw new Error("新闻备用材料修订未证明");
+        throw new Error("新闻材料修订未证明");
     }
     const permissions = await Promise.all(
       [...new Set(materials.map((m) => m.source_id))].sort().map(async (id) => {
         const version = await ports.permissionVersion(id);
-        if (version === null) throw new Error("新闻备用来源许可缺失");
+        if (version === null) throw new Error("新闻来源许可缺失");
         return { id, version };
       }),
     );
@@ -81,7 +81,7 @@ export async function prepareNewsFallback<T>(
       stableJson(await ports.materials(ids)) !== stableJson(materials) ||
       (input.materialScope !== "body" && stableJson(await quotedResources(materials, sql, true)) !== stableJson(quotes))
     )
-      throw new Error("新闻备用输入读取期间已变化");
+      throw new Error("新闻输入读取期间已变化");
     return { value, materials, permissions, ...(quotes.length ? { quotes } : {}) };
   };
   let initial: Awaited<ReturnType<typeof read>>;
@@ -90,7 +90,7 @@ export async function prepareNewsFallback<T>(
   } catch {
     return undefined;
   }
-  const snapshot = (state: typeof initial, request: { system: string; prefix?: unknown; user: unknown }): FallbackMaterialSnapshot => ({
+  const snapshot = (state: typeof initial, request: { system: string; prefix?: unknown; user: unknown }): MaterialSnapshot => ({
     inputFingerprint: sha256(stableJson({ state, request })),
     manifest: {
       schema_version: 1,
@@ -111,7 +111,7 @@ export async function prepareNewsFallback<T>(
   return (request) => {
     // Keep the exact request independent of a caller's later mutation.
     const frozen = JSON.parse(stableJson(request)) as typeof request;
-    return createFallbackPermitPort({
+    return createMaterialPermit({
       root: databaseLifetimeSignal(),
       stopBeforeSend: input.root,
       snapshot: snapshot(initial, frozen),

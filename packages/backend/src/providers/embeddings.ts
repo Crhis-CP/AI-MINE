@@ -12,8 +12,8 @@ import { paidRequest, ProviderRejectedError } from "./receipts.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
 import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
-import { prepareNewsFallback } from "./news-fallback.ts";
-import type { FallbackPermitPort } from "./model-fallback-permit.ts";
+import { prepareNewsPermit } from "./news-permit.ts";
+import type { MaterialPermit } from "./material-permit.ts";
 
 const own = !!credential("models", "EMBEDDING_API_KEY");
 export const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || (own ? "text-embedding-3-small" : "text-embedding-v4");
@@ -67,7 +67,7 @@ async function permittedItems(kind: string, items: EmbeddingItem[]) {
   return allowed;
 }
 
-async function embedBatch(texts: string[], subject: string, runtimeControl: RuntimeControlSnapshot, input: FallbackPermitPort): Promise<number[][]> {
+async function embedBatch(texts: string[], subject: string, runtimeControl: RuntimeControlSnapshot, input: MaterialPermit): Promise<number[][]> {
   if (!config.modelCallsEnabled) throw new Error("Model calls are disabled (MODEL_CALLS_ENABLED=false)");
   // Defence in depth: callers check embeddingsAvailable, but no path may reach the paid request without the opt-in.
   if (!embeddingsEnabled()) throw new Error("Embeddings are off (EMBEDDINGS_ENABLED is not true)");
@@ -78,46 +78,40 @@ async function embedBatch(texts: string[], subject: string, runtimeControl: Runt
   if (!key) throw new Error("EMBEDDING_API_KEY (or DASHSCOPE_API_KEY) missing");
   const configurationHash = sha256(JSON.stringify([SERVICE, base, EMBEDDING_MODEL, EMBEDDING_DIMS, sha256(key)]));
   const permit = await input.authorize({ modelKey: `${SERVICE}:${EMBEDDING_MODEL}`, configurationHash });
-  try {
-    await permit.beforeRequest();
-    const receipt = await paidRequest(
-      {
-        service: SERVICE,
-        costBounds: { input_tokens: texts.reduce((n, t) => n + Buffer.byteLength(t), 0), output_tokens: 0 },
-        model: EMBEDDING_MODEL,
-        purpose: "embedding",
-        runtimeControl,
-        usageContext: { lane: "news", capability: "embedding", sourceIds: [...input.sourceIds], object: null },
-        subject,
-        identity: { model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS, texts: texts.map((t) => sha256(t)) },
-        requestSummary: { count: texts.length, sourceIds: [...input.sourceIds], configurationHash },
-      },
-      async () => {
-        await permit.beforeRequest();
-        const res = await fetch(`${base.replace(/\/$/, "")}/embeddings`, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-          body: JSON.stringify({
-            model: EMBEDDING_MODEL,
-            input: texts,
-            ...(EMBEDDING_DIMS > 0 ? { dimensions: EMBEDDING_DIMS } : {}),
-            encoding_format: "float",
-          }),
-          signal: AbortSignal.timeout(60_000),
-        });
-        const text = await res.text();
-        if (!res.ok)
-          throw new ProviderRejectedError(`embeddings HTTP ${res.status}: ${text.slice(0, 200)}`, res.status, res.status === 429 || res.status >= 500);
-        const json = JSON.parse(text) as { data: Array<{ embedding: number[]; index: number }>; usage?: Record<string, unknown> };
-        return { response: json, usage: json.usage ?? null, cost: null };
-      },
-    );
-    await (permit.afterResponse ?? permit.beforeRequest)();
-    const data = (receipt.response as { data: Array<{ embedding: number[]; index: number }> }).data;
-    return [...data].sort((a, b) => a.index - b.index).map((d) => d.embedding);
-  } finally {
-    permit.close();
-  }
+  const receipt = await paidRequest(
+    {
+      service: SERVICE,
+      costBounds: { input_tokens: texts.reduce((n, t) => n + Buffer.byteLength(t), 0), output_tokens: 0 },
+      model: EMBEDDING_MODEL,
+      purpose: "embedding",
+      runtimeControl,
+      usageContext: { lane: "news", capability: "embedding", sourceIds: [...input.sourceIds], object: null },
+      subject,
+      identity: { model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS, texts: texts.map((t) => sha256(t)) },
+      requestSummary: { count: texts.length, sourceIds: [...input.sourceIds], configurationHash },
+    },
+    async () => {
+      await permit.beforeRequest();
+      const res = await fetch(`${base.replace(/\/$/, "")}/embeddings`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+          model: EMBEDDING_MODEL,
+          input: texts,
+          ...(EMBEDDING_DIMS > 0 ? { dimensions: EMBEDDING_DIMS } : {}),
+          encoding_format: "float",
+        }),
+        signal: AbortSignal.timeout(60_000),
+      });
+      const text = await res.text();
+      if (!res.ok) throw new ProviderRejectedError(`embeddings HTTP ${res.status}: ${text.slice(0, 200)}`, res.status, res.status === 429 || res.status >= 500);
+      const json = JSON.parse(text) as { data: Array<{ embedding: number[]; index: number }>; usage?: Record<string, unknown> };
+      return { response: json, usage: json.usage ?? null, cost: null };
+    },
+  );
+  await permit.afterResponse();
+  const data = (receipt.response as { data: Array<{ embedding: number[]; index: number }> }).data;
+  return [...data].sort((a, b) => a.index - b.index).map((d) => d.embedding);
 }
 
 /** Returns stored embeddings, computing and storing the missing ones; without the opt-in (embeddingsAvailable) only the stored ones. */
@@ -160,7 +154,7 @@ export async function ensureEmbeddings(kind: "fact" | "article" | "story", items
     const batch = await permittedItems(kind, missing.slice(i, i + 10));
     if (!batch.length) continue;
     const texts = batch.map((item) => item.text.slice(0, 2000));
-    const prepared = await prepareNewsFallback({
+    const prepared = await prepareNewsPermit({
       root: shutdownSignal.signal,
       expected: texts,
       current: async () => texts,
