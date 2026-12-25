@@ -248,7 +248,7 @@ docker compose run --rm --no-deps setup node scripts/policy-exam.ts lift --count
 
 ## 对抗考试和数字日期题：出题和开考的程序已经拿掉
 
-这两套题各定过一次：对抗考试只考一场（TASK-1090，以后再考再问 Owner），数字日期题抽过一批（TASK-1091）。出题、开考的脚本从仓库里拿掉了；题目、答案和成绩都在私有仓库，`scripts/exam.ts` 照样能读。对抗考试还没有考过：要考时，由 Claude 从提交 `6f5cad1` 把 `scripts/news-exam.ts` 和它的测试拿回来，单独开一个小的合并请求，随上线带到服务器再开考，做法看那个提交里的本手册。
+这两套题各定过一次：对抗考试只考一场（TASK-1090，以后再考再问 Owner），数字日期题抽过一批（TASK-1091）。出题、开考的脚本从仓库里拿掉了；题目、答案和成绩都在私有仓库，`scripts/exam.ts` 照样能读。对抗考试还没有考过：要考时，由 Claude 从提交 `6f5cad1` 把 `scripts/news-exam.ts`、`scripts/news-exam-core.ts` 和它们的测试拿回来，按现在的 `editorial/analyze` 接上评分那一步（当时用的两个函数已经没有了），单独开一个小的合并请求，随上线带到服务器再开考，做法看那个提交里的本手册。
 
 对抗考试在私有仓库 `exams/adversarial/<批次>/`，全部是自己写的合成稿，判定口径是判定手册第 7 节。**合成稿只留在私有仓库：不进生产库，不上任何页面，本仓库的测试和文档也不引用它的原文。** 报告里“标准答案题 · adversarial/<批次>”每一场一行：
 

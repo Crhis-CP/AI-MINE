@@ -38,8 +38,7 @@ const ENGINE_ENTRIES: Record<string, string> = {
   "./providers/permissions": "./src/providers/permissions.ts",
   "./sources/permissions": "./src/sources/permissions.ts",
   "./publication/news-links": "./src/publication/news-links.ts",
-  // The seams of the pipeline rewrite (DEC-79): the one caller-facing entry of the event engine, and the analysis
-  // orchestration that tests and evaluation scripts drive directly.
+  // The analysis orchestration and the daily message, which tests drive directly.
   "./editorial/analyze-article": "./src/editorial/analyze-article.ts",
   "./operations/reconcile": "./src/operations/reconcile.ts",
   // The policy exam (TASK-1060) settles what the judges answered by the rule of the other question banks, and sits its
