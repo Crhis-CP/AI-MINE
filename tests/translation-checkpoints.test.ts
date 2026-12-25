@@ -313,11 +313,10 @@ test("one released unknown segment can recover and continue to the next segment 
   mode = "stop";
   assert.equal((await runBodyTranslation(articleId, recipe)).status, "translated");
   assert.equal(hits - start, 2, "one initial unknown, then one exact retry of the same batch for both segments");
-  const [original] = await sql`SELECT a.status,u.state,o.known_unbilled FROM receipt_attempts a
+  const [original] = await sql`SELECT a.status,u.state FROM receipt_attempts a
     JOIN receipts r ON r.id=a.receipt_id JOIN ai.usage_attempts u ON u.attempt_id=a.id
-    JOIN ai.translation_receipt_observations o ON o.attempt_id=a.id::text
     WHERE r.subject LIKE ${`article:${articleId}@1#%`} AND a.status='unknown'`;
-  assert.deepEqual({ ...original }, { status: "unknown", state: "unknown", known_unbilled: false });
+  assert.deepEqual({ ...original }, { status: "unknown", state: "unknown" });
   assert.equal((await runBodyTranslation(articleId, recipe)).status, "translated");
   assert.equal(hits - start, 2);
 });

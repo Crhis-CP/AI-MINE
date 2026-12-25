@@ -21,7 +21,6 @@ import {
   ProviderRejectedError,
   UsageProtectionError,
   rejectReceivedResponse,
-  type TranslationObservation,
   type PolicyReceiptContext,
   type ModelAttemptSnapshot,
   type ReceiptRequest,
@@ -71,7 +70,6 @@ export interface ChatJsonOptions<S extends z.ZodType> {
   attemptTag?: string;
   timeoutMs?: number;
   maxRejectedOutputs?: 1 | 3;
-  translationObservations?: TranslationObservation[];
   policyContext?: PolicyReceiptContext;
   runtimeControl?: RuntimeControlSnapshot;
   /** Recheck the trusted input and current permissions immediately before any new paid send. */
@@ -318,7 +316,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
     },
     attemptTag: opts.attemptTag,
     maxRejectedOutputs: opts.maxRejectedOutputs,
-    translationObservations: opts.translationObservations,
   };
   const primary = async (circuit = false): Promise<ChatJsonResult<z.infer<S>>> => {
     const timeoutMs = opts.timeoutMs ?? (circuit ? 30_000 : 120_000);

@@ -28,7 +28,6 @@ import {
   replaceTranslationSegment,
   saveTranslationSegment,
   translationCheckpoints,
-  translationObservations,
   earlierRevisionAnswers,
 } from "./translation-store.ts";
 
@@ -81,7 +80,6 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
   // Asking again would pay for text already paid for and could not finish, since the stored rows keep their place
   // (TASK-1092 found a whole translation replaced by a partial one this way). Stop before anything is bought or rewritten.
   if (saved.some((row) => !row.fits)) return { status: "partial" as const, revision: body.revision, reason: "stored_blocks_mismatch" };
-  let inheritedObservations = await translationObservations(body);
   const leaves = translationLeaves(
     run.source,
     saved.filter((row) => row.replacement).map((row) => row.index),
@@ -115,8 +113,6 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
   /** The paid request of one block or a batch; "stale" when its answer came back to a body that has changed since. */
   const ask = async (call: { index: number; user: string; maxTokens: number; maxRejectedOutputs: 1 | 3 }): Promise<ChatJsonResult<unknown> | "stale"> => {
     const { index, ...request } = call;
-    const observations = inheritedObservations;
-    inheritedObservations = [];
     try {
       return await chatJson({
         ...request,
@@ -133,7 +129,6 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
         parse: (content) => content,
         temperature: 0.2,
         timeoutMs: 180_000,
-        translationObservations: observations,
       });
     } catch (error) {
       if (!(error instanceof ModelPostReceiptGuardError)) throw error;

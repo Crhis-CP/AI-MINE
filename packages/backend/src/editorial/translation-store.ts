@@ -29,12 +29,6 @@ interface TranslationSession {
   source: ReturnType<typeof translationSourceManifest>;
 }
 
-/** Preserve prior provenance and output-repair evidence; each receipt/attempt pair remains independently verifiable. */
-export async function translationObservations(body: CurrentBody): Promise<TranslationObservation[]> {
-  return sql<TranslationObservation[]>`SELECT DISTINCT receipt_id::text AS "receiptId",attempt_id AS "attemptId"
-    FROM enrichment.translation_segments WHERE article_id=${body.id} AND revision=${body.revision} AND receipt_id IS NOT NULL`;
-}
-
 /**
  * A saved partial keeps presentation changes behind the existing input/manifest fence. Any stored recipe counts: a
  * translation keeps the recipe it was started with when the prompt changes later (TASK-0711).

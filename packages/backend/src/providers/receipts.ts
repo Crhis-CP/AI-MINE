@@ -160,7 +160,6 @@ export interface ReceiptRequest {
   attemptTag?: string;
   /** Translation opts in; existing capabilities keep their current retry behavior. */
   maxRejectedOutputs?: 1 | 3;
-  translationObservations?: TranslationObservation[];
 }
 
 export interface TranslationObservation {
@@ -243,34 +242,6 @@ async function policyPreviewReceiptBlocker(db: Db, req: ReceiptRequest, logicalK
   return row.status === "pending" ? { kind: "busy" as const, row } : { kind: "unknown" as const, row };
 }
 
-async function observeTranslation(db: Db, stage: string | null, receipt: TranslationObservation) {
-  if (!stage) return;
-  const rows = await db<{ version: number }[]>`SELECT coalesce(a.attempt,r.attempts) AS version FROM receipts r
-    LEFT JOIN receipt_attempts a ON a.id::text=${receipt.attemptId} AND a.receipt_id=r.id
-    WHERE r.id=${receipt.receiptId} AND r.purpose='translate_body' AND (${receipt.attemptId === null} OR a.id IS NOT NULL)`;
-  if (!rows.length) throw new Error("Translation observation has no matching actual receipt/attempt");
-  // The counter locates the observation; only the independently verified opaque id proves an attempt.
-  await db`INSERT INTO ai.translation_receipt_observations(scope,receipt_id,receipt_version,attempt_id)
-    VALUES(${stage},${receipt.receiptId},${rows[0]!.version},${receipt.attemptId}) ON CONFLICT(scope,receipt_id,receipt_version)
-    DO UPDATE SET attempt_id=coalesce(translation_receipt_observations.attempt_id,EXCLUDED.attempt_id),
-      known_unbilled=CASE WHEN EXCLUDED.attempt_id IS NOT NULL THEN false ELSE translation_receipt_observations.known_unbilled END`;
-}
-
-async function observeOriginalTranslation(db: Db, stage: string | null) {
-  if (!stage) return;
-  // Before observations/checkpoints existed, only the original subject proves this material's use.
-  // A received response needs its own pointer; the current ordinal alone cannot prove its provenance.
-  const rows = await db<{ id: string; attempt_id: string | null }[]>`
-    SELECT r.id::text AS id,CASE WHEN r.status IN ('pending','unknown') THEN ca.id::text
-      WHEN a.attempt=r.attempts AND a.status='received' AND a.response IS NOT NULL AND a.response=r.response
-        THEN a.id::text ELSE NULL END AS attempt_id
-    FROM receipts r LEFT JOIN receipt_attempts ca ON ca.receipt_id=r.id AND ca.attempt=r.attempts
-      LEFT JOIN receipt_attempts a ON a.id=r.response_attempt_id AND a.receipt_id=r.id
-    WHERE r.purpose='translate_body' AND r.subject ~ ${"^" + stage + "(#[0-9]+)?$"}
-      AND r.status IN ('pending','unknown','received','completed') ORDER BY r.id FOR UPDATE OF r`;
-  for (const row of rows) await observeTranslation(db, stage, { receiptId: row.id, attemptId: row.attempt_id });
-}
-
 export function logicalKeyFor(req: ReceiptRequest): string {
   const identity = sha256(stableJson(req.policy ? { input: req.identity, policy: req.policy } : req.identity));
   return [req.service, req.purpose, req.model ?? "-", identity, req.attemptTag ?? "0"].join(":");
@@ -278,7 +249,6 @@ export function logicalKeyFor(req: ReceiptRequest): string {
 
 interface ReceiptRow {
   id: number;
-  id_text: string;
   status: string;
   error?: string | null;
   response: unknown;
@@ -582,7 +552,7 @@ async function legacyModelReceipt(db: Db, req: ReceiptRequest) {
   const legacyKey = logicalKeyFor({ ...req, model: req.legacyModel ?? req.model, identity: req.legacyIdentity });
   const [exact] = await db<
     ReceiptRow[]
-  >`SELECT r.id,r.id::text AS id_text,r.status,r.response,r.created_at,r.updated_at,r.response IS NOT NULL AS has_response,ca.id::text AS current_attempt_id,
+  >`SELECT r.id,r.status,r.response,r.created_at,r.updated_at,r.response IS NOT NULL AS has_response,ca.id::text AS current_attempt_id,
  (a.id IS NOT NULL AND a.status='received' AND a.response IS NOT NULL AND a.response=r.response) AS response_bound,
  CASE WHEN a.attempt=r.attempts AND a.status='received' AND a.response=r.response THEN a.id::text ELSE NULL END AS attempt_id
  FROM receipts r LEFT JOIN receipt_attempts a ON a.id=r.response_attempt_id AND a.receipt_id=r.id
@@ -601,7 +571,7 @@ async function legacyModelReceipt(db: Db, req: ReceiptRequest) {
   const hash = typeof req.requestSummary?.userHash === "string" ? req.requestSummary.userHash : null;
   const [unresolved] = await db<
     ReceiptRow[]
-  >`SELECT r.id,r.id::text AS id_text,r.status,r.response,r.created_at,r.updated_at,r.response IS NOT NULL AS has_response,a.id::text AS current_attempt_id,false AS response_bound,a.id::text AS attempt_id
+  >`SELECT r.id,r.status,r.response,r.created_at,r.updated_at,r.response IS NOT NULL AS has_response,a.id::text AS current_attempt_id,false AS response_bound,a.id::text AS attempt_id
  FROM receipts r LEFT JOIN receipt_attempts a ON a.receipt_id=r.id AND a.attempt=r.attempts LEFT JOIN ai.model_attempt_snapshots ms ON ms.attempt_id=a.id
  WHERE r.model IS NOT NULL AND r.status IN ('pending','unknown') AND ms.configuration_hash IS NULL
  AND (r.request->>'lane' IS NULL OR r.request->>'lane'=${req.policy?.lane ?? req.lane ?? req.runtimeControl?.lane ?? req.usageContext?.lane ?? null})
@@ -658,20 +628,14 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       costAtMostMicros: req.costAtMostMicros,
       statedPrice: req.statedPrice,
     });
-  const stage = req.maxRejectedOutputs === undefined ? null : (req.subject?.match(/^(article:[a-zA-Z0-9_-]+@[1-9][0-9]*)#[0-9]+$/)?.[1] ?? null);
-  if (req.translationObservations?.length && !stage) throw new Error("Translation observations require an actual material stage");
 
   const claimed = await sql.begin(async (tx) => {
     for (const sourceId of [...new Set(req.policy?.sourceIds ?? [])].sort()) await tx`SELECT pg_advisory_xact_lock(hashtext(${`policy-source:${sourceId}`}))`;
-    // Serialize the translation output-repair cap; unknown outcomes are held by their own logical key.
-    if (stage) await tx`SELECT pg_advisory_xact_lock(hashtext(${"translation:" + stage}))`;
-    for (const receipt of req.translationObservations ?? []) await observeTranslation(tx, stage, receipt);
     // Serialise budget checks per service so concurrent workers cannot overshoot.
     await tx`SELECT pg_advisory_xact_lock(hashtext(${"budget:" + quotaService}))`;
     if (req.budgetService) await ensureModelBudget(req.budgetService, tx);
-    await observeOriginalTranslation(tx, stage);
     const [existing] = await tx<ReceiptRow[]>`
-      SELECT r.id,r.id::text AS id_text,r.status,r.error,r.response,r.created_at,r.updated_at,r.response IS NOT NULL AS has_response,ca.id::text AS current_attempt_id,
+      SELECT r.id,r.status,r.error,r.response,r.created_at,r.updated_at,r.response IS NOT NULL AS has_response,ca.id::text AS current_attempt_id,
         (a.id IS NOT NULL AND a.status='received' AND a.response IS NOT NULL AND a.response=r.response) AS response_bound,
         CASE WHEN a.attempt=r.attempts AND a.status='received' AND a.response IS NOT NULL AND a.response=r.response
           THEN a.id::text ELSE NULL END AS attempt_id
@@ -682,18 +646,15 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       await recordFallbackAttempt(tx, req, existing.id, existing.attempt_id ?? existing.current_attempt_id);
       if (existing.status === "received" || existing.status === "completed") {
         if (existing.response_bound && existing.attempt_id === null) throw new ReceiptAttemptSupersededError(`Receipt ${existing.id} stores an older attempt`);
-        await observeTranslation(tx, stage, { receiptId: existing.id_text, attemptId: existing.attempt_id });
         await recordLocalReuse(tx, { service: req.service, model: req.model, purpose: req.purpose, lane: knownLane ?? "unknown" });
         return { kind: "reuse" as const, row: existing };
       }
       if (existing.status === "pending") {
-        await observeTranslation(tx, stage, { receiptId: existing.id_text, attemptId: existing.current_attempt_id });
         if (Date.now() - existing.updated_at.getTime() < PENDING_STALE_MS) return { kind: "busy" as const, row: existing };
         await markUnknown(tx, existing.id, "placeholder went stale without a recorded result");
         return { kind: "unknown" as const, row: { ...existing, attempt_id: existing.current_attempt_id } };
       }
       if (existing.status === "unknown") {
-        await observeTranslation(tx, stage, { receiptId: existing.id_text, attemptId: existing.current_attempt_id });
         return { kind: "unknown" as const, row: { ...existing, attempt_id: existing.current_attempt_id } };
       }
       if (reusableReportEvidence(req, existing)) {
@@ -716,7 +677,6 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       // Count rejected physical outputs under the claim lock, before creating another paid attempt.
       if (req.maxRejectedOutputs !== undefined) {
         if (existing.has_response && !existing.response_bound) {
-          await observeTranslation(tx, stage, { receiptId: existing.id_text, attemptId: null });
           await recordLocalReuse(tx, { service: req.service, model: req.model, purpose: req.purpose, lane: knownLane ?? "unknown" });
           return { kind: "reuse" as const, row: existing };
         }
@@ -762,9 +722,6 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       // failed: the provider did not take the request, or its answer was unusable; a new attempt is allowed.
       const blocked = await policyPreviewReceiptBlocker(tx, req, logicalKey, knownLane);
       if (blocked) return blocked;
-      if (stage && !existing.has_response)
-        await tx`UPDATE ai.translation_receipt_observations SET known_unbilled=true
-        WHERE receipt_id=${existing.id_text} AND receipt_version=(SELECT attempts FROM receipts WHERE id=${existing.id_text}) AND attempt_id IS NULL`;
       const legacy = await legacyModelReceipt(tx, req);
       if (legacy) return legacy;
       await checkPolicyReceipts(tx, req.policy);
@@ -793,7 +750,6 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       const attemptId = await startAttempt(tx, existing.id, r!.attempts, req, usage.reservation);
       await reserveUsageAttempt(tx, attemptId, existing.id, usage.reservation);
       await recordFallbackAttempt(tx, req, existing.id, attemptId);
-      await observeTranslation(tx, stage, { receiptId: existing.id_text, attemptId });
       return { kind: "call" as const, id: existing.id, attemptId, attempt: r!.attempts, control };
     }
     const blocked = await policyPreviewReceiptBlocker(tx, req, logicalKey, knownLane);
@@ -821,15 +777,14 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
     const usage = await usageAdmission(tx);
     if (!usage.reservation) return { kind: "usage_blocked" as const, reason: usage.blocked!, code: usage.code };
     await beforeAttempt?.(tx);
-    const [row] = await tx<{ id: number; id_text: string }[]>`
+    const [row] = await tx<{ id: number }[]>`
       INSERT INTO receipts (logical_key, service, model, purpose, subject, status, request, attempts)
       VALUES (${logicalKey}, ${req.service}, ${req.model ?? null}, ${req.purpose}, ${req.subject ?? null}, 'pending',
               ${tx.json(requestMetadata as never)}, 1)
-      RETURNING id,id::text AS id_text`;
+      RETURNING id`;
     const attemptId = await startAttempt(tx, row!.id, 1, req, usage.reservation);
     await reserveUsageAttempt(tx, attemptId, row!.id, usage.reservation);
     await recordFallbackAttempt(tx, req, row!.id, attemptId);
-    await observeTranslation(tx, stage, { receiptId: row!.id_text, attemptId });
     return { kind: "call" as const, id: row!.id, attemptId, attempt: 1, control };
   });
 
