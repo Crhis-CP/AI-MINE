@@ -1,4 +1,3 @@
-import { legacyModelLane, legacyModelPurposes } from "../legacy-model-purposes.ts";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { REPO_ROOT } from "../config.ts";
@@ -11,7 +10,7 @@ import {
   UsageProtectionOverview,
   type UsageScope,
 } from "@amp/contracts/http/private";
-import { z } from "zod";
+import type { z } from "zod";
 import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson, newUuid } from "../lib/ids.ts";
@@ -181,7 +180,8 @@ type AttemptUsage = {
   quote: UsageQuote;
   occurred_at: Date;
 };
-const contextOf = (row: AttemptUsage): UsageContext => ({
+type AttemptScope = Pick<AttemptUsage, "lane" | "capability" | "source_ids" | "object_kind" | "object_id">;
+const contextOf = (row: AttemptScope): UsageContext => ({
   lane: row.lane,
   capability: row.capability,
   sourceIds: row.source_ids,
@@ -353,98 +353,32 @@ async function evaluateNotices(db: Db, configuration: Configuration, now: Date) 
   });
   await db`INSERT INTO ai.usage_notice_progress(month,notified_micros,last_total_micros) VALUES(${month},${threshold.toString()},${amount.toString()}) ON CONFLICT(month) DO UPDATE SET notified_micros=EXCLUDED.notified_micros,last_total_micros=EXCLUDED.last_total_micros,updated_at=now()`;
 }
-type RecordedAttempt = {
-  attempt_id: string;
-  receipt_id: string;
-  logical_key: string;
-  purpose: string;
-  subject: string | null;
-  status: string;
-  cost: string | null;
-  currency: string | null;
-  cost_basis: string | null;
-  request: Record<string, unknown> | null;
-  started_at: Date;
-};
-function recordedLane(row: RecordedAttempt): "news" | "policy" | null {
-  const explicit = row.request?.lane;
-  if (explicit === "news" || explicit === "policy") return explicit;
-  return explicit !== undefined && explicit !== null ? null : legacyModelLane(row.purpose);
-}
-/** Only a recorded CNY amount is evidence; today's price cannot price a past call. */
-function recordedMicros(row: RecordedAttempt): bigint | null {
-  if (row.currency && row.currency !== "CNY") return null;
-  if (row.status === "failed") return 0n;
-  return row.currency === "CNY" && ["actual", "estimated"].includes(row.cost_basis ?? "") ? amountMicros(row.cost ?? "") : null;
-}
-async function adoptOne(db: Db, row: RecordedAttempt): Promise<boolean> {
-  const lane = z.enum(["news", "policy"]).nullable().parse(recordedLane(row));
-  if (!lane) return false;
-  const day = beijingDate(row.started_at),
-    cost = recordedMicros(row);
-  if (cost === null) return false;
-  const explicit = row.request?.lane === "news" || row.request?.lane === "policy";
-  if (!explicit)
-    await db`UPDATE receipts SET request=jsonb_set(coalesce(request,'{}'::jsonb),'{lane}',pg_catalog.to_jsonb(${lane}::text),true) WHERE id=${row.receipt_id} AND coalesce(request->>'lane','') NOT IN ('news','policy')`;
-  const supplied = row.request?.usage_object as { kind?: unknown; id?: unknown } | undefined,
-    article = /^article:([a-zA-Z0-9_-]+@[1-9][0-9]*)/.exec(row.subject ?? "");
-  const parsedObject = z.object({ kind: z.enum(["article", "policy"]), id: z.string() }).safeParse(supplied);
-  const object = parsedObject.success ? parsedObject.data : article ? { kind: "article" as const, id: article[1]! } : null;
-  const context: UsageContext = {
-    lane,
-    capability: row.purpose,
-    sourceIds: Array.isArray(row.request?.sourceIds) ? row.request.sourceIds.filter((v): v is string => typeof v === "string") : [],
-    object,
-  };
-  const [unpriced] = await db<AttemptUsage[]>`SELECT lane,capability,source_ids,object_kind,object_id,logical_key,
-    reserved_micros::text,settled_micros::text,state,quote,occurred_at FROM ai.usage_attempts
-    WHERE attempt_id=${row.attempt_id} AND state='unknown' AND quote->'price'='null'::jsonb FOR UPDATE`;
-  if (unpriced) {
-    // Retain the original quote and attribution; reconciliation adds the proven cost exactly once.
-    await db`UPDATE ai.usage_attempts SET state=${row.status === "failed" ? "failed" : "settled"},
-      settled_micros=${cost.toString()},updated_at=now() WHERE attempt_id=${row.attempt_id}`;
-    await applySums(db, contextOf(unpriced), beijingDate(unpriced.occurred_at), {
-      settled: cost,
-      unknown: -BigInt(unpriced.reserved_micros),
-      reserved: 0n,
-    });
-    return true;
-  }
-  const inserted = await db<
-    { attempt_id: string }[]
-  >`INSERT INTO ai.usage_attempts(attempt_id,receipt_id,logical_key,lane,capability,source_ids,object_kind,object_id,reserved_micros,settled_micros,state,quote,occurred_at,submitted) VALUES(${row.attempt_id},${row.receipt_id},${row.logical_key},${lane},${row.purpose},${context.sourceIds},${object?.kind ?? null},${object?.id ?? null},'0',${cost.toString()},${row.status === "failed" ? "failed" : "settled"},${db.json({ recorded_attempt: true })},${row.started_at},true) ON CONFLICT(attempt_id) DO NOTHING RETURNING attempt_id`;
-  if (inserted.length) await applySums(db, context, day, { settled: cost, unknown: 0n, reserved: 0n });
-  return true;
-}
-/** Bring the receipt's recorded costs into the ledger without repricing, currency conversion or resending. */
-async function adoptRecordedUsage(db: Db, since: Date) {
-  const skipped: string[] = [];
-  for (let pass = 0; pass < 40; pass++) {
-    const rows = await db<
-      RecordedAttempt[]
-    >`SELECT a.id::text AS attempt_id,r.id::text AS receipt_id,r.logical_key,r.purpose,r.subject,a.status,a.cost::text,a.currency,a.cost_basis,r.request,a.started_at FROM receipt_attempts a JOIN receipts r ON r.id=a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id=a.id WHERE a.origin='live' AND a.started_at>=${since} AND (u.attempt_id IS NULL OR (u.state='unknown' AND u.quote->'price'='null'::jsonb)) AND a.status IN ('received','failed') AND (pg_catalog.cardinality(${skipped}::bigint[])=0 OR a.id <> ALL(${skipped}::bigint[])) AND (r.request->>'lane' IN ('news','policy') OR r.purpose = ANY(${legacyModelPurposes}::text[])) AND (a.currency IS NULL OR a.currency='CNY') AND (a.status='failed' OR (a.currency='CNY' AND a.cost IS NOT NULL AND a.cost_basis IN ('actual','estimated'))) ORDER BY a.id LIMIT 500`;
-    if (!rows.length) return;
-    for (const row of rows) if (!(await adoptOne(db, row))) skipped.push(row.attempt_id);
+/** A call no registered price could cost stays unknown until its CNY bill is on the attempt; the bill then counts, once. */
+async function settleRecordedBills(db: Db) {
+  const rows = await db<
+    (AttemptScope & { attempt_id: string; reserved_micros: string; occurred_at: Date; cost: string })[]
+  >`SELECT u.attempt_id::text,u.lane,u.capability,u.source_ids,u.object_kind,u.object_id,u.reserved_micros::text,u.occurred_at,a.cost::text
+    FROM ai.usage_attempts u JOIN receipt_attempts a ON a.id=u.attempt_id
+    WHERE u.state='unknown' AND u.quote->'price'='null'::jsonb AND a.status='received' AND a.origin='live'
+      AND a.currency='CNY' AND a.cost IS NOT NULL AND a.cost_basis IN ('actual','estimated') ORDER BY a.id FOR UPDATE OF u`;
+  for (const row of rows) {
+    const cost = amountMicros(row.cost);
+    if (cost === null) continue;
+    await db`UPDATE ai.usage_attempts SET state='settled',settled_micros=${cost.toString()},updated_at=now() WHERE attempt_id=${row.attempt_id}`;
+    await applySums(db, contextOf(row), beijingDate(row.occurred_at), { settled: cost, unknown: -BigInt(row.reserved_micros), reserved: 0n });
   }
 }
 /** Existing attempts without a price/reservation must be reconciled, never silently counted as zero. */
-async function usageCoverageGap(db: Db, configuration: Configuration, now: Date, adopt = false, context?: UsageContext, subject?: string | null) {
+async function usageCoverageGap(db: Db, configuration: Configuration, now: Date) {
   const since = new Date(
     Math.min(
       beijingMidnight(`${beijingDate(now).slice(0, 7)}-01`).getTime(),
       beijingMidnight(beijingDate(now)).getTime() - configuration.config.breaker.lookback_days * 86400000,
     ),
   );
-  if (adopt) await adoptRecordedUsage(db, since);
-  const [missing] = await db<
-    { n: number }[]
-  >`SELECT count(*)::int AS n FROM receipt_attempts a JOIN receipts r ON r.id=a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id=a.id
- WHERE a.origin='live' AND a.started_at>=${since} AND a.status<>'failed' AND (u.attempt_id IS NULL OR (u.state='unknown' AND u.quote->'price'='null'::jsonb AND u.quote->'cost_reported' IS NULL))
- AND (${context === undefined} OR (r.request->>'lane'=${context?.lane ?? null} AND (
-   (${context?.object?.id ?? null}::text IS NOT NULL AND ((r.request->'usage_object'->>'kind'=${context?.object?.kind ?? null} AND r.request->'usage_object'->>'id'=${context?.object?.id ?? null}) OR (${context?.object?.kind ?? null}='article' AND (r.subject=${context?.object ? `article:${context.object.id}` : null} OR r.subject LIKE ${context?.object ? `article:${context.object.id}#%` : null}))))
-   OR (${(context?.sourceIds.length ?? 0) > 0} AND r.purpose=${context?.capability ?? null} AND r.request->'sourceIds' ?| ${context?.sourceIds ?? []}::text[])
-   OR (${!context?.object && !context?.sourceIds.length && !!subject} AND r.purpose=${context?.capability ?? null} AND r.subject=${subject ?? null})
- )))`;
+  const [missing] = await db<{ n: number }[]>`SELECT count(*)::int AS n FROM receipt_attempts a LEFT JOIN ai.usage_attempts u ON u.attempt_id=a.id
+    WHERE a.origin='live' AND a.started_at>=${since} AND a.status<>'failed'
+      AND (u.attempt_id IS NULL OR (u.state='unknown' AND u.quote->'price'='null'::jsonb AND u.quote->'cost_reported' IS NULL))`;
   return missing!.n ? `有${missing!.n}次历史调用尚未纳入可核费用，需要补齐原回执费用和业务归属` : null;
 }
 export async function admitUsage(
@@ -533,7 +467,7 @@ export async function authorizeUsageSend(db: Db, attemptId: string, clock: () =>
 }
 /** The day's and month's reminders. While a call's cost is unknown the totals say nothing, and that gap is returned. */
 async function evaluateTotals(db: Db, configuration: Configuration, now: Date) {
-  const gap = await usageCoverageGap(db, configuration, now, true);
+  const gap = await usageCoverageGap(db, configuration, now);
   if (gap) return gap;
   await evaluateDaily(db, configuration, now);
   await evaluateNotices(db, configuration, now);
@@ -552,6 +486,7 @@ export async function evaluateUsageProtection(now = new Date()) {
       { attempt_id: string; status: string }[]
     >`SELECT u.attempt_id::text,a.status FROM ai.usage_attempts u JOIN receipt_attempts a ON a.id=u.attempt_id WHERE (u.state='reserved' AND a.status='unknown') OR (u.state IN ('reserved','unknown') AND a.status='failed')`;
     for (const row of stale) await settleUsageAttempt(db, row.attempt_id, row.status === "failed" ? "failed" : "unknown", now);
+    await settleRecordedBills(db);
     const expiring = await db<
       { id: string; version: number; price: { service: string; model: string; valid_until: string } }[]
     >`SELECT id,version,price FROM ai.usage_prices WHERE price->>'valid_until'<=${beijingDate(new Date(now.getTime() + 7 * 86400000))}`;

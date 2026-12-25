@@ -3,12 +3,10 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { z } from "zod";
 import { sql, closeDb } from "@amp/backend/db";
-import { CAPABILITIES } from "@amp/backend/providers/capabilities";
 import { modelsOverview } from "@amp/backend/admin/models";
 import { chatJson } from "@amp/backend/providers/llm";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { prepareNewsPermit } from "../packages/backend/src/providers/news-permit.ts";
-import { evaluateUsageProtection } from "../packages/backend/src/providers/usage-protection.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
@@ -78,46 +76,13 @@ test("a probe purpose name or flag cannot impersonate a registered connection te
   assert.equal(provider.hits(), before);
 });
 
-test("recorded costs take their lane from the step's purpose and never invent a missing one", async () => {
+test("the model page adds up the costs recorded for a step", async () => {
   const purpose = "structure_article";
-  for (const recorded of [purpose, "synthetic_unknown_purpose"]) {
+  for (const recorded of [purpose, purpose, "synthetic_unknown_purpose"]) {
     const [receipt] =
       await sql`INSERT INTO receipts(logical_key,service,purpose,status,request) VALUES(${tag()},'synthetic-costs',${recorded},'received','{}') RETURNING id`;
     await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,model,status,cost,cost_basis,currency,response) VALUES(${receipt.id},1,'synthetic-costs','synthetic','received',1,'actual','CNY','{}')`;
   }
-  const [explicit] =
-    await sql`INSERT INTO receipts(logical_key,service,purpose,status,request) VALUES(${tag()},'synthetic-costs',${purpose},'received','{"lane":"news"}') RETURNING id`;
-  await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,model,status,cost,cost_basis,currency,response) VALUES(${explicit.id},1,'synthetic-costs','synthetic','received',1,'actual','CNY','{}')`;
-  await evaluateUsageProtection();
-  assert.equal((await sql`SELECT count(*)::int AS n FROM ai.usage_attempts WHERE capability='synthetic_unknown_purpose'`)[0].n, 0);
-  assert.equal((await sql`SELECT count(*)::int AS n FROM ai.usage_attempts WHERE capability=${purpose} AND settled_micros=1000000 AND lane='news'`)[0].n, 2);
-  const before = await sql`SELECT attempt_id,settled_micros FROM ai.usage_attempts WHERE capability=${purpose} ORDER BY attempt_id`;
-  await evaluateUsageProtection();
-  assert.deepEqual(await sql`SELECT attempt_id,settled_micros FROM ai.usage_attempts WHERE capability=${purpose} ORDER BY attempt_id`, before);
   const usage = (await modelsOverview()).capabilities.find((c) => c.key === "structure")!.usage;
   assert.ok(usage.some((u) => u.service === "synthetic-costs" && u.actualCost === 2));
-});
-
-test("legacy accounting survives removal from the current directory without guessing malformed lane fields", async () => {
-  const saved = [...CAPABILITIES.policy_verify.purposes];
-  const ids: number[] = [];
-  for (const request of [{}, { lane: "" }]) {
-    const [receipt] =
-      await sql`INSERT INTO receipts(logical_key,service,purpose,status,request) VALUES(${tag()},'synthetic-legacy','policy_verify','received',${sql.json(request)}) RETURNING id`;
-    ids.push(Number(receipt.id));
-    await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,model,status,cost,cost_basis,currency,response) VALUES(${receipt.id},1,'synthetic-legacy','synthetic','received',2,'actual','CNY','{}')`;
-  }
-  CAPABILITIES.policy_verify.purposes.length = 0;
-  try {
-    await evaluateUsageProtection();
-    assert.equal((await sql`SELECT lane FROM ai.usage_attempts WHERE receipt_id=${ids[0]!}`)[0]?.lane, "policy");
-    assert.equal((await sql`SELECT count(*)::int AS n FROM ai.usage_attempts WHERE receipt_id=${ids[1]!}`)[0].n, 0);
-    await evaluateUsageProtection();
-    assert.equal(
-      (await sql`SELECT count(*)::int AS n,sum(settled_micros)::text AS total FROM ai.usage_attempts WHERE receipt_id=${ids[0]!}`)[0].total,
-      "2000000",
-    );
-  } finally {
-    CAPABILITIES.policy_verify.purposes.push(...saved);
-  }
 });

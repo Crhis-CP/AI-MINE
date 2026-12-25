@@ -17,6 +17,7 @@ import {
   evaluateUsageProtection,
   installInitialUsageControl,
   readUsageProtection,
+  reserveUsageAttempt,
   settleUsageAttempt,
   usageConfiguration,
 } from "../packages/backend/src/providers/usage-protection.ts";
@@ -390,6 +391,12 @@ test("daily history includes complete zero-spend days and keeps comparisons exac
     const [attempt] =
       await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,status,response,cost,currency,cost_basis,started_at,finished_at) VALUES(${receipt!.id},1,'history-fixture','received',${sql.json({ ok: true })},'100.000000','CNY','actual',${at},${at}) RETURNING id`;
     await sql`UPDATE receipts SET response_attempt_id=${attempt!.id} WHERE id=${receipt!.id}`;
+    const quote = { price_id: null, price_version: 0, price: null, reserved_micros: "0", bounds: null };
+    await sql.begin(async (tx) => {
+      const context = { lane: "news" as const, capability: "historical_capability", sourceIds: [], object: null };
+      await reserveUsageAttempt(tx, attempt!.id, receipt!.id, { context, logicalKey: key, quote }, at);
+      await settleUsageAttempt(tx, attempt!.id, { usage: null, cost: { amount: "100", currency: "CNY", basis: "actual" } }, at);
+    });
   }
   await charge("history-equality", "200000000", { capability: "today_capability" });
   assert.equal((await readUsageProtection()).breakers.filter((b) => b.state === "open").length, 0);
