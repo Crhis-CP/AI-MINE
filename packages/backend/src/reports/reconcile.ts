@@ -1,5 +1,5 @@
 import type { PgBoss } from "pg-boss";
-import { sql } from "../db.ts";
+import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { lockNewsModelMaterials } from "../content/materials.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
@@ -84,11 +84,11 @@ async function prepare(kind: ReportKind, key: string, keepLead: string | null = 
     period,
   };
 }
-async function dailyDependencies(kind: ReportKind, key: string) {
+async function dailyDependencies(kind: ReportKind, key: string, db: Db = sql) {
   const range = periodWindow(kind, key);
   const start = kind === "daily" ? new Date(range.from.getTime() - 7 * 86400000).toISOString().slice(0, 10) : range.start;
   const end = kind === "daily" ? key : new Date(range.until.getTime() + 86400000).toISOString().slice(0, 10);
-  return sql<{ key: string; revision: number }[]>`SELECT key,revision FROM reports WHERE kind='daily' AND key>=${start} AND key<=${end}
+  return db<{ key: string; revision: number }[]>`SELECT key,revision FROM reports WHERE kind='daily' AND key>=${start} AND key<=${end}
     AND (${kind}<>'daily' OR key<>${key}) ORDER BY key`;
 }
 /** One leased, bounded issue. No network call runs inside the commit transaction. */
@@ -129,14 +129,15 @@ export async function reconcileReport(kind: ReportKind, key: string) {
       return { status: "unchanged" };
     }
     const ids = reportMemberIds(prepared.content),
+      publications = await currentReportPublications(ids),
       permissions = await Promise.all(
-        [...new Set((await currentReportPublications(ids)).map((entry) => entry.sourceId))].sort().map(async (sourceId) => {
+        [...new Set(publications.map((entry) => entry.sourceId))].sort().map(async (sourceId) => {
           const policy = await readCurrentSourcePolicy(sourceId);
           if (!policy) throw new Error("Report source permission missing");
           return { sourceId, permissionVersion: policy.permission_version };
         }),
       );
-    const expected = stableJson(await currentReportPublications(ids));
+    const expected = stableJson(publications);
     const publicInputs = await reportPublicInputs(ids);
     const referenceRows = storedReportEntries(prepared.content);
     if (
@@ -178,8 +179,8 @@ export async function reconcileReport(kind: ReportKind, key: string) {
       await tx`SELECT pg_advisory_xact_lock(hashtext('report_candidates'))`;
       await lockReportPublications(ids, tx);
       if (stableJson(await currentReportPublications(ids, tx)) !== expected || stableJson(await newsMaterialBindings(ids, tx)) !== materials) return false;
-      if (stableJson(await reportPublicInputs(ids)) !== stableJson(publicInputs)) return false;
-      const deps = await dailyDependencies(kind, key);
+      if (stableJson(await reportPublicInputs(ids, tx)) !== stableJson(publicInputs)) return false;
+      const deps = await dailyDependencies(kind, key, tx);
       if (stableJson(deps) !== dependencies) return false;
       // Serialize all report writers, including the old correction path and manual revisions.
       const [latest] = await tx<Report[]>`SELECT id,revision,content,origin,generated_at FROM reports WHERE kind=${kind} AND key=${key} FOR UPDATE`;

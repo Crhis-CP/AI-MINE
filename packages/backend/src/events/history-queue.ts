@@ -3,12 +3,11 @@ import type { JobData } from "@amp/contracts/jobs";
 import { extractHistoricalAnchors } from "../publication/historical-background.ts";
 import { defineQueue } from "../modules.ts";
 import { enqueueOn } from "../jobs/typed-queue.ts";
-import { RuntimeControlChanged, requireRuntimeRunning } from "../operations/lane-controls.ts";
-import { ModelPostReceiptGuardError } from "../providers/llm.ts";
-import { isModelRouteWaiting, modelRouteWaitSeconds } from "../providers/model-fallback.ts";
-import { BudgetExceededError, ReceiptBusyError, ReceiptUnknownError } from "../providers/receipts.ts";
+import { requireRuntimeRunning } from "../operations/lane-controls.ts";
+import { ReceiptUnknownError } from "../providers/receipts.ts";
 import { historicalSnapshot, HistoricalBackgroundSuperseded } from "./historical-background-store.ts";
 import { confirmHistoricalBackground } from "./historical-background.ts";
+import { isWaitingError, waitSeconds } from "./waiting.ts";
 
 type HistoryJob = Pick<JobData["events.group"], "lane" | "articleId">;
 const Payload = z.object({ lane: z.literal("news"), articleId: z.string().min(1) }).strict();
@@ -31,19 +30,10 @@ export const historyQueue = defineQueue<HistoryJob>({
       if (error instanceof HistoricalBackgroundSuperseded) return { state: "skipped", reason: "superseded" };
       // The existing receipt recovery replays events.group, which durably schedules this same path again.
       if (error instanceof ReceiptUnknownError) return { state: "waiting", reason: "receipt", receiptId: error.receiptId };
-      if (
-        !(
-          error instanceof RuntimeControlChanged ||
-          error instanceof ModelPostReceiptGuardError ||
-          error instanceof ReceiptBusyError ||
-          error instanceof BudgetExceededError ||
-          isModelRouteWaiting(error)
-        )
-      )
-        throw error;
+      if (!isWaitingError(error)) throw error;
       await enqueueOn(historyQueue, data, {
         singletonKey: `wait:${data.articleId}`,
-        startAfter: error instanceof BudgetExceededError ? Math.max(1, error.retryAfterSeconds) : modelRouteWaitSeconds(error, 60),
+        startAfter: waitSeconds(error),
       });
       return { state: "waiting", reason: "runtime_or_model" };
     }

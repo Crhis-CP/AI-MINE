@@ -1,14 +1,14 @@
 import type { JobData, QueueName } from "@amp/contracts/jobs";
-import { ModelPostReceiptGuardError } from "../providers/llm.ts";
 import { computeHotRanking } from "../events/hot.ts";
-import { isModelRouteWaiting, modelRouteWaitSeconds } from "../providers/model-fallback.ts";
-import { ReceiptBusyError, ReceiptUnknownError, BudgetExceededError } from "../providers/receipts.ts";
+import { isModelRouteWaiting } from "../providers/model-fallback.ts";
+import { ReceiptUnknownError } from "../providers/receipts.ts";
 // Event jobs: serial grouping, debounced digests.
 import type { PgBoss, SendOptions } from "pg-boss";
 import { groupArticle, consolidate, resumeSignalRematch } from "../events/group.ts";
 import { GroupingSupersededError } from "../events/grouping-store.ts";
 import { EVENT_CONTINUATIONS, EVENT_CONTINUATION_OPTIONS } from "../events/queues.ts";
 import { compareReportGroup } from "../events/report-groups.ts";
+import { isWaitingError, waitSeconds } from "../events/waiting.ts";
 import { composeStoryDigest } from "../events/digest.ts";
 import { RuntimeControlChanged } from "../operations/lane-controls.ts";
 import { settleNonEditorial, articleJobLane, groupingQueuePriority } from "./content.ts";
@@ -17,20 +17,12 @@ import { historyQueue } from "../events/history-queue.ts";
 import { enqueueJob as enqueue, enqueueOn, work } from "./typed-queue.ts";
 import { workQueues } from "./module-queues.ts";
 
-const isWaiting = (error: unknown) =>
-  error instanceof GroupingSupersededError ||
-  error instanceof ModelPostReceiptGuardError ||
-  error instanceof RuntimeControlChanged ||
-  isModelRouteWaiting(error) ||
-  error instanceof ReceiptBusyError ||
-  error instanceof ReceiptUnknownError ||
-  error instanceof BudgetExceededError;
+const isWaiting = (error: unknown) => error instanceof GroupingSupersededError || isWaitingError(error);
 
 /** Work that only has to wait goes back into its queue for later; any other failure is thrown on. */
 async function waitInQueue<Q extends QueueName>(error: unknown, queue: Q, data: JobData[Q], options: () => SendOptions | Promise<SendOptions>) {
   if (!isWaiting(error)) throw error;
-  const startAfter = error instanceof BudgetExceededError ? Math.max(1, error.retryAfterSeconds) : modelRouteWaitSeconds(error, 60);
-  await enqueue(queue, data, { ...(await options()), startAfter });
+  await enqueue(queue, data, { ...(await options()), startAfter: waitSeconds(error) });
   return { state: "waiting", reason: isModelRouteWaiting(error) ? "model_route" : "runtime_control" };
 }
 

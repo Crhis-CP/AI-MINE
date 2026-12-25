@@ -351,9 +351,9 @@ export async function reportCurrentIdentities(ids: string[]) {
 }
 
 /** Weekly/monthly compilation reads only the current public reports named by published dailies. */
-export async function reportPublicInputs(ids: string[]) {
+export async function reportPublicInputs(ids: string[], db: Db = sql) {
   if (!ids.length) return [];
-  return sql<ReportInputRow[]>`SELECT ${REPORT_INPUT_COLUMNS()},(${CURRENT_SOURCE_TIME()}) IS NOT NULL AS source_time_current
+  return db<ReportInputRow[]>`SELECT ${REPORT_INPUT_COLUMNS()},(${CURRENT_SOURCE_TIME()}) IS NOT NULL AS source_time_current
     FROM publications p JOIN sources s ON s.id=p.source_id JOIN articles a ON a.id=p.article_id
     LEFT JOIN facts f ON f.id=p.fact_id LEFT JOIN stories st ON st.id=f.story_id
     WHERE p.article_id=ANY(${ids}::text[]) AND p.visibility='public' AND ${originalPostAdmissionCondition()} AND p.eligible

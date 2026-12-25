@@ -8,7 +8,6 @@ import {
   failMaterialGrouping,
   confirmedGroupingMaterials,
 } from "../content/grouping.ts";
-import { isModelRouteWaiting } from "../providers/model-fallback.ts";
 import { z } from "zod";
 import { isValidDate } from "@amp/contracts/time";
 import {
@@ -47,9 +46,9 @@ import { IDENTITY_LEXICON } from "@amp/industry/taxonomy";
 import { modelFor } from "../providers/capabilities.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { newShortId, newUuid, sha256 } from "../lib/ids.ts";
-import { chatJson, ModelPostReceiptGuardError } from "../providers/llm.ts";
+import { chatJson } from "../providers/llm.ts";
 import { offPeakWait } from "../providers/peak-hours.ts";
-import { BudgetExceededError, ReceiptBusyError, ReceiptUnknownError, completeReceipt } from "../providers/receipts.ts";
+import { completeReceipt } from "../providers/receipts.ts";
 import { embeddingsAvailable, ensureEmbeddings } from "../providers/embeddings.ts";
 import { isHistorical, STALE_ON_DISCOVERY_MS } from "../content/timeline.ts";
 import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
@@ -60,6 +59,7 @@ import { pickRepresentative } from "../publication/representative.ts";
 import { type GroupRunInput, assertGroupingInput, finishGroupingTx, recordSignal, regroupStamp, GroupingSupersededError } from "./grouping-store.ts";
 import { type DecisionCandidate, manualDecision, recordDecision } from "./decisions.ts";
 import { captureEventWithdrawal } from "./withdrawal-capture.ts";
+import { isWaitingError } from "./waiting.ts";
 
 /** Human standalone decision and membership removal share the caller's editorial transaction. */
 export async function detachArticleFromFactTx(tx: Tx, articleId: string, reason: string, actor: string) {
@@ -368,6 +368,23 @@ function cosine32(a: Float32Array, b: Float32Array): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
+/** Each fact once, at its best score; of equal scores the first stays. */
+function bestPerFact(recalled: Recalled[]): Recalled[] {
+  const best = new Map<number, Recalled>();
+  for (const r of recalled) {
+    const prev = best.get(r.factId);
+    if (!prev || r.score > prev.score) best.set(r.factId, r);
+  }
+  return [...best.values()];
+}
+
+/** The facts of these reports, each scored with its most similar one, the best first. */
+function bestReports(rows: Array<Pick<PoolRow, "article_id" | "fact_id" | "story_id" | "fact_title">>, scores: Map<string, number>): Recalled[] {
+  return bestPerFact(
+    rows.map((row) => ({ factId: row.fact_id, storyId: row.story_id, factTitle: row.fact_title, score: scores.get(row.article_id) ?? 0 })),
+  ).sort((a, b) => b.score - a.score || a.factId - b.factId);
+}
+
 /** Facts whose reports are similar to the query text: the best report of each fact counts. */
 async function recallFacts(queryId: string, queryText: string, minScore: number, top: number, loaded?: RecallPool): Promise<Recalled[]> {
   const pool = (loaded ?? (await recallPool())).filter((r) => r.article_id !== queryId);
@@ -471,13 +488,7 @@ async function recallDocumentFacts(queryId: string, keys: string[], queryText: s
   const members = (await qualifiedReports(rows)).filter((row) => named.has(row.article_id) || names(row.fact_title));
   if (!members.length) return [];
   const scores = await similaritiesTo(queryId, queryText, [...new Set(members.map((row) => row.article_id))]);
-  const best = new Map<number, Recalled>();
-  for (const row of members) {
-    const score = scores.get(row.article_id) ?? 0;
-    const prev = best.get(row.fact_id);
-    if (!prev || score > prev.score) best.set(row.fact_id, { factId: row.fact_id, storyId: row.story_id, factTitle: row.fact_title, score });
-  }
-  return [...best.values()].sort((a, b) => b.score - a.score || a.factId - b.factId).slice(0, DOCUMENT_RECALL_TOP_FACTS);
+  return bestReports(members, scores).slice(0, DOCUMENT_RECALL_TOP_FACTS);
 }
 
 /** Similarity of two described reports, on the same embedded text recall uses. */
@@ -498,12 +509,7 @@ async function reportSimilarity(a: ReportView, b: ReportView): Promise<number> {
 
 /** Two recalls of the same query as one list: a fact found twice keeps its higher score. */
 function mergeRecalled(...lists: Recalled[][]): Recalled[] {
-  const best = new Map<number, Recalled>();
-  for (const r of lists.flat()) {
-    const prev = best.get(r.factId);
-    if (!prev || r.score > prev.score) best.set(r.factId, r);
-  }
-  return [...best.values()].sort((a, b) => b.score - a.score);
+  return bestPerFact(lists.flat()).sort((a, b) => b.score - a.score);
 }
 
 /**
@@ -523,13 +529,7 @@ async function recallKeyFacts(queryId: string, queryText: string, loaded?: Recal
   const matched = rows.filter((row) => sharesKeyFact(mine, keyFacts(texts.get(row.article_id) ?? "", IDENTITY_LEXICON)));
   if (!matched.length) return [];
   const scores = await similaritiesTo(queryId, queryText, [...new Set(matched.map((row) => row.article_id))]);
-  const best = new Map<number, Recalled>();
-  for (const row of matched) {
-    const score = scores.get(row.article_id) ?? 0;
-    const prev = best.get(row.fact_id);
-    if (!prev || score > prev.score) best.set(row.fact_id, { factId: row.fact_id, storyId: row.story_id, factTitle: row.fact_title, score });
-  }
-  return [...best.values()].sort((a, b) => b.score - a.score || a.factId - b.factId).slice(0, KEY_FACT_TOP_FACTS);
+  return bestReports(matched, scores).slice(0, KEY_FACT_TOP_FACTS);
 }
 
 /** Key-fact matches first (they would otherwise fall outside the judged few), then the rest in similarity order. */
@@ -1154,15 +1154,6 @@ interface RemergeResult {
   error?: string;
 }
 
-const waitingError = (error: unknown) =>
-  shutdownSignal.signal.aborted ||
-  error instanceof ModelPostReceiptGuardError ||
-  error instanceof BudgetExceededError ||
-  error instanceof ReceiptBusyError ||
-  error instanceof ReceiptUnknownError ||
-  error instanceof RuntimeControlChanged ||
-  isModelRouteWaiting(error);
-
 /**
  * Recent facts that still hold one report: the other outlets of the same occurrence were often judged
  * apart (a strict gate, a candidate missing from that day's recall). Each is paired with the most
@@ -1310,7 +1301,7 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; now?: 
         grown.add(target.factId);
       }
     } catch (error) {
-      if (waitingError(error)) {
+      if (shutdownSignal.signal.aborted || isWaitingError(error)) {
         out.stopped = String(error).slice(0, 300);
         break;
       }
@@ -1540,15 +1531,7 @@ export async function groupArticle(articleId: string, opts: GroupOptions = {}): 
         throw changed;
       }
       const receiptId = error && typeof error === "object" && "receiptId" in error && typeof error.receiptId === "number" ? error.receiptId : null;
-      const waiting =
-        shutdownSignal.signal.aborted ||
-        error instanceof GroupingSupersededError ||
-        error instanceof ModelPostReceiptGuardError ||
-        error instanceof BudgetExceededError ||
-        error instanceof ReceiptBusyError ||
-        error instanceof ReceiptUnknownError ||
-        error instanceof RuntimeControlChanged ||
-        isModelRouteWaiting(error);
+      const waiting = shutdownSignal.signal.aborted || error instanceof GroupingSupersededError || isWaitingError(error);
       await failMaterialGrouping(articleId, start.input.revision, { waiting, receiptId, error: String(error) }, tx);
     });
     throw error;
