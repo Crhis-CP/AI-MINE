@@ -11,3 +11,6 @@ export const FEEDBACK_LIMITS = {
   pauseSeconds: 3600,
   emailPauseSeconds: 48 * 3600,
 } as const;
+
+/** An address a reply can go to, already trimmed. */
+export const isEmailAddress = (value: string) => value.length <= FEEDBACK_LIMITS.maxEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);

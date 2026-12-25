@@ -1,4 +1,4 @@
-import { FEEDBACK_LIMITS } from "../feedback-limits.ts";
+import { FEEDBACK_LIMITS, isEmailAddress } from "../feedback-limits.ts";
 import { agentRoutes, agentSchemas } from "./agent.ts";
 import { siteInformationSchemas, siteInformationRoutes } from "./site-information.ts";
 export { SiteInformation, OfficialMetalLink } from "./site-information.ts";
@@ -535,7 +535,7 @@ export const FeedbackSubmissionFields = z.strictObject({
     .string()
     .trim()
     .max(FEEDBACK_LIMITS.maxEmail)
-    .refine((value) => !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+    .refine((value) => !value || isEmailAddress(value))
     .nullish(),
   pageUrl: z.string().max(2048).nullish(),
 });

@@ -1,6 +1,6 @@
 import { PhoneBar } from "../lists/PhoneBar.tsx";
 import { useTr } from "../i18n/index.ts";
-import { FEEDBACK_LIMITS } from "@amp/contracts/feedback-limits";
+import { FEEDBACK_LIMITS, isEmailAddress } from "@amp/contracts/feedback-limits";
 import { SITE } from "@amp/industry/site";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -106,11 +106,9 @@ export default function FeedbackPage() {
     e.preventDefault();
     if (draft.content.trim().length < MIN_TEXT || draft.content.trim().length > MAX_TEXT)
       return setState({ kind: "error", message: tr("反馈内容需要 2–5000 字。") });
+    if (draft.email.trim() && !isEmailAddress(draft.email.trim())) return setState({ kind: "error", message: tr("请填写有效邮箱（最多200字符），或留空。") });
     setState({ kind: "sending" });
     try {
-      const { FeedbackSubmissionFields } = await import("@amp/contracts/http/public");
-      if (!FeedbackSubmissionFields.safeParse({ content: draft.content, email: draft.email }).success)
-        return setState({ kind: "error", message: tr("请填写有效邮箱（最多200字符），或留空。") });
       const pageUrl = draft.pageUrl ? new URL(draft.pageUrl, location.origin).href : "";
       const screenshotHash = shot
         ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", await shot.file.arrayBuffer()))].map((value) => value.toString(16).padStart(2, "0")).join("")

@@ -63,7 +63,7 @@ function Shell({ scope = true, children }: { scope?: boolean; children: ReactNod
   const words = wordsFor(localeOf(useLocation().pathname));
   return (
     <SearchProvider>
-      <div className="flex min-h-dvh flex-col bg-bg text-ink">
+      <div className="flex min-h-dvh flex-col text-ink">
         <NavigationProgress />
         <OfflineNotice />
         <a
