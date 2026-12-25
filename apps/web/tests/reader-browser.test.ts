@@ -1260,6 +1260,206 @@ test("news search runs alongside its optional policy search, and invalid dates r
   }
 });
 
+/** Everything `pattern` answers waits until the returned function is called. */
+async function hold(page: Page, pattern: RegExp): Promise<() => Promise<void>> {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const wait = async (route: Route) => {
+    await gate;
+    await route.continue().catch(() => {});
+  };
+  await page.route(pattern, wait);
+  return async () => {
+    release();
+    await page.unroute(pattern, wait);
+  };
+}
+/** Its scripts are up. */
+const awake = (page: Page) => page.waitForFunction(() => !("settling" in document.documentElement.dataset));
+const PAGE_DATA = /\.data(?:\?|$)/;
+
+test("what was taken down while the reader was on another page does not come back from memory on Back", { timeout: 30000 }, async (t) => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 }, locale: "zh-CN" });
+  t.after(async () => {
+    withdrawn = false;
+    await context.close();
+  });
+  await isolateBrowser(context, [origin]);
+  const page = await context.newPage();
+  await openQualifiedReader(page);
+  const title = page.getByRole("heading", { name: "可核对的矿业动态" });
+  await page.getByRole("link", { name: "可核对的矿业动态" }).first().click();
+  await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+  await expect(title).toBeVisible();
+  await page.locator('header nav a[href="/"]').click();
+  await expect(page).toHaveURL(`${origin}/`);
+  withdrawn = true;
+  await checkVersionOnFocus(page, "2", "1");
+  await page.goBack();
+  await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+  await expect(title).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(`${origin}/all`);
+  await expect(title).toHaveCount(0);
+});
+
+test("a page keeps what it shows through every try that fails, and one that never opened goes on saying so", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await openQualifiedReader(page);
+    const title = page.getByRole("heading", { name: "可核对的矿业动态" });
+    const fail = (route: Route) => route.abort("failed");
+    await page.route(PAGE_DATA, fail);
+    const tryAgain = async () => {
+      const failed = page.waitForEvent("requestfailed", (request) => PAGE_DATA.test(request.url()));
+      await page
+        .getByRole("button", { name: "重试" })
+        .or(page.getByRole("link", { name: "重试" }))
+        .click();
+      await failed;
+    };
+    await page.locator('main a[href^="/all?category="]:visible').first().click();
+    await expect(page.getByText("没读到新的，这里还是原来的内容")).toBeVisible();
+    for (let i = 0; i < 3; i++) await tryAgain();
+    await expect(page.getByText("没读到新的，这里还是原来的内容")).toBeVisible();
+    await expect(title).toBeVisible();
+    await page.getByRole("link", { name: "可核对的矿业动态" }).first().click();
+    await expect(page.getByRole("heading", { name: "网络没接上" })).toBeVisible();
+    for (let i = 0; i < 3; i++) await tryAgain();
+    await expect(page.getByRole("heading", { name: "网络没接上" })).toBeVisible();
+    await page.unroute(PAGE_DATA, fail);
+    await page.getByRole("link", { name: "重试" }).click();
+    await expect(title).toBeVisible();
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("with no network the way back and what the page has itself still open, and only the rest is refused", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    await openQualifiedReader(page);
+    await page.getByRole("link", { name: "可核对的矿业动态" }).first().click();
+    await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+    await context.setOffline(true);
+    await expect(page.getByText("断网了，这一页还能接着看")).toBeVisible();
+    await page.locator('header nav a[href="/metals"]').click();
+    await expect(page.getByText("断网了，连上网才打得开")).toBeVisible();
+    await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+    await page.goBack();
+    await expect(page).toHaveURL(`${origin}/all`);
+    await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
+    await expect(page.getByText("断网了，这一页还能接着看")).toBeVisible();
+    await context.setOffline(false);
+    await page.goto(`${origin}/agent`);
+    await awake(page);
+    await context.setOffline(true);
+    await expect(page.getByText("断网了，这一页还能接着看")).toBeVisible();
+    await page.getByRole("button", { name: "智利", exact: true }).click();
+    await expect(page).toHaveURL(/country=CL/);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a page put back by the browser on its way out lights its own section, and that section pressed stays on it", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    await openQualifiedReader(page);
+    const tabs = page.getByRole("navigation", { name: "底部导航" });
+    const lit = tabs.locator("a[aria-current]");
+    await hold(page, /\/policies\.data/);
+    const leave = async () => {
+      await tabs.getByRole("link", { name: "法律法规" }).click();
+      await expect(lit).toHaveText("法律法规");
+    };
+    await leave();
+    // As it comes out of the back-forward cache: the way it was on is still open.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect(lit).toHaveText("资讯");
+    await expect(page.locator("[data-going]")).toHaveCount(0);
+    await tabs.getByRole("link", { name: "资讯" }).click();
+    await expect(lit).toHaveText("资讯");
+    // Pressed while the other is on its way, it takes that back.
+    await leave();
+    await tabs.getByRole("link", { name: "资讯" }).click();
+    await expect(lit).toHaveText("资讯");
+  } finally {
+    await context.close();
+  }
+});
+
+test("the header's search keeps what is being typed when the scripts start and when an answer comes", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    const start = await hold(page, /\/assets\/.*\.js/);
+    await page.goto(`${origin}/all`, { waitUntil: "commit" });
+    const field = page.locator("#header-search");
+    await field.click();
+    await page.keyboard.type("铜矿");
+    await start();
+    await awake(page);
+    await expect(field).toHaveValue("铜矿");
+    const answer = await hold(page, PAGE_DATA);
+    await field.press("Enter");
+    await field.focus();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" 智利");
+    await answer();
+    await expect(page).toHaveURL(/q=/);
+    await expect(field).toHaveValue("铜矿 智利");
+  } finally {
+    await context.close();
+  }
+});
+
+test("phone search takes what was typed while it was on its way, and says when it cannot come", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    const layer = /\/assets\/panel-.*\.js/;
+    const fail = (route: Route) => route.abort("failed");
+    await page.route(layer, fail);
+    await page.goto(origin);
+    await page.getByRole("link", { name: "搜索", exact: true }).click();
+    await expect(page.getByText("搜索没读出来。")).toBeVisible();
+    await page.unroute(layer, fail);
+    const come = await hold(page, layer);
+    await page.getByRole("button", { name: "重试" }).click();
+    await page.keyboard.type("copper");
+    await come();
+    await expect(page.getByRole("dialog", { name: "搜索", exact: true }).getByRole("searchbox")).toHaveValue("copper");
+  } finally {
+    await context.close();
+  }
+});
+
 test("phone search opens in the tap, contains keyboard focus, reuses local queries and closes on navigation or desktop resize", {
   timeout: 30000,
 }, async () => {
