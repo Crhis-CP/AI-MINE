@@ -17,18 +17,17 @@ function listen(changed: () => void): () => void {
   };
 }
 const offlineNow = () => !navigator.onLine;
-/** How often a page that could not be read is tried again by itself. */
+/** How often what could not be read is tried again by itself. */
 const AGAIN = 6000;
 
-/** Reads the page again by itself while `missing`: now and then, and the moment the network or the reader is back. */
-export function useMending(missing: boolean): { busy: boolean; again: () => void } {
-  const { state, revalidate } = useRevalidator();
-  const act = useRef(revalidate);
-  act.current = revalidate;
+/** Does `act` now and then while something is `missing`, and the moment the network or the reader is back. */
+export function useRetrying(missing: boolean, act: () => void): void {
+  const last = useRef(act);
+  last.current = act;
   useEffect(() => {
     if (!missing) return;
     const again = () => {
-      if (navigator.onLine && document.visibilityState === "visible") void act.current();
+      if (navigator.onLine && document.visibilityState === "visible") last.current();
     };
     const timer = setInterval(again, AGAIN);
     window.addEventListener("online", again);
@@ -39,7 +38,14 @@ export function useMending(missing: boolean): { busy: boolean; again: () => void
       document.removeEventListener("visibilitychange", again);
     };
   }, [missing]);
-  return { busy: state === "loading", again: () => void act.current() };
+}
+
+/** Reads the page again by itself while `missing`. */
+export function useMending(missing: boolean): { busy: boolean; again: () => void } {
+  const { state, revalidate } = useRevalidator();
+  const again = () => void revalidate();
+  useRetrying(missing, again);
+  return { busy: state === "loading", again };
 }
 
 /** Whether `error` is a request that never reached the site, as each browser words it; the site itself is not to blame. */
