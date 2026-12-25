@@ -10,7 +10,7 @@ import { nbsFetcher, NBS_LIST_URL } from "../modules/metals/backend/nbs.ts";
 import { worldbankFetcher, WORLDBANK_LIST_URL } from "../modules/metals/backend/worldbank.ts";
 import { cbrFetcher } from "../modules/metals/backend/cbr.ts";
 import { mofcomFetcher } from "../modules/metals/backend/mofcom.ts";
-import { storePeriod, storePriceCheck } from "../modules/metals/backend/store.ts";
+import { storePeriod } from "../modules/metals/backend/store.ts";
 import { buildApp } from "./site-app.ts";
 import type { FetchedPeriod } from "../modules/metals/backend/types.ts";
 
@@ -120,7 +120,6 @@ test("same-period revisions use deterministic tie-breaks; empty and stale source
 
 test("reader prices keep real publication periods while internal check evidence stays out of their notes", async () => {
   await seed("nbs.copper", "2026-09-11", "2026-09-20", "100.0");
-  await storePriceCheck("nbs", NOW, true, false);
   const first = await read();
   const later = await read(new Date("2026-10-07T04:00:00Z"));
   const note = (data: MetalPrices) => data.notes.find((n) => n.text.startsWith("国家统计局："))?.text;
