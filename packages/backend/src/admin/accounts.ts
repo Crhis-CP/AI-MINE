@@ -163,13 +163,15 @@ type PasswordRow = {
   temporary_expires_at: Date | null;
   temporary_used_at: Date | null;
 };
+const usable = (row: PasswordRow) => !row.temporary_used_at && !!row.temporary_expires_at && row.temporary_expires_at.getTime() > Date.now();
 export async function namedPasswordLogin(loginName: string, password: string, returnTo: string, userAgent: string | undefined, source: string, known = false) {
   const submitted = AccountLoginName.safeParse(loginName);
   const name = submitted.success ? submitted.data : "invalid-login-name";
-  await consumeAccountAttempt("login", name, source, known);
   const [stored] = await sql<
     PasswordRow[]
   >`SELECT user_id,login_name,password_hash,credential_revision,one_use,temporary_expires_at,temporary_used_at FROM identity.password_accounts WHERE login_name=${name}`;
+  // A one-use password waiting to be used is 144 random bits: nobody guesses it, and its owner gets in while others are guessing.
+  await consumeAccountAttempt("login", name, source, known || (!!stored?.one_use && usable(stored)));
   const verified = await verifyAccountPassword(password, stored?.password_hash ?? null);
   const legacy = !stored && name === "admin@local" && password.length <= 256 && legacyMatch(password);
   if (!submitted.success || (!verified && !legacy)) {
@@ -191,8 +193,7 @@ export async function namedPasswordLogin(loginName: string, password: string, re
     >`SELECT user_id,login_name,password_hash,credential_revision,one_use,temporary_expires_at,temporary_used_at FROM identity.password_accounts WHERE user_id=${userId} FOR UPDATE`;
     if (stored ? !current || current.credential_revision !== stored.credential_revision || current.password_hash !== stored.password_hash : !!current)
       throw new LoginRejected(INVALID);
-    if (current?.one_use && (current.temporary_used_at || !current.temporary_expires_at || current.temporary_expires_at.getTime() <= Date.now()))
-      throw new LoginRejected(INVALID);
+    if (current?.one_use && !usable(current)) throw new LoginRejected(INVALID);
     if (current?.one_use) await tx`UPDATE identity.password_accounts SET temporary_used_at=now() WHERE user_id=${userId}`;
     await clearAccountLoginAttempts(tx, name, source);
     const token = await createAccountSession(userId, userAgent, tx);
