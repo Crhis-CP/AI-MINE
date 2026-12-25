@@ -105,6 +105,17 @@ test("no reader page downloads the table of API routes, which only the server us
   assert.deepEqual(carrying, [], "see `routes` in packages/contracts/src/http/public.ts");
 });
 
+test("a browser gets of the country list only what it reads", () => {
+  const { jurisdictions, ...notes } = JSON.parse(readFileSync(path.join(BUILD, "../../../industry/jurisdictions/data.json"), "utf8"));
+  const kept = ["id", "kind", "name_zh", "name_en", "parent", "news_scope", "policy_scope"];
+  const left = [...new Set([...Object.keys(notes), ...jurisdictions.flatMap(Object.keys)])].filter((field) => !kept.includes(field));
+  const assets = path.join(client("reader"), "assets");
+  const code = readdirSync(assets).flatMap((file) => (file.endsWith(".js") ? [readFileSync(path.join(assets, file), "utf8")] : []));
+  assert.ok(left.includes("scope_basis") && code.some((text) => text.includes("policy_scope")));
+  const read = left.filter((field) => code.some((text) => new RegExp(`\\b${field}\\b`).test(text)));
+  assert.deepEqual(read, [], "a field browser code reads is to be kept in COUNTRY_FIELDS (vite.config.ts)");
+});
+
 test("the laws', the events' and the changelog's styles travel with their pages; admin styles stay in the admin build", () => {
   const built = manifest("reader");
   const sheets = (id: string) => firstLoad(built, id, read).files.filter((file) => file.endsWith(".css"));
