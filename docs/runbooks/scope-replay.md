@@ -43,7 +43,7 @@ docker compose exec -T api node scripts/scope-replay.ts --days 30  # 1 到 45 �
 
 ## 回传什么
 
-只有屏幕输出（全是计数）贴到协作看板 #348。`report.md` 走私下渠道：现在由 Owner 上传到项目对话，以后有私有评测仓库就放那里。Claude 和 Codex 各自按 `docs/05-quality/selection-handbook.md` 第 2 节，背靠背判两张表的每一条，判断这篇按手册是否在范围内；两人答案不同的算“两可”。
+只有屏幕输出（全是计数）贴到协作看板 #348。`report.md` 走私下渠道：现在由 Owner 上传到项目对话，以后有私有评测仓库就放那里。Claude 和 Codex 各自按 `docs/selection-handbook.md` 第 2 节，背靠背判两张表的每一条，判断这篇按手册是否在范围内；两人答案不同的算“两可”。
 
 ## 读数时注意
 

@@ -97,6 +97,12 @@ export function MoreMenu({ phone = false, locale, words }: { phone?: boolean; lo
   const shown = useCallback(() => !!ref.current?.open && panel.current?.dataset.on !== "false", []);
   const put = useCallback(() => show(false), [show]);
   usePutAway(ref, shown, put);
+  useEffect(() => {
+    // The other width has a menu of its own.
+    const wide = matchMedia("(min-width: 961px)");
+    wide.addEventListener("change", put);
+    return () => wide.removeEventListener("change", put);
+  }, [put]);
   const { pathname, search } = useLocation();
   const shownAt = useRef(pathname + search);
   const entries = phone ? PHONE_MORE_NAV : MORE_NAV;

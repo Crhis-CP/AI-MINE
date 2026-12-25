@@ -1,5 +1,5 @@
 /* The rewritten reader: the site's tokens and brand faces, then its own layer in the feel of Apple's Human
-   Interface Guidelines (ios.css, TASK-0910; docs/design/reader-ios-quality.md). */
+   Interface Guidelines (ios.css, TASK-0910; docs/DESIGN.md). */
 @import "../../app/app.css";
 @import "./ios.css";
 @import "./motion.css";

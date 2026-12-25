@@ -1,4 +1,4 @@
-// What the reader keeps (TASK-0944, TASK-1043), after docs/design/reader-design-principles.md: the events, laws and sets
+// What the reader keeps (TASK-0944, TASK-1043), after docs/DESIGN.md: the events, laws and sets
 // of rules they track on a board that says what has moved since they were last here (tracking/board.tsx), the articles
 // they saved (saved/articles.tsx), and the backup that carries both to another device (saved/backup.tsx). All of it lives
 // in this browser. The address is the saved page's, and so are the old addresses of one kind: `?k=story` and `?k=policy`

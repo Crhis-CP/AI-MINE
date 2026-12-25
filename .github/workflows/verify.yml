@@ -6,16 +6,12 @@ name: make verify (GitHub Actions)
 
 on:
   pull_request:
-    # edited: the task card comes from the description, so editing it runs the check again.
+    # edited: the review line of a high-risk change is in the description, so editing it runs the check again.
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
-      task:
-        description: Task card to check the commit against (TASK-nnnn); leave empty on main
-        required: false
-        type: string
       publish:
         description: A release of main only - push this verified image to ghcr.io (TASK-0771)
         required: false
@@ -45,7 +41,7 @@ concurrency:
 
 jobs:
   make-verify:
-    # Hosted runners are free for public repositories only; a private repository skips the job (DEC-25 ③).
+    # Hosted runners are free for public repositories only; a private repository skips the job.
     if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -69,14 +65,14 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: High-risk paths name their review; merged migrations stay as they are
+        run: node scripts/verify/pr-check.ts
       - name: npm at the version package.json pins, installed as the Dockerfile does
         run: npm install --global --ignore-scripts --no-audit --no-fund "npm@$(node -p 'require("./package.json").packageManager.split("@")[1]')"
       - name: Dependencies (the database script reads docker-compose.yml with them)
         run: npm ci --no-audit --no-fund
       - name: Database from docker-compose.yml's image
         run: node scripts/verify/ci-db.ts
-      - name: Task card named by the event
-        run: node scripts/verify/pr-task.ts
       - name: make verify
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

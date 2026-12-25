@@ -45,12 +45,12 @@ export function Fold({
             if (open) past.current = holdPlace(event.currentTarget.parentElement!);
             onToggle();
           }}
-          className="flex min-h-12 flex-wrap items-center gap-x-2.5 pb-1 text-left"
+          className="group flex min-h-12 flex-wrap items-center gap-x-2.5 pb-1 text-left"
         >
           <span className="num text-[22px] font-bold leading-7 text-ink">{title}</span>
           <span className="flex items-center gap-x-2.5">
             {note && <span className="num text-[15px] font-normal leading-[22px] text-ink-3">{note}</span>}
-            <Icon name="chevronDown" size={16} className={`text-ink-4 turn noscript:hidden ${open ? "" : "-rotate-90"}`} />
+            <Icon name="chevronDown" size={16} className={`text-ink-4 turn group-hover:text-ink noscript:hidden ${open ? "" : "-rotate-90"}`} />
           </span>
         </button>
       </h2>
@@ -167,6 +167,7 @@ export function Knob({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden="true"
+      data-knob={on}
       className={`relative h-6 w-[38px] shrink-0 rounded-full ring-1 ring-inset transition-colors duration-[var(--move)] ${on ? "bg-accent ring-accent" : "bg-line-strong ring-line-strong"}`}
     >
       <span

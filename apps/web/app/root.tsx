@@ -55,7 +55,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="amp-release" content={rootData?.release ?? "dev"} />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f6f0" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f1eb" />
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a17" />
         {/* Both interfaces are searchable (Owner 2026-11-08, TASK-0590): each page names its own language version and
           the other one (lib/seo.ts); pages that should stay out of search still say so themselves. */}

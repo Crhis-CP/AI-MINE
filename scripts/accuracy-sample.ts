@@ -1,5 +1,5 @@
 // The weekly accuracy sample (TASK-0787): draws, read-only, the cases two judges answer against
-// docs/05-quality/selection-handbook.md for the four sampled error kinds, stratum by stratum, with each stratum's size,
+// docs/selection-handbook.md for the four sampled error kinds, stratum by stratum, with each stratum's size,
 // so packages/backend/src/pipeline/accuracy/metrics.ts can turn their answers into error rates with honest bounds.
 //   E1 prefilter false block   articles whose latest model prefilter verdict in the window is BLOCK
 //   E2 noise in 全部            articles first shown in 全部 in the window (the list's own conditions)

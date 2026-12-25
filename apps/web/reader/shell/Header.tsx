@@ -129,7 +129,7 @@ function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
           autoComplete="off"
           enterKeyHint="search"
           placeholder={words.searchHint}
-          className="h-10 w-[150px] rounded-control border border-line bg-surface pl-9 pr-3 text-[15px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-4 hover:border-line-strong focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] xl:w-[220px]"
+          className="h-10 w-[176px] rounded-control border border-line bg-surface pl-9 pr-3 text-[15px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-4 hover:border-line-strong focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] xl:w-[220px]"
         />
       </Form>
     </search>

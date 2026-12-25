@@ -2,7 +2,7 @@
 // on its own, so an event no longer misses 精选 because each of its reports fell just short of its source tier's line.
 // One line for every event, whatever its sources' tiers; tiers only choose the representative report. Pure: the replay
 // (scripts/event-selection-replay.ts) feeds it stored scores and holds its decisions against the current ones and
-// against the labels Claude and Codex agreed on (docs/05-quality/selection-handbook.md).
+// against the labels Claude and Codex agreed on (docs/selection-handbook.md).
 
 /** One report of an event, as stored: its mean score (one or two calls), who published it, and when it was first public. */
 export interface EventReport {

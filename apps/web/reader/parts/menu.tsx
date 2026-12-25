@@ -40,7 +40,7 @@ export function usePutAway(box: RefObject<HTMLElement | null>, open: () => boole
 }
 
 /** The panel of a menu, wherever one hangs. */
-export const PANEL = "float absolute z-50 overflow-hidden rounded-card bg-raised shadow-[var(--shadow-pop)]";
+export const PANEL = "float absolute z-50 max-h-[calc(100dvh-72px)] overflow-y-auto overscroll-contain rounded-card bg-raised shadow-[var(--shadow-pop)]";
 
 /**
  * Closes on an outside press, Escape, choosing an entry or moving on with Tab. Opened by a key it is entered at once,
@@ -81,7 +81,7 @@ export function Menu({
     byKey.current = true;
     setOpen(true);
   };
-  // In the update that opens it, for the reason given in lib/reveal.ts.
+  // In the update that opens it, so the keys pressed next go to it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only its opening moves the focus.
   useLayoutEffect(() => {
     if (open && byKey.current) entries()[0]?.focus();

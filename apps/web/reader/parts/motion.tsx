@@ -1,4 +1,4 @@
-// The kinds of change a page can make, each in one way for the whole site (docs/design/reader-design-principles.md,
+// The kinds of change a page can make, each in one way for the whole site (docs/DESIGN.md,
 // 动效): something opens in place, something floats up from what was pressed, one thing turns into another where it
 // stands, and the mark of what is chosen moves over. The styles are in styles/motion.css. A change of mind half-way goes
 // on from where the movement has got to.
@@ -82,7 +82,7 @@ export function Collapse({ open, children, className = "", past }: { open: boole
 }
 
 /** Two faces of one mark, such as an empty and a filled bookmark: one gives way to the other. */
-export function Faces({ on, off, lit, className = "" }: { on: boolean; off: ReactNode; lit: ReactNode; className?: string }) {
+export function Faces({ on, off, lit, className = "" }: { on?: boolean; off: ReactNode; lit: ReactNode; className?: string }) {
   return (
     <span aria-hidden="true" data-on={on} className={`faces ${className}`}>
       <span>{off}</span>
@@ -103,7 +103,14 @@ function resize(el: HTMLElement, running: RefObject<Animation | null>, side: "wi
   running.current?.cancel();
   const end = el.getBoundingClientRect()[side];
   if (!start || !end || Math.abs(start - end) < 1) return;
-  running.current = el.animate([{ [side]: `${start}px` }, { [side]: `${end}px` }], { duration: TIME.move, easing: EASE });
+  const clipped = side === "height" ? { overflowY: "clip" } : {};
+  running.current = el.animate(
+    [
+      { ...clipped, [side]: `${start}px` },
+      { ...clipped, [side]: `${end}px` },
+    ],
+    { duration: TIME.move, easing: EASE },
+  );
 }
 
 /**
@@ -115,8 +122,14 @@ export function Swap({ id, roll = false, className = "", children }: { id: strin
   const left = useRef<HTMLSpanElement>(null);
   const room = useRef<Animation>(null);
   const last = useRef<ReactNode>(children);
-  const [shown, setShown] = useState<{ id: string | number; old: ReactNode; up: boolean; turn: number }>({ id, old: null, up: true, turn: 0 });
-  if (shown.id !== id) setShown({ id, old: last.current, up: !(id < shown.id), turn: shown.turn + 1 });
+  const [shown, setShown] = useState<{ id: string | number; old: ReactNode; up: boolean; turn: number; quiet: boolean }>({
+    id,
+    old: null,
+    up: true,
+    turn: 0,
+    quiet: true,
+  });
+  if (shown.id !== id) setShown({ id, old: last.current, up: !(id < shown.id), turn: shown.turn + 1, quiet: still() });
   useLayoutEffect(() => {
     if (!shown.turn) return;
     if (box.current && left.current && !still()) resize(box.current, room, "width", left.current.getBoundingClientRect().width);
@@ -133,7 +146,7 @@ export function Swap({ id, roll = false, className = "", children }: { id: strin
           {shown.old}
         </span>
       )}
-      <span key={shown.turn} className={shown.turn ? "swap-new" : undefined}>
+      <span key={shown.turn} className={shown.quiet ? undefined : "swap-new"}>
         {children}
       </span>
     </span>
@@ -153,7 +166,7 @@ export function Settle({ id, className = "", children }: { id: string | number; 
     last.current = { id, height: (el.firstElementChild as HTMLElement).offsetHeight };
   });
   return (
-    <div ref={box} className={`settle ${className}`}>
+    <div ref={box} className={className}>
       <div>{children}</div>
     </div>
   );
@@ -205,5 +218,5 @@ export function Glide({ id, className }: { id: string; className: string }) {
       places.set(id, { ...(moving?.playState === "running" ? seenAt(el, track) : placeOf(el, track)), at: performance.now() });
     };
   }, [id, entrance]);
-  return <span ref={ref} aria-hidden="true" className={`pointer-events-none absolute ${className}`} />;
+  return <span ref={ref} aria-hidden="true" data-chosen="" className={`pointer-events-none absolute ${className}`} />;
 }

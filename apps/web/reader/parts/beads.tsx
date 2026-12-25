@@ -1,4 +1,4 @@
-// Pictures drawn with beads (TASK-1043; docs/design/reader-design-principles.md), for every page that counts something:
+// Pictures drawn with beads (TASK-1043; docs/DESIGN.md), for every page that counts something:
 // one bead is one thing, and where one stands for several the words beside it say so. The number is always written as
 // well, so the beads themselves are hidden from a screen reader. The styles are in styles/beads.css.
 import type { CSSProperties } from "react";

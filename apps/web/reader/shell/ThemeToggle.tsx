@@ -61,7 +61,8 @@ export function ThemeToggle({ words }: { words: Words }) {
       title={label}
       className="grid size-11 shrink-0 place-items-center rounded-full press text-ink-3 hover:text-ink lg:size-10"
     >
-      <Faces on={shown === "dark"} off={<Icon name="moon" size={19} />} lit={<Icon name="sun" size={19} />} />
+      {/* Which of the two shows is the document's own answer (styles/motion.css), so it is right from the first paint. */}
+      <Faces className="faces-theme" off={<Icon name="moon" size={19} />} lit={<Icon name="sun" size={19} />} />
     </button>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBlocker, useLocation, useRevalidator } from "react-router";
 import { localeOf, wordsFor } from "../i18n/locale.ts";
 import { useUnanswered } from "../lib/last-read.ts";
+import { topLayer } from "../lib/layers.ts";
 import { letGo } from "../parts/link.tsx";
 import { useStanding } from "../parts/toast.tsx";
 
@@ -43,7 +44,8 @@ export function useRetrying(missing: boolean, act: () => void): void {
 export function useMending(missing: boolean): { busy: boolean; again: () => void } {
   const { state, revalidate } = useRevalidator();
   const again = () => void revalidate();
-  useRetrying(missing, again);
+  // One that is still on its way, however slow, is not called off for the next.
+  useRetrying(missing && state === "idle", again);
   return { busy: state === "loading", again };
 }
 
@@ -53,13 +55,19 @@ export const unreached = (error: unknown): boolean => error instanceof TypeError
 export function OfflineNotice(): null {
   const words = wordsFor(localeOf(useLocation().pathname));
   const offline = useSyncExternalStore(listen, offlineNow, () => false);
-  const blocker = useBlocker(({ currentLocation: here, nextLocation: there }) => offlineNow() && here.pathname + here.search !== there.pathname + there.search);
+  /** What lay over the page when Back was pressed: it goes, and the page stays. The router allows one blocker, so it is asked here. */
+  const layer = useRef<(() => void) | undefined>(undefined);
+  const blocker = useBlocker(({ currentLocation: here, nextLocation: there, historyAction }) => {
+    layer.current = historyAction === "POP" ? topLayer() : undefined;
+    return !!layer.current || (offlineNow() && here.pathname + here.search !== there.pathname + there.search);
+  });
   // How often something was pressed in vain: the line answers each time.
   const [pressed, setPressed] = useState(0);
   useEffect(() => {
     if (blocker.state !== "blocked") return;
     blocker.reset();
     letGo();
+    if (layer.current) return layer.current();
     setPressed((n) => n + 1);
   }, [blocker]);
   useEffect(() => {

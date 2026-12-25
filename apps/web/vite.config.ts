@@ -122,6 +122,9 @@ export default defineConfig({
               priority: 30,
             },
             { name: "motion", test: /node_modules[\\/](?:motion|framer-motion|motion-dom|motion-utils)[\\/]/, priority: 20 },
+            // What stands round every page of the rewritten reader, with all it needs, in one piece: every page loads all of
+            // it, and as two dozen small chunks it was 7 KB heavier.
+            { name: "frame", test: /apps[\\/]web[\\/]reader[\\/]shell[\\/]/, priority: 15 },
             { name: "shared", test: /apps[\\/]web[\\/]app[\\/](?!features[\\/]admin[\\/]|routes[\\/]|lib[\\/]zod\.client)/, minShareCount: 4, priority: 10 },
           ],
         },

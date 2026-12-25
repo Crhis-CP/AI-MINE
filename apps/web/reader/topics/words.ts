@@ -13,14 +13,12 @@ const ZH = {
   clear: "清除",
   basis: { all: "近 30 天的动态数", selected: "近 30 天的精选数" },
   open: { all: "{name}，近 30 天 {count} 条动态", selected: "{name}，近 30 天 {count} 条精选" },
-  rank: "第 {rank}",
   found: "找到 {count} 个",
   none: "没有叫“{text}”的分类",
   showAll: "看全部分类",
   empty: "分类还在整理",
   toFeed: "先看全部矿业动态",
-  unavailable: "分类暂时读不到",
-  retry: "再试一次",
+  unavailable: "分类没读出来。",
 };
 export type TopicsWords = typeof ZH;
 
@@ -34,14 +32,12 @@ const EN: TopicsWords = {
   clear: "Clear",
   basis: { all: "Updates in the last 30 days", selected: "Picks in the last 30 days" },
   open: { all: "{name}, {count} updates in the last 30 days", selected: "{name}, {count} picks in the last 30 days" },
-  rank: "No. {rank}",
   found: "{count} found",
   none: "No topic called “{text}”",
   showAll: "Show all topics",
   empty: "Topics are being prepared",
   toFeed: "See all mining updates",
-  unavailable: "Topics can't be loaded right now",
-  retry: "Try again",
+  unavailable: "The topics couldn’t be loaded.",
 };
 
 export function topicsWords(locale: Locale): TopicsWords {

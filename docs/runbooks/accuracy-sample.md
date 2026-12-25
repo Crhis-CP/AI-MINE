@@ -4,7 +4,7 @@
 
 ## 这是什么
 
-`scripts/accuracy-sample.ts` 每周从生产库只读抽一批样本，按判定手册（`docs/05-quality/selection-handbook.md`）给两个判定者背靠背判。抽四项：
+`scripts/accuracy-sample.ts` 每周从生产库只读抽一批样本，按判定手册（`docs/selection-handbook.md`）给两个判定者背靠背判。抽四项：
 
 | 项 | 抽什么 | 判定者回答的问题 | 系统的答案 |
 | --- | --- | --- | --- |

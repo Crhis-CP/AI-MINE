@@ -26,7 +26,6 @@ const REVIEWED: Record<string, string> = {
 const TOP_LEVEL = ["name", "on", "permissions", "concurrency", "jobs"];
 // What a release is made of is typed by a person each time: no input has a default but publish (TASK-0771), and that is off.
 const DISPATCH_INPUTS: Record<string, Mapping> = {
-  task: { type: "string" },
   publish: { type: "boolean", default: false },
   basis: { type: "string" },
   review: { type: "string" },

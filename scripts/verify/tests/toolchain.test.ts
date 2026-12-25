@@ -81,7 +81,7 @@ const WORKFLOW_TEXT = [
   "    branches: [main]",
   "  workflow_dispatch:",
   "    inputs:",
-  "      task:",
+  "      review:",
   "        required: false",
   "        type: string",
   "permissions:",
@@ -106,7 +106,7 @@ const WORKFLOW_TEXT = [
   "        with:",
   "          node-version: 24",
   "      - run: node scripts/verify/ci-db.ts",
-  "      - run: node scripts/verify/pr-task.ts",
+  "      - run: node scripts/verify/pr-check.ts",
   "      - name: make verify",
   "        env:",
   `          HEAD_SHA: ${HEAD}`,
@@ -253,7 +253,7 @@ test("each of the 13 workflow rules stops its violations", () => {
     [
       8,
       "${{ }} inside run",
-      edit("      - run: node scripts/verify/pr-task.ts\n", "      - run: node scripts/verify/pr-task.ts ${{ github.event.pull_request.title }}\n"),
+      edit("      - run: node scripts/verify/pr-check.ts\n", "      - run: node scripts/verify/pr-check.ts ${{ github.event.pull_request.title }}\n"),
       job("step 4: ${{ … }} inside run; pass the value through env"),
     ],
     [
@@ -365,13 +365,13 @@ test("rule 2: the publish input is a boolean that stays off unless set by hand (
   const BAD = `${WORKFLOW}: workflow_dispatch input publish must be a boolean with default false`;
   for (const extra of ["default: TASK-0001", "options: [TASK-0001]"])
     assert.deepEqual(workflowProblems(WORKFLOW, edit("        type: string\n", `        type: string\n        ${extra}\n`)), [
-      `${WORKFLOW}: workflow_dispatch input task must be a string with no default`,
+      `${WORKFLOW}: workflow_dispatch input review must be a string with no default`,
     ]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: boolean", "  default: true"])), [BAD]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: string", "  default: false"])), [BAD]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: boolean", "  default: false", "  options: [x]"])), [BAD]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["ref:", "  type: string"])), [
-    `${WORKFLOW}: workflow_dispatch may only take the inputs task, publish, basis, review, selection`,
+    `${WORKFLOW}: workflow_dispatch may only take the inputs publish, basis, review, selection`,
   ]);
 });
 

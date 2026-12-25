@@ -487,11 +487,6 @@ export function FeedBar({
       search(query ?? "");
     }
   }, [params, search, query]);
-  // A choice of days keeps the sheet; going back puts it away.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each step back, also from one list to the same one.
-  useEffect(() => {
-    if (how === "POP") setSheet(false);
-  }, [location.key, how]);
   useEffect(() => {
     const media = matchMedia("(min-width: 961px)");
     const close = () => {

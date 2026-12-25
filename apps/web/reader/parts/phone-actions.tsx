@@ -5,7 +5,7 @@ import { onTheWay } from "../lib/scroll.ts";
 
 /** A large button in the bar, or beside a headline on a wide screen; on the narrowest phones two of them still fit in one row. */
 export const ACTION =
-  "press inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-[17px] font-semibold max-[359px]:px-2";
+  "press over inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-[17px] font-semibold max-[359px]:px-2";
 
 /** Whether the bar steps aside: while the reader moves down, not near the top or the end, nor when a choice takes them there. */
 function useAsideWhileReading(): boolean {

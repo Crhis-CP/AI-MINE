@@ -50,7 +50,10 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
   /** The page it was opened over; it stays until another one has come. */
   const [over, setOver] = useState<string | null>(null);
   const shown = over === location.key;
-  if (over !== null && !shown) setOver(null);
+  const { state, location: next } = useNavigation();
+  /** A page already on its way when it was opened: that one comes in under it. */
+  const awaited = useRef<string | undefined>(undefined);
+  if (over !== null && !shown) setOver(awaited.current === location.key ? location.key : null);
   const searched = useRecentSearches();
   /** What stood there when a search was sent: the new one joins the list out of sight, and nothing moves for it. */
   const before = useRef<typeof searched | null>(null);
@@ -64,20 +67,27 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
   const [said, say] = useToast();
-  const loading = useNavigation().state === "loading";
+  const loading = state === "loading" && next.key !== awaited.current;
   const content = useRef<HTMLDivElement>(null);
-  const panel = useModal(shown, (coming) => {
-    const el = panel.current!;
-    const { opacity } = getComputedStyle(el);
-    for (const running of el.getAnimations()) running.cancel();
-    if (coming) content.current?.animate([{ transform: "translateY(12px)" }, { transform: "none" }], { duration: still() ? 0 : TIME.move, easing: EASE });
-    return el.animate([{ opacity: coming ? 0 : opacity }, { opacity: coming ? 1 : 0 }], {
-      duration: still() ? 0 : coming ? TIME.quick : TIME.leave,
-      easing: "ease",
-      fill: coming ? "backwards" : "forwards",
-    });
-  });
+  const panel = useModal(
+    shown,
+    (coming) => {
+      const el = panel.current!;
+      const { opacity } = getComputedStyle(el);
+      for (const running of el.getAnimations()) running.cancel();
+      if (coming) content.current?.animate([{ transform: "translateY(12px)" }, { transform: "none" }], { duration: still() ? 0 : TIME.move, easing: EASE });
+      return el.animate([{ opacity: coming ? 0 : opacity }, { opacity: coming ? 1 : 0 }], {
+        duration: still() ? 0 : coming ? TIME.quick : TIME.leave,
+        easing: "ease",
+        fill: coming ? "backwards" : "forwards",
+      });
+    },
+    () => setOver(null),
+  );
+  const pending = useRef(next);
+  pending.current = next;
   const open = useCallback<OpenSearch>((query = "", trigger) => {
+    awaited.current = pending.current?.key;
     opener.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (input.current) input.current.value = query;
     before.current = null;

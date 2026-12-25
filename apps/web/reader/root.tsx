@@ -8,6 +8,7 @@ import { useHydratedFlag } from "../app/lib/hydration.ts";
 import { THEME_BOOT_SCRIPT, useAppearanceSync } from "../app/lib/local-state.ts";
 import { pagesSentBack } from "../reader-impl.ts";
 import { localeOf } from "./i18n/locale.ts";
+import { EARLY_SCRIPT, useAwake } from "./lib/early.ts";
 import type { Route } from "./+types/root";
 import "./styles/reader.css";
 
@@ -53,11 +54,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="amp-reader" content="new" />
         {rootData?.sentBack && <meta name="amp-reader-sent-back" content={rootData.sentBack} />}
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f6f0" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f1eb" />
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a17" />
         {(pathname === "/" || pathname === "/en") && rootData?.verification?.map((tag) => <meta key={tag.name} name={tag.name} content={tag.content} />)}
         {/* Checked-in code only; the page's policy allows it by the hash of this exact text (reader/entry.server.tsx). */}
         <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: EARLY_SCRIPT }} />
         <Meta />
         <Links />
       </head>
@@ -74,5 +76,6 @@ export default function App() {
   // Entrance motion (the switches' gliding thumb) plays only for parts mounted after the first hydration.
   useHydratedFlag();
   useAppearanceSync();
+  useAwake();
   return <Outlet />;
 }

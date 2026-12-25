@@ -2,14 +2,13 @@
 
 | 命令 | 什么时候用 | 跑什么 |
 |---|---|---|
-| `npm run check` | 每次提交前 | 快速子集：卡外文件（path-guard，对工作区含未提交文件）、任务卡、读者说明、工具链、格式与告警、类型、边界、名称、角色配置、数据归属、检查自测与前端测试 |
+| `npm run check` | 每次提交前 | 快速子集：文档链接、已合并的迁移没被改、工具链、格式与告警、类型、边界、名称、角色配置、数据归属、检查自测与前端测试 |
 | `make verify` | GitHub Actions 在每个 PR 的最终提交上自动跑（必过检查 `make-verify`，约 20 分钟） | 全部阶段，写回执 `.verify/receipts/<sha12>.json` |
-| `node scripts/verify/run.ts --quick --only path-guard` | 只想看卡外文件 | 单个阶段 |
+| `node scripts/verify/run.ts --quick --only typecheck` | 只想跑某一步 | 单个阶段，多个用逗号隔开 |
 | `node scripts/verify/run.ts --allow-dirty --only later-clock` | 想知道改过的测试换个时间还过不过 | 改过的测试，从一年多以后的一个月初、北京时间零点半开始跑；后台测试要 Docker |
 
-- 阶段的定义和顺序在 `run.ts` 的 `STAGES`；每个阶段失败时打印原因和日志最后 25 行，完整日志在 `.verify/logs/` 或 `.verify/check-logs/`。手续类阶段（读者说明、名称、path-guard、密钥、文档链接、任务卡）先跑，失败即停。
-- 任务卡号：CI 从 PR 描述的“- 任务卡：TASK-nnnn”一行取；本地依次取 `--task`、`VERIFY_TASK`、分支名 `agent/<lane>/TASK-nnnn-<slug>`、改动里唯一的一张 `tasks/TASK-nnnn.md`。
-- 受保护路径（`lanes.yaml` 的 `guarded:`）按基线上的卡判断，卡要先单独合并；已在基线上的迁移文件不能改或删。
+- 阶段的定义和顺序在 `run.ts` 的 `STAGES`；每个阶段失败时打印原因和日志最后 25 行，完整日志在 `.verify/logs/` 或 `.verify/check-logs/`。几秒钟的阶段（名称、迁移、密钥、文档链接）先跑，失败即停。
+- PR 描述由 `pr-check.ts` 看一处：动到高风险路径（清单在它的 `HIGH_RISK`）要有“- 独立审查：<链接>”一行。同一个脚本拦住对已合并迁移的修改和删除。
 - 告警数下降时 `node scripts/verify/lint.ts --write` 重写基线；只能减不能增。
 - 密钥扫描误报：本项目规则在该行写 `secret-scan:allow` 和理由，trufflehog 写 `trufflehog:ignore` 和理由。
 - `later-clock`：PR 里新写或改过的测试（改的是夹具，就找用它的测试），换一个更难的时刻再跑一遍：一年多以后、某月 1 日、北京时间零点半。测试进程、它启动的网页服务和浏览器、数据库的钟一起拨。红了，多半是测试把日子写死、代码却在看真实的钟（到那天起所有 PR 都过不了检查），或者“今天”和“刚才”各看了一次钟（零点过后那一阵必红）。改法：都从同一个“现在”往前往后数，并把它传给代码。
