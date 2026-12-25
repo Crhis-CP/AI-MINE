@@ -207,6 +207,9 @@ const models = values.models
   : [await modelFor("score")];
 if (!models.length) throw new Error("--models did not name any models");
 
+// Before anything is paid for: a report that cannot be written is found out now.
+const outDir = path.join(config.dataDir, "eval");
+mkdirSync(outDir, { recursive: true });
 const report: Record<string, unknown> = {};
 const identities: Record<string, string | null> = {},
   afterIdentities: Record<string, string | null> = {},
@@ -378,8 +381,6 @@ for (const model of models) {
       receiptIds: x.receiptIds,
     }));
 }
-const outDir = path.join(REPO_ROOT, ".data/eval");
-mkdirSync(outDir, { recursive: true });
 const splitName = safeReportNamePart(values.split!);
 const file = path.join(outDir, `selection-${splitName}-${sample.length}-${Date.now()}.json`);
 const meta = {
