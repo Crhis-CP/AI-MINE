@@ -40,6 +40,7 @@ export async function currentMaterials(ids: string[], db: Db = sql) {
       hasFact: boolean;
     }
   >();
+  const sources = new Map<string, { source: Awaited<ReturnType<typeof readSourceDateContext>>; policy: Awaited<ReturnType<typeof readCurrentSourcePolicy>> }>();
   for (const material of materials) {
     const item = publications.get(material.id),
       original = originals.find((row) => row.id === material.id);
@@ -59,8 +60,12 @@ export async function currentMaterials(ids: string[], db: Db = sql) {
       !confirmations.some((row) => row.id === material.id && row.revision === material.revision)
     )
       continue;
-    const source = await readSourceDateContext(material.source_id, db),
-      policy = await readCurrentSourcePolicy(material.source_id, db);
+    if (!sources.has(material.source_id))
+      sources.set(material.source_id, {
+        source: await readSourceDateContext(material.source_id, db),
+        policy: await readCurrentSourcePolicy(material.source_id, db),
+      });
+    const { source, policy } = sources.get(material.source_id)!;
     if (source?.lane !== "news" || source.participation_mode !== "editorial" || source.archived_at || !policy) continue;
     const use = { id: source.id, lane: "news" as const, permissionVersion: policy.permission_version, urls: [material.url] };
     if (await refusedUse(use, ["process_locally", "public_summary"], db)) continue;
