@@ -224,13 +224,20 @@ test("every public changelog line reads as a reader update, and the shipped note
     ...validateChangelog(read("changelog.json")).releases.map((r) => [r.title, ...r.body]),
     ...edits.flatMap((e) => (e.copy ? [[e.copy.title, ...e.copy.body]] : [])),
   ];
-  for (const entry of lines) assert.equal(readerWordingProblem(entry), null, entry[0]);
+  for (const entry of lines) {
+    assert.equal(readerWordingProblem(entry), null, entry[0]);
+    assert.notEqual(entry[0], "例行维护", "a maintenance record is not a reader entry");
+  }
   for (const e of edits)
     if (e.copy)
       validateReleaseNote({ kind: e.copy.kind ?? "优化", title: e.copy.title, body: e.copy.body, ...(e.copy.version ? { version: e.copy.version } : {}) });
-  // The pending note is either one already published (readers see its rewrite) or reader-clean as written.
-  const note = read("release-note.json").note;
-  if (!publishedNoteRewrite(note, edits)) assert.equal(readerWordingProblem([note.title, ...note.body]), null);
+  // The pending note and notice are either already published (readers see the rewrite) or reader-clean as written.
+  const { note, announcement } = read("release-note.json");
+  for (const pending of [note, announcement]) {
+    if (!pending) continue;
+    validateReleaseNote(pending);
+    if (!publishedNoteRewrite(pending, edits)) assert.equal(readerWordingProblem([pending.title, ...pending.body]), null);
+  }
   // The 2026-11-06 release shows as the 2026.11 major update, led by the news map.
   const major = edits.find((e) => e.date === "2026-11-06" && e.time === "11:21")?.copy;
   assert.deepEqual([major?.kind, major?.version], ["重大更新", "2026.11"]);
@@ -241,7 +248,7 @@ test("every public changelog line reads as a reader update, and the shipped note
 });
 
 test("the reader changelog standard keeps small fixes out and its 2026-11-06 clean-up holds", () => {
-  // Owner 2026-11-06: “这个更新应该不需要吧？”, then the standard (docs/01-product/11-changelog-standard.md) and
+  // Owner 2026-11-06: “这个更新应该不需要吧？”, then the standard (docs/changelog.md) and
   // “旧条目也按你的建议处理”. Registered records stay as they were; readers no longer see these.
   const read = (name: string) => JSON.parse(readFileSync(new URL(`../industry/${name}`, import.meta.url), "utf8"));
   const edits: ChangelogCopyEdit[] = read("changelog-copy-edits.json");

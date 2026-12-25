@@ -676,7 +676,7 @@ function v1StoryLink(publicId: string, api = false): string {
   return siteUrl(path);
 }
 
-/** The public API, MCP and RSS keep the top 10 (docs/03-data/02-public-api-contract.md); the web page lists every qualified event (TASK-0642). */
+/** The public API, MCP and RSS keep the top 10; the web page lists every qualified event (TASK-0642). */
 export const V1_HOT_LIMIT = 10;
 
 export async function v1HotTopics() {

@@ -14,4 +14,4 @@ This repository also contains third-party material under its own terms:
 
 The MIT License covers the code only. Content collected from sources belongs to its original
 publishers; what the site shows of it is set by the source permission matrix
-(docs/04-architecture/adr/0009-source-permission-matrix.md).
+(docs/DECISIONS.md).

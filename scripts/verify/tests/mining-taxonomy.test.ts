@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { test } from "node:test";
 import {
   LEGACY_MINING_CATEGORY_KEYS,
@@ -16,35 +14,14 @@ import { MINING_CATEGORIES, MINING_CATEGORY_LABELS, MINING_CATEGORY_GUIDE, MININ
 import { ROOT } from "../lib.ts";
 
 const legacy = ["ai-models", "ai-products", "industry", "paper", "tip", "opinion"];
-const rows = (text: string) =>
-  text
-    .split("\n")
-    .filter((line) => line.startsWith("|"))
-    .map((line) =>
-      line
-        .split("|")
-        .slice(1, -1)
-        .map((cell) => cell.trim()),
-    );
-const spec = (file: string) => readFileSync(path.join(ROOT, "docs/01-product", file), "utf8");
 
-test("nine stable keys, definitions and display names match the current glossary and DR-100", () => {
-  const glossary = spec("09-glossary.md").split("## 3. 编辑分类（一级，九类）")[1]!.split("\n## 4.")[0]!;
-  const canonical = rows(glossary).filter(([key]) => key!.startsWith("`"));
-  assert.equal(canonical.length, 9);
+test("nine stable keys, each with its names and definition", () => {
+  assert.equal(MINING_CATEGORY_KEYS.length, 9);
   assert.deepEqual(
+    MINING_CATEGORIES.map((c) => c.key),
     MINING_CATEGORY_KEYS,
-    canonical.map(([key]) => key!.slice(1, -1)),
   );
-  assert.deepEqual(
-    MINING_CATEGORIES.map((c) => [c.key, c.label, c.shortLabel, c.guide]),
-    canonical.map(([key, ...rest]) => [key!.slice(1, -1), ...rest]),
-  );
-  const display = rows(spec("06-content-standards.md").split("**DR-100｜")[1]!.split("### 9.5")[0]!).filter(([key]) => key!.startsWith("`"));
-  assert.deepEqual(
-    MINING_CATEGORIES.map((c) => [c.key, c.label, c.shortLabel]),
-    display.map(([key, ...rest]) => [key!.slice(1, -1), ...rest]),
-  );
+  for (const c of MINING_CATEGORIES) assert.ok(c.label && c.shortLabel && c.guide, c.key);
   assert.deepEqual(Object.keys(MINING_CATEGORY_LABELS), MINING_CATEGORY_KEYS);
   for (const c of MINING_CATEGORIES) assert.equal(MINING_CATEGORY_LABELS[c.key], c.label);
 });
@@ -83,14 +60,11 @@ test("ADR-0031 retired keys stay out of the schemas and map to their single succ
   assert.deepEqual(LEGACY_MINING_CATEGORY_TARGETS.company_project, ["operations_output", "project_development"]);
 });
 
-test("DR-89 gives each category one thematic section and no unknown/country fallback", () => {
-  const report = rows(spec("06-content-standards.md").split("**DR-89｜")[1]!.split("\n---")[0]!);
+test("each category has one report section, and nothing else falls into one", () => {
   assert.deepEqual(MINING_REPORT_SECTIONS, ["政策与安全", "企业与项目", "市场与技术"]);
   for (const category of MINING_CATEGORIES) {
-    const matching = report.filter(([, labels]) => labels?.includes(category.label));
-    assert.equal(matching.length, 1);
-    assert.equal(miningReportSection(category.key), matching[0]![0]);
-    assert.equal(category.section, matching[0]![0]);
+    assert.ok(MINING_REPORT_SECTIONS.includes(category.section), category.key);
+    assert.equal(miningReportSection(category.key), category.section);
   }
   for (const unknown of [null, undefined, ...legacy, "中国", "海外", "铜"]) assert.equal(miningReportSection(unknown), null);
   assert.match(MINING_CATEGORY_GUIDE, /核心动作/);

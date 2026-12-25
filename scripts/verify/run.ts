@@ -5,12 +5,11 @@ import { checkWebSplit } from "./web-split.ts";
 // it; a hosted CI is only one of them (.github/workflows/verify.yml runs this same command on GitHub-hosted
 // runners, TASK-0015; ADR-0017's reversal clause). Stages: install, typecheck, build-web, web tests,
 // migrations, smoke, backend tests, later-clock, compose-smoke, and the checks between them.
-//   node scripts/verify/run.ts [--task TASK-nnnn] [--sha <40 hex>] [--only a,b] [--skip a,b] [--allow-dirty]
+//   node scripts/verify/run.ts [--sha <40 hex>] [--only a,b] [--skip a,b] [--allow-dirty]
 //   node scripts/verify/run.ts --quick          npm run check: the fast subset, no receipt
 // Environment (nothing else from the caller's environment reaches the checks, see childEnv):
 //   VERIFY_DATABASE_URL  PostgreSQL database named *_ci or *_test, dropped and recreated (default DATABASE_URL)
 //   VERIFY_BASE          ref the change is compared with (default origin/main, else main)
-//   VERIFY_TASK          task card, when the branch name does not say (agent/<lane>/TASK-nnnn-<slug>)
 //   VERIFY_EXECUTOR_ID   a name for this executor in the receipt (never the host name)
 //   VERIFY_SKIP          stages to skip, comma-separated (e.g. compose-smoke where Docker cannot pull images)
 //   VERIFY_PASS_ENV      extra variable names the checks may see, comma-separated
@@ -29,10 +28,9 @@ import { checkDataOwnership, OWNERSHIP_BASELINE, OWNERSHIP_MAP } from "./data-ow
 import { git, type Log, openLog, probe, ROOT, run, capture, sha256, sha256File, start, stopAll, tryGit } from "./lib.ts";
 import { formatLint } from "./lint.ts";
 import { checkNames, checkOutputs, checkOutputTree, fetchSiteOutputs } from "./names.ts";
-import { cardFromBranch, pathGuard } from "./path-guard.ts";
+import { checkEntryPaths, checkMarkdown } from "./docs.ts";
+import { changedSince, prProblems } from "./pr-check.ts";
 import { scanSecrets, type SecretScan } from "./secrets.ts";
-import { checkProductUpdate } from "./product-update.ts";
-import { checkTasks } from "./tasks.ts";
 import { checkRoleConfig } from "./role-config.ts";
 import { backendTestGroups, runRoleTests } from "./role-tests.ts";
 import { siteChildEnvironments } from "./api-harness.ts";
@@ -43,7 +41,6 @@ import { checkRuntime, checkToolchain, trackedFiles } from "./toolchain.ts";
 import { sourceIdentity } from "@amp/backend/admin/sources";
 
 const WEB_PACKAGE = "@amp/web";
-const PENDING_STAGES = ["pit-checks (TASK-0011; document-control coverage is not implied by scope:full)"];
 const PASS_ENV = [
   "PATH",
   "HOME",
@@ -85,7 +82,6 @@ interface Ctx {
   log: Log;
   head: string;
   base: string | null;
-  task: string | null;
   db: Db | null;
   quick: boolean;
   env: (extra?: Record<string, string>) => NodeJS.ProcessEnv;
@@ -93,7 +89,7 @@ interface Ctx {
 interface Stage {
   name: string;
   quick?: boolean;
-  /** A check of the change's paperwork and hygiene that needs no build: it runs first, and its failure stops the rest. */
+  /** A check of the change's hygiene that needs no build: it runs first, and its failure stops the rest. */
   gate?: boolean;
   after?: string[];
   needsDb?: boolean;
@@ -101,9 +97,8 @@ interface Stage {
 }
 
 /**
- * The order stages run in: the gates first, then the rest, each group as listed. A missing card, a missing reader
- * note or a broken doc link is then reported in the first minute, not after twenty minutes of builds and tests
- * (November 2026: 214 path-guard failures were each found at the end of a full run).
+ * The order stages run in: the gates first, then the rest, each group as listed. A broken doc link or an edited
+ * migration is then reported in the first minute, not after twenty minutes of builds and tests.
  */
 export function runOrder<T extends { gate?: boolean }>(stages: T[]): T[] {
   return [...stages.filter((s) => s.gate), ...stages.filter((s) => !s.gate)];
@@ -128,15 +123,6 @@ const list = (v: string | undefined) =>
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-
-if (import.meta.main && (flag("--release-check") || flag("--nightly"))) {
-  // Skeletons (rules §8.1): they must not pass by accident while their stages do not exist.
-  const what = flag("--nightly")
-    ? "make nightly: full E2E (TASK-0008) and capacity benchmarks (TASK-0012) — not implemented yet"
-    : "make release-check: artifact build, image scan, SBOM, signing, capacity and smoke (TASK-0009) — not implemented yet";
-  console.error(what);
-  process.exit(2);
-}
 
 const quick = flag("--quick");
 const allowDirty = flag("--allow-dirty");
@@ -306,21 +292,6 @@ const receipt: Record<string, unknown> = {};
 
 export const STAGES: Stage[] = [
   {
-    name: "product-update",
-    gate: true,
-    quick: true,
-    run: async ({ log, base }) =>
-      problems(
-        checkProductUpdate(
-          ROOT,
-          base ? [...git(["diff", "--name-only", base]).trim().split("\n"), ...git(["ls-files", "--others", "--exclude-standard"]).trim().split("\n")] : [],
-          base ? tryGit(["show", `${base}:industry/release-note.json`]) : null,
-        ),
-        log,
-        "reader note, fragment types and visible route coverage",
-      ),
-  },
-  {
     name: "install",
     run: async ({ log, env }) => {
       const before = sha256File("package-lock.json");
@@ -389,16 +360,13 @@ export const STAGES: Stage[] = [
     },
   },
   {
-    name: "path-guard",
+    name: "migrations-kept",
     gate: true,
     quick: true,
-    run: async ({ log, base, head, task, quick }) => {
-      if (!base) return { status: "skipped", note: "no base ref to compare with (set VERIFY_BASE)" };
-      // npm run check: the working tree as it is, so a file outside the card shows before the commit, not after CI.
-      const r = pathGuard(base, quick ? null : head, task);
-      for (const l of r.lines) log.line(l);
-      return { status: r.status, note: r.lines.length === 1 ? r.lines[0] : `${r.lines.length} lines in the log` };
-    },
+    run: async ({ log, base }) =>
+      base
+        ? problems(prProblems(changedSince(base), null), log, "no merged migration is changed or deleted")
+        : fail("no base commit to compare with: fetch main, or set VERIFY_BASE"),
   },
   {
     name: "secrets",
@@ -699,16 +667,9 @@ export const STAGES: Stage[] = [
   {
     name: "docs",
     gate: true,
-    run: async ({ log, env }) => fromCode(await run("python3", ["scripts/docs-check/validate_package.py", "--strict"], { log, env: env() }), "docs check"),
-  },
-  {
-    name: "tasks",
-    gate: true,
     quick: true,
-    run: async ({ log }) => {
-      const r = checkTasks();
-      return problems(r.problems, log, `${r.cards} task cards`);
-    },
+    run: async ({ log }) =>
+      problems([...checkEntryPaths(), ...checkMarkdown(ROOT, trackedFiles())], log, "links, code fences and the paths the entry documents name"),
   },
 ];
 
@@ -765,8 +726,6 @@ if (import.meta.main) {
   const baseRef = process.env.VERIFY_BASE || (tryGit(["rev-parse", "--verify", "-q", "origin/main"]) ? "origin/main" : "main");
   const baseHead = tryGit(["rev-parse", "--verify", "-q", baseRef]);
   const base = baseHead ? tryGit(["merge-base", baseHead, head]) : null;
-  const branch = tryGit(["rev-parse", "--abbrev-ref", "HEAD"]) ?? "";
-  const task = option("--task") || process.env.VERIFY_TASK || cardFromBranch(branch);
   const db = quick ? null : databaseFromEnv();
   const onMain = baseHead === head;
 
@@ -787,7 +746,7 @@ if (import.meta.main) {
     const body = {
       receipt_version: 1,
       command: quick ? "npm run check" : "make verify",
-      verify_revision: sha256(git(["ls-files", "-s", "--", "Makefile", "scripts/verify", "scripts/docs-check"])),
+      verify_revision: sha256(git(["ls-files", "-s", "--", "Makefile", "scripts/verify"])),
       scope: full ? "full" : "focused",
       git: {
         sha: head,
@@ -799,7 +758,6 @@ if (import.meta.main) {
         tracked_and_untracked_clean_at_start: cleanAtStart,
         tracked_and_untracked_clean_at_end: endState ? endState.status === "" : null,
       },
-      task_card: task,
       executor: {
         id: process.env.VERIFY_EXECUTOR_ID || "unnamed",
         os: process.platform,
@@ -812,7 +770,6 @@ if (import.meta.main) {
       started_at: startedAt.toISOString(),
       finished_at: new Date().toISOString(),
       stages: results,
-      pending_stages: PENDING_STAGES,
       exit_status: exitStatus,
       failed_stage: failedStage,
       secret_scan: receipt.secret_scan ?? null,
@@ -842,9 +799,7 @@ if (import.meta.main) {
   };
   process.on("SIGINT", interrupt).on("SIGTERM", interrupt);
 
-  console.log(
-    `${quick ? "npm run check" : "make verify"} on ${head.slice(0, 12)}${base ? ` (base ${base.slice(0, 12)} from ${baseRef})` : ""}${task ? `, ${task}` : ""}`,
-  );
+  console.log(`${quick ? "npm run check" : "make verify"} on ${head.slice(0, 12)}${base ? ` (base ${base.slice(0, 12)} from ${baseRef})` : ""}`);
   for (const [i, stage] of selected.entries()) {
     current = stage.name;
     const log = openLog(path.join(logDir, `${String(results.length + 1).padStart(2, "0")}-${stage.name}.log`));
@@ -859,7 +814,7 @@ if (import.meta.main) {
     else if (stage.needsDb && !db) outcome = { status: "skipped", note: "no database (set VERIFY_DATABASE_URL to a *_ci or *_test database)" };
     else {
       try {
-        outcome = await stage.run({ log, head, base, task, db, quick, env: childEnv });
+        outcome = await stage.run({ log, head, base, db, quick, env: childEnv });
       } catch (e) {
         outcome = fail((e as Error).message);
       }

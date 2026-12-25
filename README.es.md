@@ -98,7 +98,7 @@ Para desarrollar, use el npm 11.19.0 fijado y las comprobaciones rápidas:
 npm run check
 ```
 
-`npm run check` es el subconjunto rápido. Para fusionar hace falta un comprobante completo de `make verify` de un ejecutor independiente que no sea de producción. Lea [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md) antes de empezar desde una ficha de tarea.
+`npm run check` es el subconjunto rápido. GitHub ejecuta las comprobaciones completas en cada pull request. Lea [AGENTS.md](AGENTS.md) antes de empezar.
 
 ## Desplegar su propia copia
 
@@ -114,8 +114,9 @@ Cualquiera puede desplegar el proyecto. La información propia de cada despliegu
 | Lugar | Contenido |
 |---|---|
 | [Paquete del sector](industry/README.md) | Marca, categorías, empresas, jurisdicciones, instrucciones y fuentes |
+| [Mapa del sistema](docs/ARCHITECTURE.md) | Dónde está el código y cómo llega una noticia al lector |
 | [Notas del backend](packages/backend/README.md) | Procesamiento, acontecimientos, publicación, modelos y operación |
-| [Registro de decisiones](docs/00-decision-ledger.md) | Decisiones de negocio y técnicas confirmadas |
+| [Registro de decisiones](docs/DECISIONS.md) | Decisiones de negocio y técnicas confirmadas |
 | [Verificación](scripts/verify/README.md) | Comprobaciones completas y comprobantes |
 | [Publicación](deploy/production-release.sh) | Publicación con bloqueo, migraciones y comprobaciones de salud |
 | [Glosario del README](docs/i18n/readme-glossary.md) | Términos comunes a los cuatro idiomas del README |

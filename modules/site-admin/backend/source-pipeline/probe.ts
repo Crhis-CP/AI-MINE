@@ -1,4 +1,4 @@
-// Probe one candidate news source (TASK-0770, docs/04-architecture/source-pipeline.md §4): read its entry page under
+// Probe one candidate news source (TASK-0770, docs/runbooks/source-pipeline.md §4): read its entry page under
 // the normal robots and host pacing, list configurations worth trying (the reviewer's own, declared feeds, a known
 // platform layout, WordPress feeds, a guessed list layout), preview each through the production collectors and keep
 // the first one whose items pass the quality gate. Nothing is stored here and no model is called.
@@ -206,7 +206,7 @@ export function attemptsFor(candidate: ProbeCandidate, entry: { url: string; con
   return out.slice(0, SOURCE_PIPELINE.configsPerProbe);
 }
 
-/** The quality gate of docs/04-architecture/source-pipeline.md §4.3; null reason when the items pass. */
+/** The quality gate of docs/runbooks/source-pipeline.md §4.3; null reason when the items pass. */
 export function judgePreview(result: PreviewResult, entryUrl: string, now = Date.now()): { reason: string | null; metrics: ProbeMetrics } {
   const gate = SOURCE_PIPELINE.probe,
     items = result.items,

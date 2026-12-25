@@ -1,7 +1,7 @@
 // Agent 接入 (TASK-1011): a reader picks what they follow and copies one sentence for their own AI, which then reads the
 // daily brief (/api/v1/agent/brief, TASK-1010) on its own schedule. The choices live in this page's address only; the
 // server keeps none and gains no write. The preview is read in the browser from /api/v3/brief as the choices change, so
-// the page itself is the same for every reader and can be cached. Design: docs/design (reader standard), mock-ups of
+// the page itself is the same for every reader and can be cached. Design: docs/DESIGN.md, mock-ups of
 // 2026-12-08 in the project's agent-access folder.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { data, Link, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useNavigation } from "react-router";

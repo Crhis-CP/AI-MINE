@@ -99,7 +99,7 @@ UPDATE settings SET value = '"off"', updated_by = 'deploy', updated_at = now() W
 
 ## 打开前先确认
 
-1. 协作看板上已经报回测量 M2a（14 天候选池有多大、多少有向量，见 `docs/runbooks/package2-measurements.md`）。池子越大，每判一篇读得越多；下面“资源上限”里的数字按此核对。
+1. 协作看板上已经报回测量 M2a（14 天候选池有多大、多少有向量，见 [当时的测量说明](https://github.com/Crhis-CP/AI-MINE/blob/6f5cad1f0a5d3ffc1b0bb4fe1530ab3876968c6b/docs/runbooks/package2-measurements.md)）。池子越大，每判一篇读得越多；下面“资源上限”里的数字按此核对。
 2. 当前生产版本包含这项代码：worker 启动后应有 `news.events.shadow` 和 `news.events.order-repair` 两个队列（`SELECT name FROM pgboss.queue WHERE name IN ('news.events.shadow', 'news.events.order-repair');` 有两行）。
 3. worker 内存有余量：字面方式下每判一篇有短暂占用，3,000 篇的池子约 64–68 MB、6,000 篇约 77–80 MB（多是随即回收的临时对象），判完释放；开了向量时另有常驻最多 24 MB 向量缓存（见“资源上限”）。
 

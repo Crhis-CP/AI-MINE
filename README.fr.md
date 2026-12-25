@@ -98,7 +98,7 @@ Pour développer, utilisez le npm 11.19.0 épinglé et les vérifications rapide
 npm run check
 ```
 
-`npm run check` est le sous-ensemble rapide. Une fusion exige un reçu complet de `make verify` provenant d’un exécuteur indépendant, hors production. Lisez [CONTRIBUTING.md](CONTRIBUTING.md) et [AGENTS.md](AGENTS.md) avant de partir d’une fiche de tâche.
+`npm run check` est le sous-ensemble rapide. GitHub exécute les vérifications complètes sur chaque pull request. Lisez [AGENTS.md](AGENTS.md) avant de commencer.
 
 ## Déployer votre propre copie
 
@@ -114,8 +114,9 @@ Tout le monde peut déployer le projet. Les informations propres à chaque dépl
 | Emplacement | Contenu |
 |---|---|
 | [Paquet sectoriel](industry/README.md) | Marque, catégories, entreprises, juridictions, consignes et sources |
+| [Carte du système](docs/ARCHITECTURE.md) | Où se trouve le code et comment une actualité arrive au lecteur |
 | [Notes du backend](packages/backend/README.md) | Traitement, événements, publication, modèles et exploitation |
-| [Registre des décisions](docs/00-decision-ledger.md) | Choix métier et techniques confirmés |
+| [Registre des décisions](docs/DECISIONS.md) | Choix métier et techniques confirmés |
 | [Vérification](scripts/verify/README.md) | Vérifications complètes et reçus |
 | [Publication](deploy/production-release.sh) | Publication verrouillée, migrations et contrôles de santé |
 | [Glossaire du README](docs/i18n/readme-glossary.md) | Termes communs aux quatre langues du README |

@@ -13,8 +13,6 @@ apps/web/.react-router
 *.log
 # Product documents and verification evidence are not needed at runtime.
 docs
-tasks
-changes
 upstream
 
 # Private runtime credentials must never enter Git or a shared application image.

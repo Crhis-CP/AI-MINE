@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { ModuleNotice, ModuleBrand, TopicSummary } from "@amp/contracts/http/public";
 import { v3Routes } from "@amp/contracts/http/v3";
+import { openApi } from "../scripts/contracts/generate.ts";
 
 test("module response metadata is optional and never replaces document notice semantics", () => {
   const version = { content_version: null, generated_at: "2026-10-24T12:00:00Z", state: "empty" };
@@ -49,7 +50,7 @@ test("legacy JSON documentation keeps optional module metadata out of errors and
   assert.equal(schemas.Problem.properties.module_notice, undefined);
 });
 
-test("generated module responses preserve existing named schemas and literal constraints", () => {
+test("generated module responses preserve existing named schemas and literal constraints", async () => {
   const names = [
     "Policy",
     "PolicyCursorResponse",
@@ -70,8 +71,8 @@ test("generated module responses preserve existing named schemas and literal con
     "V3Story",
     "V3Version",
   ];
-  for (const file of ["public", "v3"]) {
-    const spec = JSON.parse(readFileSync(new URL(`../reference/contracts/${file}.openapi.json`, import.meta.url), "utf8"));
+  const v3 = JSON.parse(readFileSync(new URL("../reference/contracts/v3.openapi.json", import.meta.url), "utf8"));
+  for (const [file, spec] of Object.entries({ public: await openApi("public"), v3 })) {
     for (const name of names) assert.ok(spec.components.schemas[name], `${file}: stable schema ${name}`);
     const body = (path: string) => spec.paths[path].get.responses["200"].content["application/json"].schema;
     assert.equal(body("/api/v3/items/{id}").properties.content_kind.const, "news");
@@ -90,4 +91,16 @@ test("generated module responses preserve existing named schemas and literal con
     };
     visit(spec);
   }
+});
+
+test("the generated components keep x optional, and a card carries neither the post's text nor its translation", async () => {
+  const { schemas } = (await openApi("public")).components;
+  assert.ok(schemas.FeedItemSummary.properties.x);
+  assert.ok(!schemas.FeedItemSummary.required.includes("x"));
+  for (const name of ["XPostFeedView", "XPostDetailView"]) {
+    assert.equal(schemas[name].additionalProperties, false);
+    assert.equal(schemas[name].properties.text, undefined);
+    assert.equal(schemas[name].properties.translation, undefined);
+  }
+  assert.ok(!schemas.XPostDetailFields.required?.includes("x"));
 });

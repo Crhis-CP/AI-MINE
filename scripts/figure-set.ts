@@ -1,6 +1,6 @@
 // The numbers-and-dates set (TASK-1091): draws, read-only, the Chinese copy of featured articles beside the pieces of
 // their originals that state a number or a date, for two judges to hold the one against the other
-// (docs/05-quality/selection-handbook.md section 8). It also records what the program's own figure check
+// (docs/selection-handbook.md section 8). It also records what the program's own figure check
 // (packages/backend/src/pipeline/understand) makes of the same copies, in files the judges open only afterwards, so
 // their answers show both how often a featured copy carries a wrong figure and how often the program's findings are right.
 //   docker compose exec -T worker node scripts/figure-set.ts [--since YYYY-MM-DD --until YYYY-MM-DD] [--n 80] [--out <dir>]

@@ -1,10 +1,11 @@
 // README screenshots from the real production web build and the local demo API (synthetic data, no filing numbers).
 //   npm run build --workspace @amp/web && node e2e/demo-shots.ts [outDir]
-// Default outDir: docs/assets/reader-preview. Desktop 1440×1000, phone 390×844, light/dark by colour-scheme preference.
+// Default outDir: a new temporary folder; the README pictures in docs/assets/reader-preview are copied over by hand. Desktop 1440×1000, phone 390×844, light/dark by colour-scheme preference.
 // A page that answers an error or shows none of the demo content fails the run: no picture of an empty page is kept.
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { webEnvironment } from "../apps/web/runtime-env.ts";
@@ -33,7 +34,7 @@ async function freePort() {
   return port;
 }
 
-export async function takeDemoShots(outDir = path.join(ROOT, "docs/assets/reader-preview")) {
+export async function takeDemoShots(outDir = mkdtempSync(path.join(os.tmpdir(), "aimine-shots-"))) {
   if (!existsSync(path.join(ROOT, "apps/web/build/public/server/index.js"))) throw new Error("Build the web first: npm run build --workspace @amp/web");
   mkdirSync(outDir, { recursive: true });
   const api = await startDemoReaderApi(await freePort());

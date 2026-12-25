@@ -1,5 +1,5 @@
 // One law or regulation (TASK-1071): what it changed, who must do what and by when, the rules it belongs to and how it
-// came about (docs/design/reader-design-principles.md). Everything is read on the server from /api/v3/policies/:id/brief.
+// came about (docs/DESIGN.md). Everything is read on the server from /api/v3/policies/:id/brief.
 // The old page is modules/policy/web/policy.tsx; the five pages of the laws are sent back to the old reader together
 // (apps/web/reader-impl.ts).
 import { useEffect, useMemo, useState } from "react";

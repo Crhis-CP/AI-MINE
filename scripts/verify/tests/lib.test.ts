@@ -1,4 +1,4 @@
-// Path patterns as lanes.yaml and the task cards use them.
+// Path patterns as the check lists use them.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { matchesAny, patternRegExp, shown } from "../lib.ts";
@@ -10,7 +10,7 @@ test("patterns: ** spans directories, * stays in one segment, a directory covers
     ["packages/*/package.json", "packages/backend/package.json"],
     ["**/*.md", "docs/a/b.md"],
     ["**", "anything/at/all.ts"],
-    ["tasks", "tasks/TASK-0001.md"],
+    ["deploy", "deploy/Caddyfile"],
   ];
   const no: Array<[string, string]> = [
     ["apps/web/app/routes/(public)/**", "apps/web/app/routes/(private)/login.tsx"],

@@ -1,4 +1,4 @@
-// Rules of the automatic source pipeline (TASK-0770, docs/04-architecture/source-pipeline.md): how a candidate
+// Rules of the automatic source pipeline (TASK-0770, docs/runbooks/source-pipeline.md): how a candidate
 // is probed, what a trial must show before it becomes an editorial source, and the daily caps on promotion.
 // Pure data and pure functions: the worker reads them, tests check them, nothing here fetches.
 

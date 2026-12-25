@@ -141,7 +141,7 @@ Owner 看过预览并明确批准后，执行 `deploy/release-one.sh <完整提�
 
 维护器删除恢复点、或以自动模式（timer）清理时，必须有授权。授权有两种，范围和检查完全相同，区别只在“点一次头管多久”。
 
-**长期授权（TASK-0981）。** 规则是“发布后只留现役和最近一次回退，其余受管旧版本自动清”。它落到服务器上是一份显式文件 `.ops/retention-standing.json`。Owner 已于 2026-12-08 同意这条长期规则（`docs/00-decision-ledger.md`“发布后的旧版本自动清”一段），运维人员据此创建它，并把 Owner 那句话所在的记录地址写进 `evidence`；Owner 撤回同意时当即删掉这份文件。维护器只读这份文件，不创建、不修改：
+**长期授权（TASK-0981）。** 规则是“发布后只留现役和最近一次回退，其余受管旧版本自动清”。它落到服务器上是一份显式文件 `.ops/retention-standing.json`。Owner 已于 2026-12-08 同意这条长期规则（`docs/DECISIONS.md`“发布后的旧版本自动清”一段），运维人员据此创建它，并把 Owner 那句话所在的记录地址写进 `evidence`；Owner 撤回同意时当即删掉这份文件。维护器只读这份文件，不创建、不修改：
 
 ```json
 {"policy": "live-plus-one-rollback", "keep_releases": 2, "authorized_at": "2026-12-08T20:01:28Z", "evidence": "https://github.com/…/issues/348#issuecomment-…"}
@@ -173,4 +173,4 @@ python3 -B deploy/check-dependency-layers.py --all-stable "$FIRST_MANIFEST" "$SE
 
 第一条核对锁文件字节及生产依赖层。第二条还要求镜像中除源码 COPY 和页面构建产物 COPY 以外的全部层逐层同位置、同摘要。构建 44726418703 和 44744073444 的历史依赖层对照见 TASK-0731，两次运行不用于证明本轮基础工具层已可复现。
 
-apt 软件源未固定到 Debian 快照；上游包更新也会改变基础层。跨执行器稳定层及 ≤20% 目标本轮未通过，运行编号、退出码及估算范围见 [TASK-0731](../../tasks/TASK-0731.md)。
+apt 软件源未固定到 Debian 快照；上游包更新也会改变基础层。跨执行器稳定层及 ≤20% 目标本轮未通过，运行编号、退出码及估算范围见 [TASK-0731](https://github.com/Crhis-CP/AI-MINE/blob/6f5cad1f0a5d3ffc1b0bb4fe1530ab3876968c6b/tasks/TASK-0731.md)。
