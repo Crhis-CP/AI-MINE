@@ -16,10 +16,10 @@ export function handoffStatements(markdown: string): string[] {
   return out.map((s) => s.trim().replace(/;$/, "")).filter(Boolean);
 }
 
-export type Checked = { sql: string; status: "ok" | "error" | "not_checked"; message?: string };
+type Checked = { sql: string; status: "ok" | "error" | "not_checked"; message?: string };
 
 /** Only a migrated throwaway database may be planned against (Codex review #375: the guard belongs to every entry). */
-export function assertThrowawayDatabase(url: string): void {
+function assertThrowawayDatabase(url: string): void {
   let name = "";
   try {
     name = new URL(url).pathname;

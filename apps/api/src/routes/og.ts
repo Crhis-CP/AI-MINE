@@ -32,7 +32,7 @@ const PAGES: Record<string, OgCard> = {
  * Article share images carry the title and summary, so shared caches keep them for an hour at most:
  * after a withdrawal or a correction they are gone from any cache within the hour.
  */
-export const ARTICLE_IMAGE_CACHE = "public, max-age=3600, s-maxage=3600, stale-while-revalidate=600";
+const ARTICLE_IMAGE_CACHE = "public, max-age=3600, s-maxage=3600, stale-while-revalidate=600";
 const ARTICLE_IMAGE_ORIGIN_SECONDS = "300";
 
 async function send(

@@ -1,10 +1,10 @@
 import { HistoricalCandidateRequest, HistoricalBackgroundConfirmation, type HistoricalBackgroundReference } from "@amp/contracts/site";
-import { newsRelationMaterials } from "@amp/backend/content/materials";
+import { newsRelationMaterials } from "../content/materials.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
 import { readGroupingEvidencePublications } from "../publication/items.ts";
 import { replaceHistoricalBackgroundProjection } from "../publication/historical-background.ts";
 import { sql, type Db, type Tx } from "../db.ts";
-import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
+import { lockNewsProcessingPermissions } from "../providers/news-permit.ts";
 import { stableJson } from "../lib/ids.ts";
 
 async function currentBindings(ids: string[], db: Db) {

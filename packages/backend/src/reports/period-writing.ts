@@ -4,7 +4,7 @@ import { SITE } from "@amp/industry/site";
 import { promptText } from "../editorial/prompts.ts";
 import { chatJson } from "../providers/llm.ts";
 import { bilingualNames } from "../editorial/bilingual-names.ts";
-import { reportFallbackInput } from "./fallback-input.ts";
+import { reportPermit } from "./permit-input.ts";
 import type { Candidate } from "./compose.ts";
 import { REPORT_VERSION } from "../editorial/prompt-versions.ts";
 export const SECTION_ORDER = [...new Set(CATEGORIES.map((category) => category.section))];
@@ -56,7 +56,7 @@ export function grounded(text: string, corpus: string) {
 export async function writePeriod(kind: "weekly" | "monthly", key: string, start: string, end: string, entries: Candidate[], model: string) {
   const inputs = [...new Map(entries.flatMap((entry) => [entry, ...(entry.related ?? [])]).map((entry) => [entry.itemId, entry])).values()];
   const prompt = periodPrompt(kind, start, end, entries),
-    permit = await reportFallbackInput(inputs);
+    permit = await reportPermit(inputs);
   const corpus = [`${start} ${end}`, ...inputs.map((entry) => `${entry.title} ${entry.summary}`)].join("\n");
   const usable = (text: string | undefined) => {
     // Schema bounds size. Cutting complete sentences can erase a later condition or negation.
@@ -71,7 +71,7 @@ export async function writePeriod(kind: "weekly" | "monthly", key: string, start
     promptVersion: REPORT_VERSION,
     ...prompt,
     sourceIds: [...new Set(inputs.map((entry) => entry.sourceId))],
-    fallbackPermit: permit?.(prompt),
+    materialPermit: permit?.(prompt),
     schema: PeriodSchema.refine((value) => !!usable(value.overview), "Report overview must fit and be supported by the current issue"),
     temperature: 0.3,
     maxTokens: 2500,

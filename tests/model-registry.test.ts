@@ -1,3 +1,4 @@
+import { syntheticPermit } from "./model-source-fixture.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 import { gate } from "./setup.ts";
 import assert from "node:assert/strict";
@@ -407,7 +408,7 @@ test("each physical retry binds its own revision, fingerprint and prices; policy
       permissionVersions: {},
       manifest: {},
     },
-    beforeRequest: async () => {},
+    materialPermit: syntheticPermit,
   });
   const actual = await readPolicyResponse({ receiptId: policy.receiptId, attemptId: policy.attemptId! });
   assert.equal(actual!.configuration_hash, changed.configuration_hash);

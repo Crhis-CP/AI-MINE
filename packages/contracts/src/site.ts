@@ -128,7 +128,7 @@ export interface GroupReportsResponse {
   nextCursor: string | null;
 }
 
-export interface Development {
+interface Development {
   factId: string;
   title: string;
   occurredAt: string | null;
@@ -198,7 +198,7 @@ interface StoryReportViewCore {
   factId: string;
 }
 
-export type StoryFactView = StoryFactViewCore;
+type StoryFactView = StoryFactViewCore;
 interface StoryFactViewCore {
   factId: string;
   title: string;
@@ -255,7 +255,7 @@ export interface StoryDetail {
 export type ReportKind = "daily" | "weekly" | "monthly";
 
 /** Related reports carry their own current availability; a parent's availability is not inherited. */
-export interface ReportRelatedCitation {
+interface ReportRelatedCitation {
   sourceTime?: SourceTimeProjection["sourceTime"];
   itemId: string | null;
   title: string;

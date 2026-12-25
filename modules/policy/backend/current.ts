@@ -263,7 +263,7 @@ export async function currentLanguageViews(id: string, ctx: Context, details: Ed
 }
 
 /** Current language views of the given documents only, keyed by document: a reading of a few documents, never of all. */
-export async function currentLanguageViewsOf(ids: string[], ctx: Context, details: EditionRead = "card") {
+async function currentLanguageViewsOf(ids: string[], ctx: Context, details: EditionRead = "card") {
   const views = new Map<string, View[]>();
   for (let i = 0; i < ids.length; i += 100) for (const [id, found] of await loadLanguageViews(ids.slice(i, i + 100), ctx, details)) views.set(id, found);
   return views;
@@ -321,7 +321,7 @@ export const currentSnapshot = gathered(async () => {
  * which revision, language and mode it is and how many blocks it has; `full` the reading text itself (search and the
  * reading pages). A detail page never carries every edition's whole text through the request.
  */
-export type EditionRead = "card" | "detail" | "full";
+type EditionRead = "card" | "detail" | "full";
 
 export async function editions(id: string, read: Exclude<EditionRead, "card">) {
   return editionsOf([id], read);

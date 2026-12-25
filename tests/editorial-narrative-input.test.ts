@@ -2,7 +2,7 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { sql, closeDb } from "@amp/backend/db";
-import { loadAnalyzeInput, buildMaterial } from "../packages/backend/src/editorial/input.ts";
+import { loadAnalyzeInput } from "../packages/backend/src/editorial/input.ts";
 import { periodPrompt } from "../packages/backend/src/reports/period-writing.ts";
 import type { Candidate } from "../packages/backend/src/reports/compose.ts";
 import { buildScoreInput } from "@amp/backend/editorial/analysis-requests";
@@ -25,7 +25,7 @@ test("analysis excludes a standalone linked article card while preserving the or
   assert.match(input.bodyText!, /official said approval/);
   assert.match(input.bodyText!, /100 tonnes/);
   assert.match(input.bodyText!, /context link/);
-  for (const prompt of [buildMaterial(input), buildScoreInput(input), buildArticlePrompt(translateInputOf(input))]) assert.doesNotMatch(prompt, /Other Miner/);
+  for (const prompt of [buildScoreInput(input), buildArticlePrompt(translateInputOf(input))]) assert.doesNotMatch(prompt, /Other Miner/);
   const [stored] = await sql`SELECT body_text,body_html FROM articles WHERE id='narrative-article'`;
   assert.equal(stored.body_text, raw);
   assert.equal(stored.body_html, html);

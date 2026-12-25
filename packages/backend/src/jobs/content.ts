@@ -62,7 +62,7 @@ const MAX_EXTRACT_FAILURES = 3;
  * its reason on the runs page; a retry starts from that item's diagnosis page.
  */
 const COPY_RETRY_MINUTES = [30, 180];
-export const COPY_INCOMPLETE = "copy_incomplete";
+const COPY_INCOMPLETE = "copy_incomplete";
 /** While model calls are switched off, a waiting article looks again this often. */
 const MODELS_OFF_WAIT_SECONDS = 3600;
 /** How long an article waits before looking again while the model account is out of money (one refused call each time). */
@@ -229,7 +229,7 @@ export async function settleNonEditorial(articleId: string, expectedRevision?: n
 }
 
 /** Grouping spends model calls; capped noise below the floor (SELECTION.groupFloor) is not grouped. */
-export function worthGrouping(output: { selected: boolean; score: number | null }): boolean {
+function worthGrouping(output: { selected: boolean; score: number | null }): boolean {
   return output.selected || output.score === null || output.score >= SELECTION.groupFloor;
 }
 
@@ -376,10 +376,10 @@ async function materialRevision(articleId: string): Promise<number | undefined> 
 }
 
 /** Tests and replays pass the time to judge; the worker judges the wall clock (see offPeakWait). */
-export type JobClock = { now?: () => Date };
+type JobClock = { now?: () => Date };
 
 /** Why a translation or English copy waits (TASK-0676): the off-peak price, the backlog quota share, or a paused lane. */
-export type DeferralReason = "peak" | "quota" | "paused";
+type DeferralReason = "peak" | "quota" | "paused";
 
 /**
  * A backlog translation picked up (or reaching a segment) in the provider's peak hours waits for the next off-peak
@@ -414,7 +414,7 @@ async function backgroundWait(ahead: boolean, at?: Date, model?: string): Promis
  * read from the database clock that records it (2026-11-07: six mid-October selected items once kept the hourly quota
  * full).
  */
-export async function freshItem(articleId: string): Promise<boolean> {
+async function freshItem(articleId: string): Promise<boolean> {
   const [row] = await sql<{ fresh: boolean }[]>`
     SELECT discovered_at > now() - make_interval(days => ${LIVE_TRANSLATION_DAYS}) AS fresh FROM articles WHERE id = ${articleId}`;
   return row?.fresh === true;

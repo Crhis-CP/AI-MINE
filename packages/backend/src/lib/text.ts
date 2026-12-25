@@ -36,17 +36,6 @@ export function originalPostCopy(post: { text?: unknown } | null | undefined, ur
   return isEmptyOrLinkOnly(text) ? { title: collapseWhitespace(text) || url, summary: text.trim() ? text : null } : null;
 }
 
-export function truncate(s: string, max: number, ellipsis = "…"): string {
-  const chars = [...s];
-  if (chars.length <= max) return s;
-  return (
-    chars
-      .slice(0, Math.max(0, max - ellipsis.length))
-      .join("")
-      .trimEnd() + ellipsis
-  );
-}
-
 /** The blocks of these tags out of a page, each with all it holds; one that never ends stays. The page is gone over once. */
 export function dropBlocks(html: string, tags: string[]): string {
   const opening = new RegExp(`<(${tags.join("|")})`, "gi");

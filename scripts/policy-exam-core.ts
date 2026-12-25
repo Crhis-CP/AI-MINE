@@ -49,7 +49,7 @@ export interface Prices {
   input: number;
   output: number;
 }
-export interface Request {
+interface Request {
   system: string;
   user: string;
   maxTokens: number;
@@ -102,7 +102,7 @@ export function keptRecognition(dir: string, hash: string): FileRecognition | nu
   return plain && (layout || !readTwice(plain)) ? fileRecognition(plain, layout) : null;
 }
 
-export interface ClientOptions {
+interface ClientOptions {
   spec: Pick<ModelSpec, "key" | "model" | "jsonMode" | "extra">;
   baseUrl: string;
   apiKey: string;

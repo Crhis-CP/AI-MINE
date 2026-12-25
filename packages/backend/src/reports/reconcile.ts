@@ -1,11 +1,11 @@
 import type { PgBoss } from "pg-boss";
 import { sql } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { lockNewsModelMaterials } from "@amp/backend/content/materials";
+import { lockNewsModelMaterials } from "../content/materials.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
-import { currentReportPublications, lockReportPublications } from "@amp/backend/publication/publish";
+import { currentReportPublications, lockReportPublications } from "../publication/publish.ts";
 import { isReportWithdrawn } from "../publication/withdrawals.ts";
-import { reportPublicInputs } from "@amp/backend/publication/groups";
+import { reportPublicInputs } from "../publication/groups.ts";
 import { readCurrentSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { assertRuntimeControl, requireRuntimeRunning, runtimeControlSnapshot } from "../operations/lane-controls.ts";
 import { completeReceipt, ReceiptOutputLimitError } from "../providers/receipts.ts";

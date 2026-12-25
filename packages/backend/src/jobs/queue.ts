@@ -56,7 +56,7 @@ export const QUEUES = {
 type QueueOptions = NonNullable<Parameters<PgBoss["createQueue"]>[1]>;
 
 /** Worker/transitional processes create definitions; private-api only checks their existence. */
-export const QUEUE_OPTIONS: Record<string, QueueOptions> = {
+const QUEUE_OPTIONS: Record<string, QueueOptions> = {
   [QUEUES.analyze]: { policy: "short", retryLimit: 4, retryDelay: 30, retryBackoff: true, expireInSeconds: 600 },
   [QUEUES.translate]: { policy: "short", retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 900 },
   [QUEUES.extractBody]: { policy: "short", retryLimit: 2, retryDelay: 120, expireInSeconds: 300 },
@@ -131,7 +131,7 @@ export async function getBoss(): Promise<PgBoss> {
  */
 export const shutdownSignal = new AbortController();
 /** Allow in-flight backups and paid calls to finish; the process supervisor waits 480 seconds. */
-export const STOP_TIMEOUT_MS = 470_000;
+const STOP_TIMEOUT_MS = 470_000;
 
 export async function stopBoss(): Promise<void> {
   if (stopping) return stopping;

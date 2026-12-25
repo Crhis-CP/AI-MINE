@@ -1,5 +1,5 @@
 import { loadAnalyzeInput, analysisInputIdentity, type AnalyzeInputArticle } from "./input.ts";
-import { prepareNewsFallback } from "../providers/news-fallback.ts";
+import { prepareNewsPermit } from "../providers/news-permit.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { originalPostInputBlocked } from "../lib/original-post-admission.ts";
@@ -41,7 +41,7 @@ export async function prepareEvaluationInput(expected: AnalyzeInputArticle | und
     (fingerprint && fingerprint !== evaluationInputFingerprint(current))
   )
     throw new Error("评测样本与当前原材料或输入哈希不一致，请重新导出；不能以sourceId授权改写的内容");
-  const fallbackInput = await prepareNewsFallback({
+  const newsPermit = await prepareNewsPermit({
     root: shutdownSignal.signal,
     expected: analysisInputIdentity(current),
     current: async () => {
@@ -50,6 +50,6 @@ export async function prepareEvaluationInput(expected: AnalyzeInputArticle | und
     },
     articles: [current],
   });
-  if (!fallbackInput) throw new Error("当前评测材料的来源许可或完整输入绑定缺失");
-  return { input: current, fallbackInput };
+  if (!newsPermit) throw new Error("当前评测材料的来源许可或完整输入绑定缺失");
+  return { input: current, newsPermit };
 }

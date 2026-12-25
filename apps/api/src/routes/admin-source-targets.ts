@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { routes, SourceTargetsQuery } from "@amp/contracts/http/private";
-import { sourceTargets } from "./target-catalogue.ts";
-import { sourceCoverage } from "./coverage.ts";
-import { exportSourceTargets } from "./source-export.ts";
+import { sourceTargets } from "@amp/backend/sources/target-catalogue";
+import { sourceCoverage } from "@amp/backend/sources/coverage-matrix";
+import { exportSourceTargets } from "@amp/backend/admin/source-exports";
 import { adminHandler } from "@amp/backend/admin/http";
 import { sendProblem } from "@amp/backend/http";
 export function registerSourceTargets(app: FastifyInstance) {

@@ -19,10 +19,10 @@ import {
   readConfirmedGroupingItems,
   type GroupingSelectionSnapshot,
 } from "../publication/items.ts";
-import { groupingSelectionCandidate } from "@amp/backend/publication/publish";
-import { newsRelationMaterials, lockNewsModelMaterials, lockMaterialForGrouping } from "@amp/backend/content/materials";
+import { groupingSelectionCandidate } from "../publication/publish.ts";
+import { newsRelationMaterials, lockNewsModelMaterials, lockMaterialForGrouping } from "../content/materials.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
-import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
+import { lockNewsProcessingPermissions } from "../providers/news-permit.ts";
 import { shutdownSignal, ensureQueue, QUEUES } from "../jobs/queue.ts";
 // Event grouping. A report attaches to a fact, the same real-world occurrence, and
 // facts hang on a story, an occurrence with its direct developments. Recall: the same title-and-
@@ -188,23 +188,23 @@ const SIGNAL_TOP_FACTS = 4;
  * Facts naming the same document (a 《…》 key, relate.ts documentKeys) are recalled this far back, beside
  * the 14-day similarity recall: a law reposted for months by other sites meets the fact it started.
  */
-export const DOCUMENT_RECALL_MONTHS = 24;
+const DOCUMENT_RECALL_MONTHS = 24;
 /** At most this many document-key facts join the candidates, the most similar first. */
-export const DOCUMENT_RECALL_TOP_FACTS = 3;
+const DOCUMENT_RECALL_TOP_FACTS = 3;
 /** Rows read per document-key query; a widely reposted document still costs one bounded read. */
 const DOCUMENT_RECALL_ROWS = 400;
 /**
  * A historical (late-discovered) report without a matching document key is compared only with facts this
  * alike (near-identical content); it may attach to one but never founds an event.
  */
-export const HISTORICAL_ATTACH_MIN_SIMILARITY = SKIP_REVIEW_MIN_COSINE;
+const HISTORICAL_ATTACH_MIN_SIMILARITY = SKIP_REVIEW_MIN_COSINE;
 /**
  * Reports this recent that name the same party with the same amount as the query (relate.ts sharesKeyFact) go
  * before the judge even when their wording is too different for the similarity recall (TASK-0578: one Rio Tinto
  * investment in five separate events). They are put first among the judged candidates; the judge still decides.
  */
-export const KEY_FACT_RECALL_HOURS = 72;
-export const KEY_FACT_TOP_FACTS = 3;
+const KEY_FACT_RECALL_HOURS = 72;
+const KEY_FACT_TOP_FACTS = 3;
 
 interface ArticleRow {
   id: string;
@@ -996,7 +996,7 @@ async function liveStory(id: number): Promise<number | null> {
   return null;
 }
 
-export interface Consolidation {
+interface Consolidation {
   from: number;
   into: number;
   /** Both models see one story. */
@@ -1138,18 +1138,18 @@ export async function linkRelatedStories(): Promise<{ added: number }> {
 // ---------------------------------------------------------------------------
 
 /** Facts founded this recently that still hold exactly one report get another pairwise look. */
-export const REMERGE_WINDOW_HOURS = 72;
+const REMERGE_WINDOW_HOURS = 72;
 /** A partner fact needs a report at least this similar to the single report (cosine, or the lexical stand-in). */
-export const REMERGE_MIN_COSINE = CONFIRM_BELOW_COSINE;
+const REMERGE_MIN_COSINE = CONFIRM_BELOW_COSINE;
 /** Model calls one run may start; answers reused from earlier receipts give back their slot. */
-export const REMERGE_MAX_CALLS = 20;
+const REMERGE_MAX_CALLS = 20;
 /** Pairs one run looks at, reused answers included, so a run stays short. */
 const REMERGE_MAX_PAIRS = 200;
 const REMERGE_VERSION = "single-report-remerge-v1";
 
 type SingleReport = ReportMembership & { fact_id: number; story_id: number; fact_title: string; material_revision: number };
 
-export interface RemergeResult {
+interface RemergeResult {
   /** Recent facts with exactly one current report. */
   singles: number;
   /** Pairs judged (a reused answer included). */
@@ -1433,7 +1433,7 @@ async function moveSingleReport(
 // Entry
 // ---------------------------------------------------------------------------
 
-export interface GroupResult {
+interface GroupResult {
   verdict:
     | "same-fact"
     | "same-url"
@@ -1461,7 +1461,7 @@ export interface GroupResult {
   rematchError?: string;
 }
 
-export interface GroupOptions {
+interface GroupOptions {
   /** Discussion evidence only (hot_signal sources): attach to a story, never create one. */
   signalOnly?: boolean;
   /** An explicit regroup: drop the automatic membership and decide again (manual decisions still win). A report waiting in regroup_pending is regrouped the same way. */

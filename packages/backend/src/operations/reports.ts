@@ -4,7 +4,7 @@ import { sourceWeeklyItems } from "../content/source-health.ts";
 import { weeklySelectedCount } from "../publication/items.ts";
 import { sourceWeeklyCounts, sourceHealth, SOURCE_PROBLEMS, rhythmText } from "../sources/health.ts";
 import { sendAlert } from "../notify/feishu.ts";
-import { serverModules } from "../modules.ts";
+import { pipelineWeeklyLine } from "../source-pipeline/run.ts";
 import { previousRecordedRun } from "./run-context.ts";
 import { z } from "zod";
 import { addDays, beijingDate } from "@amp/contracts/time";
@@ -26,16 +26,9 @@ export async function sourceHealthWeekly(now = Date.now()) {
     `本周收录 ${n(items!.week)} 条（上周 ${n(items!.prev)}，${pct(items!.week, items!.prev)}），其中精选 ${n(selected)} 条`,
     `在用信源 ${counts!.enabled} 个，本周新增 ${counts!.added} 个；抓取失败 ${counts!.failing} 个，不太稳定 ${counts!.degraded} 个`,
   ];
-  let moduleReport = false;
-  for (const module of serverModules())
-    if (module.sourceHealth) {
-      moduleReport = true;
-      try {
-        lines.push(...(await module.sourceHealth(now)));
-      } catch {
-        lines.push(`${module.name}来源状态暂时无法核对；下一次检查会重试。`);
-      }
-    }
+  // One more line while the source pipeline runs.
+  const pipeline = await pipelineWeeklyLine(since).catch(() => "信源流水线状态暂时无法核对；下一次检查会重试。");
+  if (pipeline) lines.push(pipeline);
   for (const group of groups) {
     lines.push("", `${group.name}：${group.sources.length} 个在用信源；本周归属条目 ${n(group.sources.reduce((sum, s) => sum + s.items, 0))} 条`);
     for (const problem of SOURCE_PROBLEMS) if (group[problem.problem].length) lines.push(`${problem.title}：${group[problem.problem].length} 个信源`);
@@ -72,7 +65,7 @@ export async function sourceHealthWeekly(now = Date.now()) {
     lines[0] = `本周收录 ${n(items!.week)} 条，其中精选 ${n(selected)} 条`;
     lines.push("", "无可比基准：最近记录未成功、未完成、缺失或超过7天的北京时间日期边界；仅列本期数量。");
   }
-  const followUp = moduleReport || counts.failing > 0 || silent > 0 || groups.some((g) => SOURCE_PROBLEMS.some((p) => g[p.problem].length));
+  const followUp = pipeline !== null || counts.failing > 0 || silent > 0 || groups.some((g) => SOURCE_PROBLEMS.some((p) => g[p.problem].length));
   lines.push(
     "",
     followUp

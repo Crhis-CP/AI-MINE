@@ -1,7 +1,7 @@
 import { CircuitOpenError, enterModelCircuit, recordModelHealth, modelCircuits, modelCircuitKey } from "../packages/backend/src/providers/circuit.ts";
 import { recoverUnknownOnce } from "../packages/backend/src/providers/unknown-recovery.ts";
 import { providerRejection } from "../packages/backend/src/providers/provider-errors.ts";
-import { prepareNewsFallback } from "../packages/backend/src/providers/news-fallback.ts";
+import { prepareNewsPermit } from "../packages/backend/src/providers/news-permit.ts";
 import { changeOwnerLaneControls, listLaneControls } from "../packages/backend/src/operations/lane-controls.ts";
 import { createPolicyGateway } from "../modules/policy/backend/provider.ts";
 import { installPolicyQualityRelease, revokePolicyQualityRelease } from "../modules/policy/backend/domain/quality.ts";
@@ -30,7 +30,7 @@ import { runModelConnectionProbe } from "../packages/backend/src/providers/model
 import { importSelectBenchRun } from "../packages/backend/src/admin/selectbench.ts";
 import { approveModelRoute, capabilityPrompt } from "../packages/backend/src/providers/model-fallback-quality.ts";
 import { changeModelFallback, modelFallbacks } from "../packages/backend/src/admin/model-fallback.ts";
-import { createFallbackPermitPort } from "../packages/backend/src/providers/model-fallback-permit.ts";
+import { createMaterialPermit } from "../packages/backend/src/providers/material-permit.ts";
 import { ModelFallbackBlocked, ModelContentFiltered, isModelRouteWaiting } from "../packages/backend/src/providers/model-fallback.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
@@ -168,7 +168,7 @@ async function fixture(capability: "summarize" | "translate" = "summarize", opti
     };
   const evaluationMaterial = await upsertMaterial({ ...materialInput, url: `${url}/evaluation`, bodyText: "SYNTHETIC held-out material" });
   const evaluationBody = (await readCurrentBody(evaluationMaterial.articleId))!;
-  const evaluationInput = await prepareNewsFallback({
+  const evaluationInput = await prepareNewsPermit({
     root,
     expected: evaluationBody,
     current: () => readCurrentBody(evaluationMaterial.articleId),
@@ -181,7 +181,7 @@ async function fixture(capability: "summarize" | "translate" = "summarize", opti
     ...evaluationRequest,
     model: backup.key,
     subject: `article:${evaluationMaterial.articleId}@${evaluationBody.revision}`,
-    fallbackPermit: evaluationInput(evaluationRequest),
+    materialPermit: evaluationInput(evaluationRequest),
     usagePurpose: "evaluation",
   });
   await completeReceipt(sql, evaluation.receiptId);
@@ -236,7 +236,7 @@ async function fixture(capability: "summarize" | "translate" = "summarize", opti
       },
     };
   };
-  const fallbackPermit = createFallbackPermitPort({ root, snapshot: await snapshot(), current: snapshot });
+  const materialPermit = createMaterialPermit({ root, snapshot: await snapshot(), current: snapshot });
   const call = (name: string, subject = `fallback:${t}:${name}`, timeoutMs?: number) =>
     chatJson({
       ...base,
@@ -244,14 +244,14 @@ async function fixture(capability: "summarize" | "translate" = "summarize", opti
       subject,
       user: `SYNTHETIC production material ${name}`,
       timeoutMs,
-      fallbackPermit,
+      materialPermit,
       ...(capability === "translate" ? { maxRejectedOutputs: 1 as const } : {}),
     });
   return {
     owner,
     source,
     articleId: material.articleId,
-    permitFor: async (id: string) => createFallbackPermitPort({ root, snapshot: await snapshot(id), current: () => snapshot(id) }),
+    permitFor: async (id: string) => createMaterialPermit({ root, snapshot: await snapshot(id), current: () => snapshot(id) }),
     primary,
     backup,
     call,
@@ -446,7 +446,7 @@ test("policy gateway requires the alternate's own physical-model quality release
   assert.equal(result.model, f.backup.key);
   assert.deepEqual(events.slice(before), ["primary", "backup"]);
   const inputFingerprint = sha256(stableJson(prepared.manifest));
-  const directPermit = createFallbackPermitPort({
+  const directPermit = createMaterialPermit({
     root,
     snapshot: { inputFingerprint, manifest: prepared.manifest },
     current: async () => ({ inputFingerprint, manifest: prepared.manifest }),
@@ -456,7 +456,7 @@ test("policy gateway requires the alternate's own physical-model quality release
     model: f.primary.key,
     purpose: "policy_fulltext",
     lane: "policy" as const,
-    fallbackPermit: directPermit,
+    materialPermit: directPermit,
     policyContext: {
       lane: "policy" as const,
       category: "policy_fulltext" as const,
@@ -466,7 +466,6 @@ test("policy gateway requires the alternate's own physical-model quality release
       permissionVersions: {},
       manifest: prepared.manifest,
     },
-    beforeRequest: async () => {},
   };
   for (const context of [undefined, { language: "en", fulltextRecipe, interpretationRecipe }]) {
     const start = events.length;
@@ -561,7 +560,7 @@ test("pause prevents a backup claim; after resume a recovered primary can finish
 test("real news material preparation consumes the same fallback gateway and rejects a changed stored revision", async () => {
   mode = "ok";
   const f = await fixture(),
-    article = `news-fallback-${tag()}`,
+    article = `news-permit-${tag()}`,
     body = "SYNTHETIC immutable stored news body";
   await sql`INSERT INTO articles(id,source_id,identity_key,url,title,body_text,body_status,content_hash,discovered_at,timeline_at) VALUES(${article},${f.source},${article},${`https://source.invalid/${f.source.slice("fallback-".length)}`},'synthetic',${body},'ok',${sha256(body)},now(),now())`;
   const current = async () => {
@@ -569,10 +568,10 @@ test("real news material preparation consumes the same fallback gateway and reje
     return row ?? null;
   };
   const expected = (await current())!,
-    prepare = await prepareNewsFallback({ root, expected, current, articles: [{ id: article, revision: expected.revision }] });
+    prepare = await prepareNewsPermit({ root, expected, current, articles: [{ id: article, revision: expected.revision }] });
   assert.ok(prepare);
   const request = { system: f.base.system, user: body },
-    options = { ...f.base, ...request, model: f.primary.key, subject: `article:${article}@${expected.revision}`, fallbackPermit: prepare(request) };
+    options = { ...f.base, ...request, model: f.primary.key, subject: `article:${article}@${expected.revision}`, materialPermit: prepare(request) };
   const before = events.length,
     result = await chatJson(options);
   assert.equal(result.model, f.backup.key);
@@ -793,7 +792,7 @@ test("identical paid alternate output is reused for another currently permitted 
     model: f.primary.key,
     subject: `article:${other.articleId}@1`,
     user: "SYNTHETIC production material shared-output",
-    fallbackPermit: await f.permitFor(other.articleId),
+    materialPermit: await f.permitFor(other.articleId),
   });
   assert.equal(reused.receiptId, result.receiptId);
   assert.ok(reused.reused);

@@ -8,7 +8,7 @@ import { foldKeepingPositions, MONTH_NAMES, SPANISH_HUNDREDS, SPANISH_TENS, SPAN
 
 type Quantity = "%" | "times" | "hour" | "day" | "workday" | "week" | "month" | "year" | "usd" | "ars" | "cny" | "eur" | "ha" | "km2" | "km" | "m" | "t" | "mu";
 /** `date`: part of a calendar date; `ref`: the number of an article, an annex, a standard or another document. */
-export type Unit = Quantity | "date" | "ref";
+type Unit = Quantity | "date" | "ref";
 /**
  * `values` are the readings a number may have: “10～20 万元” may begin with 10 or with 100000. Those of a date are the parts
  * it gives, “2027y”, “7m”, “8d”. `round`: it is told as a round number, and so far below and above it is still right.

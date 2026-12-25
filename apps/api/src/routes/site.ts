@@ -50,7 +50,7 @@ function readingGroups(q: Record<string, string>): "reports-v1" | undefined {
 }
 
 /** Cache until the earliest pending release in scope (an absolute deadline shared with any proxy or CDN in front). */
-export function cacheUntil(reply: FastifyReply, defaultSeconds: number, refreshAt: string | null, now = Date.now()) {
+function cacheUntil(reply: FastifyReply, defaultSeconds: number, refreshAt: string | null, now = Date.now()) {
   let seconds = defaultSeconds;
   if (refreshAt) seconds = Math.max(0, Math.min(seconds, Math.floor((Date.parse(refreshAt) - now) / 1000)));
   // At the release instant itself nothing may keep the old page; the caller sets this same value again with the ETag.
@@ -60,7 +60,7 @@ export function cacheUntil(reply: FastifyReply, defaultSeconds: number, refreshA
   return cacheControl;
 }
 
-export function siteHandler(fn: Handler): Handler {
+function siteHandler(fn: Handler): Handler {
   return async (req, reply) => {
     try {
       return await fn(req, reply);
@@ -76,7 +76,7 @@ export function siteHandler(fn: Handler): Handler {
   };
 }
 
-export interface FilterParams {
+interface FilterParams {
   readingGroups?: "reports-v1";
   jurisdiction?: string | null;
   source?: string | null;
@@ -93,7 +93,7 @@ export interface FilterParams {
   topicTags: string[] | null;
 }
 
-export async function parseFilters(q: Record<string, string>): Promise<FilterParams> {
+async function parseFilters(q: Record<string, string>): Promise<FilterParams> {
   const capability = readingGroups(q);
   const jurisdiction = q.jurisdiction?.trim() || null;
   if (jurisdiction && !validNewsJurisdiction(jurisdiction)) throw new BadRequest("invalid jurisdiction");

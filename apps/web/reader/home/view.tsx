@@ -8,7 +8,7 @@ import { type CardWords, cardWords } from "../item/card-words.ts";
 import { dayLabel, daysBetween } from "../lib/dates.ts";
 import { type HomeWords, homeWords } from "./words.ts";
 
-export interface HomeView {
+interface HomeView {
   locale: Locale;
   english: boolean;
   words: HomeWords;

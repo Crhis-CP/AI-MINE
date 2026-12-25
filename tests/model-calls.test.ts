@@ -7,7 +7,7 @@ import { CAPABILITIES } from "@amp/backend/providers/capabilities";
 import { modelsOverview } from "@amp/backend/admin/models";
 import { chatJson } from "@amp/backend/providers/llm";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { prepareNewsFallback } from "../packages/backend/src/providers/news-fallback.ts";
+import { prepareNewsPermit } from "../packages/backend/src/providers/news-permit.ts";
 import { evaluateUsageProtection } from "../packages/backend/src/providers/usage-protection.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
@@ -26,7 +26,7 @@ test("a step's calls keep its lane, a current permit, the processing pause and a
   await grantDateFixture(sourceId, [url]);
   const material = await upsertMaterial({ sourceId, url, title: "合成材料", bodyText: "仅用于本地许可回归", via: "fetch" });
   await installUsageFixtureForModel("deepseek-flash");
-  const permit = await prepareNewsFallback({
+  const permit = await prepareNewsPermit({
     root: new AbortController().signal,
     expected: { id: material.articleId },
     current: async () => ({ id: material.articleId }),
@@ -47,13 +47,13 @@ test("a step's calls keep its lane, a current permit, the processing pause and a
   await assert.rejects(chatJson({ ...request, lane: "policy" }), /lane mismatch/);
   await assert.rejects(chatJson({ ...request, purpose: "policy_verify" }), /policy gateway/);
   assert.equal(provider.hits(), before);
-  const response = await chatJson({ ...request, fallbackPermit: permit(request) });
+  const response = await chatJson({ ...request, materialPermit: permit(request) });
   const [usage] = await sql`SELECT lane,capability FROM ai.usage_attempts WHERE receipt_id=${response.receiptId}`;
   assert.deepEqual({ lane: usage.lane, capability: usage.capability }, { lane: "news", capability: request.purpose });
   await sql`UPDATE ops.lane_controls SET paused=true,reason='合成暂停',actor='test',expires_at=now()+interval '1 hour' WHERE lane='news' AND switch='processing' AND holder='owner'`;
   try {
     const next = { ...request, user: "different synthetic input" };
-    await assert.rejects(chatJson({ ...next, fallbackPermit: permit(next) }), /暂停|paused/i);
+    await assert.rejects(chatJson({ ...next, materialPermit: permit(next) }), /暂停|paused/i);
     assert.equal(provider.hits(), before + 1);
   } finally {
     await sql`UPDATE ops.lane_controls SET paused=false WHERE lane='news' AND switch='processing' AND holder='owner'`;

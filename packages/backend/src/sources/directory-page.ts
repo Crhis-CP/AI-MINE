@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import { createHash } from "node:crypto";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { identityKeyForUrl } from "@amp/backend/lib/url";
+import { identityKeyForUrl } from "../lib/url.ts";
 import { crawlFetch } from "../acquisition/crawl.ts";
 import type { GuardedFetchOptions, GuardedResponse } from "../lib/http-fetch.ts";
 import { getPath, jsonListDocument, parseSourceJson, rawDateAt } from "./json-list.ts";
@@ -93,7 +93,7 @@ function links(field: DirectoryField | undefined, context: Context, base: string
     return httpUrl(item, base);
   });
 }
-export function directoryRequest(source: SourceRow, profile: DirectoryProfile, page: number) {
+function directoryRequest(source: SourceRow, profile: DirectoryProfile, page: number) {
   const url = new URL(String(source.config.url)),
     body = structuredClone(source.config.bodyJson ?? {});
   if (profile.request.location === "query") url.searchParams.set(profile.request.parameter, String(page));

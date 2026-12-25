@@ -1,5 +1,5 @@
 export class PolicyEncodingError extends Error {}
-export type PolicyDecodedOriginal = { text: string; encoding: string; basis: "header" | "bom" | "declaration" | "probe" };
+type PolicyDecodedOriginal = { text: string; encoding: string; basis: "header" | "bom" | "declaration" | "probe" };
 function canonical(label: string) {
   if (!label.trim() || label.length > 64) throw new PolicyEncodingError("原件编码声明无效");
   try {

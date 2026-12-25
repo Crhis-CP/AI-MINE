@@ -41,7 +41,7 @@ export function AsideFailed({ children, busy, retry }: { children: ReactNode; bu
 }
 
 /** Grey lines where text is about to stand. */
-export function AsidePending({ lines, label }: { lines: number; label: string }) {
+function AsidePending({ lines, label }: { lines: number; label: string }) {
   return (
     <div role="status" aria-label={label} className="mt-4 space-y-5">
       {Array.from({ length: lines }, (_, i) => (

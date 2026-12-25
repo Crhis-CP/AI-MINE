@@ -35,7 +35,7 @@ export async function setPolicyProcessingPaused(expressionId: string, change: { 
     return Number(row.version);
   });
 }
-export type OriginalRun = { snapshot: PolicyOriginal; expressionId: string; controlVersion: number; runtimeControl?: RuntimeControlSnapshot };
+type OriginalRun = { snapshot: PolicyOriginal; expressionId: string; controlVersion: number; runtimeControl?: RuntimeControlSnapshot };
 export async function withCurrentPolicyOriginal<T>(run: OriginalRun, action: (tx: Tx) => Promise<T>) {
   return sql.begin(async (tx) => {
     if (run.runtimeControl) await assertRuntimeControl(tx, run.runtimeControl);

@@ -12,9 +12,9 @@ import { AGENT_METALS, type AgentMetal } from "@amp/contracts/agent-brief";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
 import { importanceRank, listPolicies, policyListDate } from "./policies.ts";
 
-export type AgentWindow = "24h" | "7d";
-export type AgentVia = "http" | "mcp";
-export interface LatestQuery {
+type AgentWindow = "24h" | "7d";
+type AgentVia = "http" | "mcp";
+interface LatestQuery {
   window: AgentWindow;
   mode: "selected" | "all";
   category: CategoryFilterKey | null;
@@ -30,7 +30,7 @@ const reportStamp = (value: string) => (beijingTime(value) === "00:00" && Date.p
 const agentUrl = (path = "") => siteUrl(`/api/v1/agent${path}`);
 
 /** The boundary separates external material from the site's presentation hints. */
-export function agentAnswer(heading: string[], data: string[] | null, hints: string[]): string {
+function agentAnswer(heading: string[], data: string[] | null, hints: string[]): string {
   return (
     [
       ...heading,
@@ -218,7 +218,7 @@ export interface BriefQuery extends BriefFilter {
   law: boolean;
 }
 type PolicyItem = Awaited<ReturnType<typeof listPolicies>>["items"][number];
-export interface Brief {
+interface Brief {
   query: BriefQuery;
   news: V1ItemsResult["items"];
   newsMore: boolean;

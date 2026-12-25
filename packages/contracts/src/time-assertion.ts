@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { beijingDate, beijingTime, isValidDate } from "./time.ts";
 
-export const TIME_MEANINGS = {
+const TIME_MEANINGS = {
   published: "来源发布",
   updated: "来源更新",
   registered: "来源登记",

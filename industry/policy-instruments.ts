@@ -6,7 +6,7 @@ import data from "./policy-instruments.json" with { type: "json" };
 
 export type PolicyInstrumentLanguage = "es" | "zh" | "en";
 export type PolicyInstrumentNature = "law" | "regulation" | "amendment" | "notice";
-export interface PolicyInstrumentKind {
+interface PolicyInstrumentKind {
   kind: string;
   nature: PolicyInstrumentNature;
   language: PolicyInstrumentLanguage;
@@ -26,7 +26,7 @@ export interface PolicyDraftShown {
   does_otherwise: string;
 }
 /** Drafts, consultation texts and bills themselves (“即将出台”). */
-export interface PolicyUpcomingVocabulary {
+interface PolicyUpcomingVocabulary {
   /** The countries whose drafts are taken in; elsewhere a draft stays out. */
   jurisdictions: string[];
   kinds: Pick<PolicyInstrumentKind, "kind" | "language" | "pattern">[];
@@ -37,7 +37,7 @@ export interface PolicyUpcomingVocabulary {
   /** The words for a draft in any other first article: a final instrument vetoes one, approves one, has somebody write one. */
   spoken_of: PerLanguage<string[]>;
 }
-export interface PolicyInstrumentVocabulary {
+interface PolicyInstrumentVocabulary {
   version: string;
   kinds: PolicyInstrumentKind[];
   not_final: PerLanguage<string[]>;

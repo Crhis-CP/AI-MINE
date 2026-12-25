@@ -23,7 +23,7 @@ interface Rule {
 const PLACEHOLDER = /^(\$|%|\{|<|\*|x+$|\.\.\.|…|password$|passwd$|pass$|pwd$|secret$|changeme$|example$|redacted$)/i;
 const LOCAL_HOST = /^(localhost|127(\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]|([\w-]+\.)*(example|test|invalid|localhost)|example\.(com|org|net))$/i;
 
-export const RULES: readonly Rule[] = [
+const RULES: readonly Rule[] = [
   { id: "private-key", what: "private key block", re: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/ },
   { id: "tencent-secret-id", what: "Tencent Cloud SecretId", re: /\bAKID[0-9A-Za-z]{32}\b/ },
   { id: "model-api-key", what: "model provider key (sk-…)", re: /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{24,}/ },
@@ -41,7 +41,7 @@ export const RULES: readonly Rule[] = [
   },
 ];
 
-export interface Finding {
+interface Finding {
   rule: string;
   file: string;
   line: number;
@@ -84,7 +84,7 @@ export function scanPatch(patch: string): Finding[] {
 const TOOLS = JSON.parse(readFileSync(path.join(import.meta.dirname, "tools.json"), "utf8")) as {
   trufflehog: { version: string; url: string; sha256: Record<string, string> };
 };
-export const TRUFFLEHOG_VERSION = TOOLS.trufflehog.version;
+const TRUFFLEHOG_VERSION = TOOLS.trufflehog.version;
 
 /** The pinned trufflehog binary, downloaded and checked on first use. */
 async function trufflehog(log: Log, env: NodeJS.ProcessEnv): Promise<string> {
@@ -109,7 +109,7 @@ async function trufflehog(log: Log, env: NodeJS.ProcessEnv): Promise<string> {
   return bin;
 }
 
-export interface SecretScan {
+interface SecretScan {
   tool: string;
   version: string;
   range: string;

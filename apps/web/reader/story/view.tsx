@@ -6,7 +6,7 @@ import { dayLabel } from "../lib/dates.ts";
 import type { Moment } from "./model.ts";
 import { type StoryWords, storyWords } from "./words.ts";
 
-export interface StoryView {
+interface StoryView {
   locale: Locale;
   english: boolean;
   words: StoryWords;

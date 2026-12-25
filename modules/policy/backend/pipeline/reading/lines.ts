@@ -18,7 +18,7 @@ function inCommon(a: string, b: string): number {
 }
 /** Longer stretches the two readings had no piece of in common are not one stretch read twice. */
 const COMPARED = 1_500;
-export const lettersOf = (signs: readonly Sign[]) => signs.map((sign) => sign.letters ?? sign.is).join("");
+const lettersOf = (signs: readonly Sign[]) => signs.map((sign) => sign.letters ?? sign.is).join("");
 /** The same words read a little differently, "noviembre" and "noviernbre", and not other words: Latin letters are few, half of them any two words share. */
 export function alike(a: readonly Sign[], b: readonly Sign[]): boolean {
   const [one, two] = [lettersOf(a), lettersOf(b)],

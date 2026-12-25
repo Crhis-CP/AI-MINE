@@ -39,7 +39,7 @@ const is =
     item.kind === kind;
 
 /** Our codes for the minerals a document names; “other” for what has none. */
-export function mineralCodes(names: readonly string[]): z.infer<typeof PolicyMineral>[] {
+function mineralCodes(names: readonly string[]): z.infer<typeof PolicyMineral>[] {
   const known = Object.entries({ ...AGENT_METALS, "iron-ore": "铁矿", bauxite: "铝土", pgm: "铂", coal: "煤", u: "铀" });
   const codes = names.map((name) => known.filter(([, zh]) => name.includes(zh)).sort(([, a], [, b]) => b.length - a.length)[0]?.[0] ?? "other");
   return [...new Set(codes)] as z.infer<typeof PolicyMineral>[];

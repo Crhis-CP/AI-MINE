@@ -5,11 +5,11 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { SITE } from "@amp/industry/site";
-import { config, REPO_ROOT } from "@amp/backend/config";
+import { config, REPO_ROOT } from "../config.ts";
 import { turns } from "../lib/turns.ts";
 import { pictures } from "./sharp.ts";
 
-export const OG_TEMPLATE_VERSION = "og-2026-11-05.1";
+const OG_TEMPLATE_VERSION = "og-2026-11-05.1";
 const WIDTH = 1200;
 const HEIGHT = 630;
 const CACHE_DIR = path.join(config.dataDir, "ogcache");
@@ -26,7 +26,7 @@ let fontsPromise: Promise<Array<{ name: string; data: Buffer; weight: 400 | 700;
 let unused: ReturnType<typeof setTimeout> | undefined;
 
 /** Read and taken apart, the two fonts hold tens of megabytes: they stay for a run of cards and are let go a minute after. */
-export function fonts() {
+function fonts() {
   clearTimeout(unused);
   unused = setTimeout(() => {
     fontsPromise = null;
@@ -129,7 +129,7 @@ async function tree(card: OgCard): Promise<Node> {
  * truecolour PNG at about half the bytes (117 → 62 KB for a typical article card). Share crawlers
  * keep getting PNG.
  */
-export const OG_PNG = { compressionLevel: 9, palette: true, quality: 100, dither: 1, effort: 10 } as const;
+const OG_PNG = { compressionLevel: 9, palette: true, quality: 100, dither: 1, effort: 10 } as const;
 
 export function ogEtag(card: OgCard): string {
   return createHash("sha256").update(OG_TEMPLATE_VERSION).update(SITE.name).update(SITE_HOST).update(JSON.stringify(card)).digest("hex").slice(0, 24);

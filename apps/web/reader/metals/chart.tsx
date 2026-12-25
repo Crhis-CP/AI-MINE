@@ -26,7 +26,7 @@ import { type MetalWords, monthLabel } from "./words.ts";
 
 /** The site's colours for price moves: red up, green down, grey flat (as the change badge). */
 const STROKE = { up: "var(--hot)", down: "var(--ok)", flat: "var(--ink-3)" } as const;
-export const directionOf = (points: TrendPoint[]) => {
+const directionOf = (points: TrendPoint[]) => {
   const first = points[0]!.value,
     last = points.at(-1)!.value;
   return last > first ? "up" : last < first ? "down" : "flat";

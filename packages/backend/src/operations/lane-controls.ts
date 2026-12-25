@@ -3,9 +3,9 @@ import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { audit, auditActionExists } from "../identity/audit.ts";
 
-export type RuntimeLane = "news" | "policy";
+type RuntimeLane = "news" | "policy";
 export type RuntimeSwitch = "collection" | "processing" | "publication";
-export type ControlHolder = "owner" | "deploy" | "system";
+type ControlHolder = "owner" | "deploy" | "system";
 type Row = {
   lane: RuntimeLane | "all";
   switch: RuntimeSwitch;
@@ -20,7 +20,7 @@ type Row = {
 export class LaneControlConflict extends Error {
   readonly code = "conflict";
 }
-export class RuntimeControlInputError extends Error {
+class RuntimeControlInputError extends Error {
   readonly statusCode = 400;
 }
 export class RuntimeControlPaused extends Error {

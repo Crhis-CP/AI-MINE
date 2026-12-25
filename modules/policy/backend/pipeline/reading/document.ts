@@ -38,7 +38,7 @@ export type SourceFile = {
   required?: boolean;
 };
 /** What the recognition of a file gave; null while it has none. */
-export type Recognised = (file: { sha256: string }) => FileRecognition | null;
+type Recognised = (file: { sha256: string }) => FileRecognition | null;
 type NodeDraft = Omit<OriginalNode, "id" | "ordinal">;
 type Page = {
   nodes: NodeDraft[];

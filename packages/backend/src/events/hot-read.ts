@@ -37,7 +37,7 @@ export function tierRank(tier: string | undefined): number {
   return i < 0 ? TIER_ORDER.length : i;
 }
 
-export interface HotRanking {
+interface HotRanking {
   id: number;
   computedAt: string;
   ruleVersion: string;

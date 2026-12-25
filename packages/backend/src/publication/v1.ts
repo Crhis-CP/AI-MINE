@@ -38,7 +38,7 @@ export interface V1ItemsResult {
   page: { count: number; hasMore: boolean; nextCursor: string | null };
 }
 
-export function rowToV1(row: ApiItemRow): V1ItemPayload {
+function rowToV1(row: ApiItemRow): V1ItemPayload {
   return v1Payload({
     articleId: row.id,
     title: row.title,
@@ -199,7 +199,7 @@ const SnapshotToken = z.object({
 });
 const ChangeToken = z.object({ k: z.literal("sync"), e: z.string(), w: z.number().int().nonnegative(), f: z.enum(["default", "minimal"]) });
 
-export interface SnapshotQuery {
+interface SnapshotQuery {
   fields?: "default" | "minimal";
   limit: number;
   page: string | null;

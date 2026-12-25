@@ -20,7 +20,7 @@ const envelope = {
 export const LawStatus = z
   .enum(["consultation", "consultation_closed", "draft", "final_published", "not_in_force", "in_force", "one_project", "expired", "repealed", "unknown"])
   .describe("正在征求意见；意见已截止、等发布；还是草案、没写意见提到哪天；草案的正式文本已经公布；还没生效；现在有效；只管一个项目；到期；已废止；没核实");
-export const LawBasis = z.enum(["register", "automatic", "basic"]).describe("register 逐条对过官方原文；automatic 合格的自动解读；basic 只有基本信息");
+const LawBasis = z.enum(["register", "automatic", "basic"]).describe("register 逐条对过官方原文；automatic 合格的自动解读；basic 只有基本信息");
 export const LawDateKind = z.enum(["comment", "apply", "comply", "file", "pay", "invest", "effective", "expires", "other"]);
 export const LawPlace = z.strictObject({
   code: text,
@@ -28,7 +28,7 @@ export const LawPlace = z.strictObject({
   label_en: text,
   parent: z.strictObject({ code: text, label: text, label_en: text }).nullable(),
 });
-export const LawSetRef = z.strictObject({ id, name: text, name_en: text });
+const LawSetRef = z.strictObject({ id, name: text, name_en: text });
 const original_changed = z.boolean().describe("逐条对过之后，官方原文换过内容，或者有新文件改了它、废止了它；正在重新核对");
 /** 点得开的一份文件；`label` 是读者认得的叫法，如“总统令 1366/2026”。 */
 export const LawDocumentRef = z.strictObject({ id, label: text, headline: text, published: day.nullable(), original_changed });
@@ -45,8 +45,8 @@ const before = {
   before_state: z.enum(["earlier", "none", "same", "unknown"]).describe("earlier 有旧条文；none 以前没有这条；same 没变；unknown 旧条文没取到"),
 };
 /** 列表里展开看的一行。 */
-export const LawChangeRow = z.strictObject({ item: text, change, ...before, now: z.string().nullable(), from: day.nullable() });
-export const LawProject = z.strictObject({
+const LawChangeRow = z.strictObject({ item: text, change, ...before, now: z.string().nullable(), from: day.nullable() });
+const LawProject = z.strictObject({
   name: text,
   place: LawPlace,
   company: z.string().nullable(),
@@ -129,7 +129,7 @@ export const V3LawDates = z.strictObject({ ...envelope, items: z.array(LawDay), 
 
 /** 速查卡上的一条：现在怎么规定、最近一次改动是哪天、原来怎样。 */
 const until = day.nullable().describe("写它的那份文件有效到哪天，没写期限是 null；过了这天又没有新的一份，就不能当现行规定");
-export const LawFact = z.strictObject({
+const LawFact = z.strictObject({
   rule: id,
   item: text,
   now: z.string().nullable(),

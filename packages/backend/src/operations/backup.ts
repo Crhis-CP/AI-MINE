@@ -142,7 +142,7 @@ const hex = (b: Buffer | string) => createHash("sha256").update(b).digest("hex")
 const hmac = (key: Buffer | string, data: string) => createHmac("sha256", key).update(data).digest();
 
 /** AWS Signature V4 headers for one request (exported for the test vector check). */
-export function signV4(opts: {
+function signV4(opts: {
   method: string;
   url: URL;
   region: string;

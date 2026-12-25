@@ -11,7 +11,6 @@ import {
   ReportGroupedPoolResponse,
   ReportGroupedPoolQuery,
   ReportGroupedTimelineQuery,
-  ReportGroupedItemQuery,
   ReportGroupReportsQuery,
   ReportGroupReportsResponse,
   schemas,
@@ -70,7 +69,7 @@ test("legacy strict payloads stay unchanged and negotiated schemas accept rollba
 });
 
 test("the capability is explicit for list and detail queries and never inferred from a truthy value", () => {
-  for (const schema of [ReportGroupedPoolQuery, ReportGroupedTimelineQuery, ReportGroupedItemQuery]) {
+  for (const schema of [ReportGroupedPoolQuery, ReportGroupedTimelineQuery]) {
     assert.deepEqual(schema.parse({}), {});
     assert.equal(schema.parse({ readingGroups: "reports-v1" }).readingGroups, "reports-v1");
     for (const value of [true, 1, "1", "true", "reports-v2", null]) assert.equal(schema.safeParse({ readingGroups: value }).success, false);

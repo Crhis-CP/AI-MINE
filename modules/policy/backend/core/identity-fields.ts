@@ -9,7 +9,7 @@ import { annexReferences } from "./annex-links.ts";
 import type { PolicyAutomationProfile } from "./automation-profile.ts";
 
 /** `raw` is the value the pipeline uses; `text` keeps the element's full text when a pattern selected part of it. */
-export type IdentityField = { selector: string; raw: string; text?: string; pattern?: string };
+type IdentityField = { selector: string; raw: string; text?: string; pattern?: string };
 export type PolicyIdentityFields = {
   title: IdentityField;
   marker: IdentityField & { pattern: string };

@@ -5,7 +5,7 @@
 import type { Change, DateKind, Modality, Relation, Theme } from "./reply.ts";
 import { type Span, wordsOf } from "./source.ts";
 
-export type Evidence = { id: string; part_id: string; quote: string; place: string | null };
+type Evidence = { id: string; part_id: string; quote: string; place: string | null };
 export type RuleItem = {
   kind: "rule";
   item: string;
@@ -30,9 +30,9 @@ export type DutyItem = {
 export type DateItem = { kind: "date"; what_kind: DateKind; date: string; what: string; who: string | null; condition: string | null };
 export type RelationItem = { kind: "relation"; relation: Relation; citation: string; title_zh: string | null; clause: string | null };
 /** `invest_by`: the day (YYYY-MM-DD) by which the least investment must be made. */
-export type ProjectItem = { kind: "project"; name: string; company: string | null; minerals: string[]; investment: string | null; invest_by: string | null };
+type ProjectItem = { kind: "project"; name: string; company: string | null; minerals: string[]; investment: string | null; invest_by: string | null };
 /** `open`: something the document itself leaves to be settled. */
-export type TextItem = { kind: "title" | "point" | "open"; text: string };
+type TextItem = { kind: "title" | "point" | "open"; text: string };
 export type Told = RuleItem | DutyItem | DateItem | RelationItem | ProjectItem | TextItem;
 /** `says` is the statement as readers will see it: what the verifier is asked about, and the headline is made of. */
 export type Item = Told & { id: string; says: string; evidence_ids: string[] };
@@ -51,7 +51,7 @@ export type Interpretation = {
 };
 
 /** Everything an item rests on. */
-export const evidenceOf = (item: Item): string[] => (item.kind === "rule" ? [...item.evidence_ids, ...item.before_evidence_ids] : item.evidence_ids);
+const evidenceOf = (item: Item): string[] => (item.kind === "rule" ? [...item.evidence_ids, ...item.before_evidence_ids] : item.evidence_ids);
 /** Only the evidence that something still rests on. */
 export const cited = (items: readonly Item[], evidence: readonly Evidence[]): Evidence[] => {
   const used = new Set(items.flatMap(evidenceOf));

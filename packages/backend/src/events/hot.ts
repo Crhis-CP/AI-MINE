@@ -81,7 +81,7 @@ export async function sourceClocks(): Promise<SourceClock[]> {
  * behind after three intervals (at least 90 minutes) without a successful fetch; for an hour already
  * past, it has caught up once any fetch succeeded after that hour (evidence carries the source's time).
  */
-export function behindSources(clocks: SourceClock[], at: number, grace: boolean): string[] {
+function behindSources(clocks: SourceClock[], at: number, grace: boolean): string[] {
   return clocks.filter((c) => c.lastOk === null || c.lastOk < at - (grace ? c.graceMs : 0)).map((c) => c.id);
 }
 
@@ -149,7 +149,7 @@ async function heatRows(at: Date, behind: string[] = [], storyIds?: number[], su
       FROM agg a JOIN stories st ON st.id=a.story_id WHERE st.merged_into IS NULL`;
 }
 
-export function heatIndex(heat: number): number {
+function heatIndex(heat: number): number {
   return Math.round(heat * 100) / 10; // one decimal on the 10× scale shown to readers
 }
 

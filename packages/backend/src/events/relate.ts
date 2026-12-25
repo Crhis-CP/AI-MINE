@@ -26,7 +26,7 @@ export const GROUP_BRIEF_EXCERPT_CHARS = 600;
 export const GROUP_BRIEF_FALLBACK_CHARS = 1_500;
 export const FACT_CONVERGENCE_VERSION = "same-occurrence-canonical-v1";
 
-export const RELATIONS = ["SAME_OCCURRENCE", "SAME_STORY", "UNRELATED", "ROUNDUP"] as const;
+const RELATIONS = ["SAME_OCCURRENCE", "SAME_STORY", "UNRELATED", "ROUNDUP"] as const;
 export type Relation = (typeof RELATIONS)[number];
 
 export interface ReportView {
@@ -64,7 +64,7 @@ export interface CandidateView {
 export interface ReadingContext {
   report: ReportView;
 }
-export const SelectionValueSchema = z.object({ addsValue: z.boolean(), reason: z.string().trim().min(1).max(400) });
+const SelectionValueSchema = z.object({ addsValue: z.boolean(), reason: z.string().trim().min(1).max(400) });
 export type SelectionValue = z.infer<typeof SelectionValueSchema>;
 export const NO_SELECTED_COVERAGE: SelectionValue = { addsValue: true, reason: "没有已公开精选的相关报道" };
 
@@ -311,7 +311,7 @@ export function storyForDevelopment(cands: CandidateView[], verdicts: Map<number
  * Confidence a discussion post needs to count as reacting to a fact (heat only). Kept apart from
  * TIE_MIN_CONFIDENCE on purpose: lowering the tie bar for reposts (TASK-0538) did not change heat attribution.
  */
-export const REACTION_MIN_CONFIDENCE = 0.8;
+const REACTION_MIN_CONFIDENCE = 0.8;
 
 /** A discussion post counts for a fact it reports, or one it clearly reacts to. */
 export function signalTarget(cands: CandidateView[], verdicts: Map<number, Verdict>, minReactionConfidence = REACTION_MIN_CONFIDENCE): CandidateView | null {
@@ -369,7 +369,7 @@ export function reviewUnneeded(similarity: number, a: Pick<ReportView, "at" | "j
 // ---------------------------------------------------------------------------
 
 /** Names shorter than this after normalising are too generic to identify a document (《通知》, 《实施方案》). */
-export const DOCUMENT_KEY_MIN_CHARS = 5;
+const DOCUMENT_KEY_MIN_CHARS = 5;
 /** The endings of document names; a book title without one (a newspaper, a book, a film) is no document key. */
 const DOCUMENT_SUFFIX =
   /(法|法典|条例|规定|办法|细则|决定|决议|通知|意见|方案|规划|目录|名录|清单|标准|公告|指南|纲要|准则|规则|计划|措施|法案|协定|协议|基准|要点|批复|章程|制度|令)$/u;
@@ -617,7 +617,7 @@ export function keyNames(text: string, lexicon: ReadonlyArray<{ id: string; patt
   return out;
 }
 
-export interface KeyFacts {
+interface KeyFacts {
   names: Set<string>;
   quantities: Set<string>;
 }

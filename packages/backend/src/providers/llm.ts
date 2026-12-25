@@ -3,7 +3,7 @@ import { enterModelCircuit, recordModelHealth, modelCircuitKey, type CircuitPerm
 import { isConnectFailure, providerRejection } from "./provider-errors.ts";
 import { modelBudgetService, registeredQuotaAliases } from "./model-budget.ts";
 import { modelOutputContract } from "./model-fallback-contract.ts";
-import type { FallbackPermitPort } from "./model-fallback-permit.ts";
+import type { MaterialPermit } from "./material-permit.ts";
 import { capabilities, CAPABILITIES } from "./capabilities.ts";
 import { RuntimeControlPaused, RuntimeControlStale, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // OpenAI-compatible chat calls, always through receipts. One model is enough: `default` is whatever the
@@ -37,7 +37,7 @@ export type RegisteredModelTransport = (
   options: GuardedFetchOptions,
 ) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): string | Promise<string> }>;
 export interface ChatJsonOptions<S extends z.ZodType> {
-  fallbackPermit?: FallbackPermitPort;
+  materialPermit?: MaterialPermit;
   fallbackPolicy?: PolicyFallbackContext;
   /** Gateway recursion guard; no worker should use this to select a supplier directly. */
   fallbackHop?: boolean;
@@ -128,7 +128,7 @@ export function extractJson(text: string): unknown {
 }
 
 /** Models sometimes emit raw newlines or tabs inside JSON strings (multi-line posts); escape only those. */
-export function escapeControlCharsInStrings(json: string): string {
+function escapeControlCharsInStrings(json: string): string {
   let out = "";
   let inString = false;
   let escaped = false;
@@ -148,7 +148,7 @@ export function escapeControlCharsInStrings(json: string): string {
 }
 
 /** The max_tokens a chat request asks for: the caller's (1500 by default, at least 512 but for a probe), plus room for reasoning on a -think model. */
-export const outputAllowance = (modelKey: string, maxTokens: number | undefined, probe = false) =>
+const outputAllowance = (modelKey: string, maxTokens: number | undefined, probe = false) =>
   Math.max(maxTokens ?? 1500, probe ? 16 : 512) + (modelKey.endsWith("-think") ? 4000 : 0);
 
 const TEMPERATURE = 0.2;
@@ -185,7 +185,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
   const step = Object.values(capabilities()).find((c) => c.purposes.includes(opts.purpose));
   if (step && [opts.policyContext?.lane, opts.runtimeControl?.lane, opts.lane].some((lane) => lane && lane !== step.lane))
     throw new Error("Model capability lane mismatch");
-  if (step?.lane === "policy" && (!opts.policyContext || !opts.beforeRequest)) throw new Error("Policy capabilities require the policy gateway");
+  if (step?.lane === "policy" && (!opts.policyContext || !opts.materialPermit)) throw new Error("Policy capabilities require the policy gateway");
   const registered = await resolveRegisteredModel(opts.model, opts.registeredProbe);
   if (probe && !registered) throw new Error("Model connection probes require a validated registered model");
   const spec: ModelSpec | null = registered ? { ...registered, baseUrlEnv: "", apiKeyEnv: "" } : (MODELS[opts.model] ?? null);
@@ -456,8 +456,8 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
   };
   // Both paid sends and free cache reuse require the same current source permit.
   const permittedPrimary = async (circuit = false) => {
-    const permit = opts.fallbackPermit ? await opts.fallbackPermit.authorize({ modelKey: opts.model, configurationHash }) : null;
-    if (!permit && !opts.fallbackHop && !opts.registeredProbe && step && !opts.policyContext) throw new Error("新闻主模型处理缺少当前材料许可");
+    const permit = opts.materialPermit ? await opts.materialPermit.authorize({ modelKey: opts.model, configurationHash }) : null;
+    if (!permit && !opts.registeredProbe && step) throw new Error("模型处理缺少当前材料许可");
     const previous = opts.beforeRequest;
     try {
       if (permit) {
@@ -465,18 +465,17 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
           await permit.beforeRequest();
           await previous?.();
         };
-        await opts.beforeRequest();
+        await previous?.();
       }
       const result = await primary(circuit);
       try {
-        await (permit?.afterResponse ?? permit?.beforeRequest)?.();
+        await permit?.afterResponse();
       } catch (error) {
         throw new ModelPostReceiptGuardError(result.receiptId, result.attemptId, error);
       }
       return result;
     } finally {
       opts.beforeRequest = previous;
-      permit?.close();
     }
   };
   return withModelFallback(
@@ -488,7 +487,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
       usagePurpose: opts.usagePurpose,
       registeredProbe: opts.registeredProbe,
       fallbackHop: opts.fallbackHop,
-      permit: opts.fallbackPermit,
+      permit: opts.materialPermit,
       policy: opts.fallbackPolicy,
       contractHash,
       vision: Array.isArray(opts.user) && opts.user.some((p) => p.type === "image_url"),

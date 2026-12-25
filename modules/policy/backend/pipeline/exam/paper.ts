@@ -13,7 +13,7 @@ const Aspect = z.enum(["stage", "date", "amount", "who", "change", "duty", "exce
 const Text = z.string().trim().min(1);
 const Day = z.iso.date().nullable();
 
-export const PassLine = z.strictObject({
+const PassLine = z.strictObject({
   /** The most wrong answers one round may have among the critical questions, and among the others. */
   critical_wrong: z.number().int().min(0),
   other_wrong: z.number().int().min(0),
@@ -22,7 +22,7 @@ export const PassLine = z.strictObject({
   /** Rounds in a row, each from the originals again, that all have to pass. */
   rounds: z.number().int().min(1).max(5),
 });
-export type PassLine = z.infer<typeof PassLine>;
+type PassLine = z.infer<typeof PassLine>;
 /** The line the Owner approved on 2026-12-22, which the database holds every sitting to: a paper may ask for more, never for less. */
 export const LOOSEST: PassLine = { critical_wrong: 0, other_wrong: 1, told: 0.8, rounds: 2 };
 export const looser = (line: PassLine, than: PassLine): boolean =>

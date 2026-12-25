@@ -44,27 +44,27 @@ export const AgentBriefQuery = z.strictObject({
 });
 export const AgentHotQuery = z.strictObject({ limit: integer(10, "10") });
 export const AgentStoryQuery = z.strictObject({ limit: integer(50, "20") });
-export const AgentStoryParams = z.strictObject({ publicId: z.string().min(1).max(128) });
-export const AgentDateParams = z.strictObject({
+const AgentStoryParams = z.strictObject({ publicId: z.string().min(1).max(128) });
+const AgentDateParams = z.strictObject({
   date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .refine(isValidDate),
 });
-export const AgentWeekParams = z.strictObject({
+const AgentWeekParams = z.strictObject({
   week: z
     .string()
     .regex(/^\d{4}-W\d{2}$/)
     .refine((value) => isoWeekRange(value) !== null),
 });
-export const AgentMonthParams = z.strictObject({
+const AgentMonthParams = z.strictObject({
   month: z
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
     .refine((value) => isValidDate(`${value}-01`)),
 });
 export const AgentEmptyQuery = z.strictObject({});
-export const AgentMarkdown = z.string();
+const AgentMarkdown = z.string();
 
 /* @__NO_SIDE_EFFECTS__ */ // so that pages can leave the route table out: see `routes` in public.ts
 function route(operationId: string, path: string, querystring: z.ZodObject = AgentEmptyQuery, params?: z.ZodObject) {

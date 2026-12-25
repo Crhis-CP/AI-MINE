@@ -3,8 +3,8 @@
 // two swipe tables; nothing here publishes, withdraws, re-scores or changes a selection rule.
 import { createHash } from "node:crypto";
 import { swipeJudgments, type SwipeJudgment } from "../enrichment/records.ts";
-import { prefilterAuditMaterialCopies, prefilterAuditMaterialSources } from "@amp/backend/content/materials";
-import { prefilterAuditExclusions } from "@amp/backend/admin/content";
+import { prefilterAuditMaterialCopies, prefilterAuditMaterialSources } from "../content/materials.ts";
+import { prefilterAuditExclusions } from "./content.ts";
 import { newsAuditSourceNames } from "../sources/store.ts";
 import { addDays, beijingDate } from "@amp/contracts/time";
 import { SwipeAnswer, SwipeAnswerRequest, SwipeDealRequest, SwipeDeck } from "@amp/contracts/http/private";
@@ -17,9 +17,9 @@ import { selectionCommand, SelectionConflict } from "./selectbench-state.ts";
 /** About ten minutes at a few seconds a card. */
 export const SWIPE_DECK = 40;
 /** What a deck is made of; a short group's seats go to the items closest to the line. */
-export const SWIPE_SEATS = { split: 6, blocked: 10, recheck: 4 } as const;
+const SWIPE_SEATS = { split: 6, blocked: 10, recheck: 4 } as const;
 /** “The two scores disagree”: this many points apart. */
-export const SWIPE_SPLIT = 10;
+const SWIPE_SPLIT = 10;
 /** Fresh cards come from what was analysed in the last two days. */
 const WINDOW_MS = 48 * 3_600_000;
 /** An answered card may come back once, between one and four weeks later, to see whether the answer holds. */
@@ -30,7 +30,7 @@ const EXCLUDED_SOURCES = ["cgs-news"];
 
 type Kind = z.infer<typeof SwipeDeck>["cards"][number]["kind"];
 type System = z.infer<typeof SwipeDeck>["cards"][number]["system"];
-export type SwipeCandidate = { articleId: string; analysisId: number; kind: Kind; system: System; score: number | null; threshold: number | null };
+type SwipeCandidate = { articleId: string; analysisId: number; kind: Kind; system: System; score: number | null; threshold: number | null };
 
 const order = (seed: string, id: string) => createHash("sha256").update(`${seed}:${id}`).digest("hex");
 const number = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
@@ -115,15 +115,15 @@ type CardRow = {
 };
 type AnswerRow = { article_id: string; answer: "no" | "yes" | "star" | null; reasons: string[]; revision: number; created_at: Date };
 
-export type SwipeTallyCard = { day: string; article_id: string; system: System };
+type SwipeTallyCard = { day: string; article_id: string; system: System };
 /** The latest answer of one card (the newest revision per day and article); null when it was taken back. */
-export type SwipeTallyAnswer = { day: string; article_id: string; answer: string | null };
+type SwipeTallyAnswer = { day: string; article_id: string; answer: string | null };
 
 /**
  * The desk's counts of the Owner's answers against the system's decision at deal time. Pure:
  * `missed` = starred but not selected, `extra` = selected but not starred, `widened` = blocked but answered yes or star. An answer taken back is not counted.
  */
-export function tallySwipe(cards: readonly SwipeTallyCard[], answers: readonly SwipeTallyAnswer[]) {
+function tallySwipe(cards: readonly SwipeTallyCard[], answers: readonly SwipeTallyAnswer[]) {
   const system = new Map(cards.map((row) => [`${row.day}:${row.article_id}`, row.system]));
   const out = { days: 0, answered: 0, no: 0, yes: 0, star: 0, missed: 0, extra: 0, widened: 0 };
   const days = new Set<string>();
@@ -201,7 +201,7 @@ async function recheckCards(db: Db, day: string, limit: number) {
 }
 
 /** Deal the day's deck once. Caller holds the transaction. */
-export async function recordSwipeDeal(db: Db, actor: string, now: Date) {
+async function recordSwipeDeal(db: Db, actor: string, now: Date) {
   const day = beijingDate(now);
   await db`SELECT pg_advisory_xact_lock(hashtext('swipe-deal'))`;
   const [existing] = await db`SELECT 1 FROM ai.swipe_cards WHERE day = ${day}::date LIMIT 1`;

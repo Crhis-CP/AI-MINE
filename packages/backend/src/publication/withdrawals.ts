@@ -3,7 +3,7 @@ import { readCurrentPublicPolicies } from "../sources/permission-store.ts";
 import { postPermission } from "./post-view.ts";
 import { originalPostProjectionAllowed } from "../lib/original-post-admission.ts";
 
-export type ReportWithdrawalKind = "daily" | "weekly" | "monthly";
+type ReportWithdrawalKind = "daily" | "weekly" | "monthly";
 export type WithdrawalTarget = { type: "event" | "story"; id: string } | { type: "report"; lane?: "news" | "policy"; kind: ReportWithdrawalKind; key: string };
 export const withdrawalIdentity = (target: WithdrawalTarget) => ({
   lane: target.type === "report" ? (target.lane ?? "news") : "news",

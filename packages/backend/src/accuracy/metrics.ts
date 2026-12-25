@@ -11,7 +11,7 @@
 // system is wrong if it decided otherwise; when they disagree the case is "either": never an error, counted apart.
 
 /** The one-sided confidence the targets are claimed at. */
-export const CONFIDENCE = 0.95;
+const CONFIDENCE = 0.95;
 /** z for a one-sided 95% bound. */
 const Z_ONE_SIDED_95 = 1.6448536269514722;
 
@@ -37,7 +37,7 @@ export function wilson(k: number, n: number, z = Z_ONE_SIDED_95): Interval {
 }
 
 /** One stratum of a stratified sample: how many articles it holds in all, how many were judged, how many were wrong. */
-export interface Stratum {
+interface Stratum {
   name: string;
   /** Articles the stratum holds. */
   population: number;
@@ -145,10 +145,10 @@ function extremeMean(rows: { value: number; lo: number; hi: number }[], side: "m
 }
 
 /** Met, not met, or not enough judged cases yet to tell. */
-export type Verdict = "met" | "not_met" | "too_few";
+type Verdict = "met" | "not_met" | "too_few";
 
 /** The fewest clear cases a month that may back a "met" (selection handbook section 5); "either" cases never count. */
-export const MIN_CLEAR_CASES = 300;
+const MIN_CLEAR_CASES = 300;
 
 /**
  * A measure meets its target when the upper bound is at or below it, and misses it when even the lower bound is above
@@ -175,7 +175,7 @@ export interface JudgedCase {
 }
 
 /** Counts per stratum: clear cases judged, errors among them, and "either" cases (judges disagree) kept apart. */
-export function tallyCases(cases: readonly JudgedCase[]): Map<string, { judged: number; errors: number; either: number }> {
+function tallyCases(cases: readonly JudgedCase[]): Map<string, { judged: number; errors: number; either: number }> {
   const out = new Map<string, { judged: number; errors: number; either: number }>();
   for (const c of cases) {
     const row = out.get(c.stratum) ?? { judged: 0, errors: 0, either: 0 };

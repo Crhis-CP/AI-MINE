@@ -10,7 +10,7 @@ import {
   withdrawalIdentity,
   type WithdrawalTarget,
 } from "../publication/withdrawals.ts";
-import { publishArticleTx } from "@amp/backend/publication/publish";
+import { publishArticleTx } from "../publication/publish.ts";
 import { audit } from "../identity/audit.ts";
 import { Conflict } from "../sources/store.ts";
 import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";

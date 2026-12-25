@@ -4,8 +4,15 @@ import { test } from "node:test";
 import { beijingDate } from "@amp/contracts/time";
 import { config } from "@amp/backend/config";
 import { decideTimeline } from "@amp/backend/content/timeline";
-import { labeledPublicationInstant, readLabeledPublicationDate } from "../packages/backend/src/sources/labeled-date.ts";
+import { readLabeledPublicationDate } from "../packages/backend/src/sources/labeled-date.ts";
+import { sourcePublishedAt } from "@amp/backend/sources/published-at";
 import { fetchDetail } from "@amp/backend/sources/web-list";
+
+/** The instant that is stored: the labeled clock in the source's offset, or the start of that day. */
+const labeledPublicationInstant = (html: string) => {
+  const labeled = readLabeledPublicationDate(html);
+  return labeled && sourcePublishedAt({ raw: labeled.raw, utc: null, local_date: labeled.localDate }, "+08:00");
+};
 
 const XINJIANG = `
 <title>我国自2026年5月1日起对所有非洲建交国实施零关税</title>

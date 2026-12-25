@@ -10,19 +10,17 @@ import { ROOT, trackedFiles } from "../lib.ts";
 /** Each package and the packages of this repository it may use. */
 const USES: Record<string, string[]> = {
   "packages/contracts": [],
-  "packages/backend": ["contracts", "industry", "metals", "policy", "site", "site-admin"],
+  "packages/backend": ["contracts", "industry", "metals", "policy", "site"],
   "modules/metals": ["backend", "contracts"],
   "modules/policy": ["backend", "contracts", "industry"],
-  "modules/site-admin": ["backend", "contracts", "industry", "metals"],
   industry: ["site"],
-  site: ["metals", "policy", "site-admin"],
+  site: ["metals", "policy"],
   "apps/api": ["backend", "contracts", "industry", "site"],
   "apps/worker": ["backend", "contracts", "industry", "site"],
   "apps/web": ["contracts", "industry"],
 };
 /** The only files of the engine that may call a module by name; everything else goes through the module's hooks. */
 const ENGINE_TO_MODULE = [
-  "admin/source-exports.ts",
   "policy/fallback-quality.ts",
   "policy/model-evidence.ts",
   "publication/metal-prices/read.ts",
@@ -30,8 +28,6 @@ const ENGINE_TO_MODULE = [
   "publication/policies-reports.ts",
   "publication/policies.ts",
   "publication/site-information.ts",
-  "sources/coverage-matrix.ts",
-  "sources/target-catalogue.ts",
 ].map((file) => `packages/backend/src/${file}`);
 
 const packageOf = (file: string) => Object.keys(USES).find((dir) => file.startsWith(`${dir}/`));
@@ -50,8 +46,9 @@ function refused(file: string, text: string): string[] {
     if (!specifier.startsWith(".")) {
       const name = nameOf(specifier);
       const own = name === `@amp/${path.basename(dir)}`;
+      if (own && dir === "packages/backend") return no("the package's own file: import it by its path");
       if (!own && !(name in { ...dependencies, ...devDependencies })) return no(`${dir}/package.json does not name it`);
-      if (/^@amp\/(policy|metals|site-admin)$/.test(name) && dir === "packages/backend" && !ENGINE_TO_MODULE.includes(file))
+      if (/^@amp\/(policy|metals)$/.test(name) && dir === "packages/backend" && !ENGINE_TO_MODULE.includes(file))
         return no("the engine calls a module through its hooks (packages/backend/src/modules.ts)");
       if (dir === "packages/backend" && specifier.startsWith("@amp/site/modules")) return no("the program hands the engine its modules at start");
       if (specifier === "@amp/backend/jobs/queue" && /\benqueue\b/.test(text)) return no("jobs are sent with enqueueJob, which checks what they carry");

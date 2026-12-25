@@ -58,7 +58,7 @@ import { editionOf } from "./publication/edition.ts";
 import { modelIsTold, readFacts } from "./publication/read-facts.ts";
 
 /** One official page as it was fetched, the files that belong to it, and the day its source's list gives for it. */
-export interface ChainOriginal {
+interface ChainOriginal {
   url: string;
   body: Buffer;
   mediaType: string;
@@ -93,7 +93,7 @@ export interface ChainOptions {
  * `policy` as the reader interface stores it, null when the site keeps the document out; `state` says in Chinese how far
  * it came, `notes` what got lost on the way: words no quote may rest on, statements that did not stand up to the original.
  */
-export type ChainResult = ({ policy: Policy; complete: boolean } | { policy: null; complete: false }) & { state: string; notes: string[] };
+type ChainResult = ({ policy: Policy; complete: boolean } | { policy: null; complete: false }) & { state: string; notes: string[] };
 
 /** The recipes the chain makes a full page with, as publication asks a qualification for them; the site keeps its interpretations under `run`. */
 export const examinedRecipes = () => ({

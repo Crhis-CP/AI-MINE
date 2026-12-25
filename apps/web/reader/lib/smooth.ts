@@ -3,7 +3,7 @@
 // (Fritsch–Carlson) passes through every point, never overshoots between two of them (no peak or dip that the data does
 // not have) and never bends backwards, so the values stay exactly what they were.
 
-export type Point = readonly [number, number];
+type Point = readonly [number, number];
 
 /** The SVG path data of a smooth line through `points` (x increasing), starting with M. */
 export function smoothLine(points: readonly Point[]): string {

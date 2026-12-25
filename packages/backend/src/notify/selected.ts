@@ -4,7 +4,7 @@
 import { sql, type Db } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
 import type { DeliveryRequest } from "./deliver.ts";
-import { selectedDeliveryCandidate, type SelectedDeliveryCandidate } from "@amp/backend/publication/detail";
+import { selectedDeliveryCandidate, type SelectedDeliveryCandidate } from "../publication/detail.ts";
 import { itemUrl } from "../publication/links.ts";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import { SITE } from "@amp/industry/site";
@@ -13,7 +13,7 @@ const MAX_AGE_MS = 12 * 3600_000;
 
 const LEASE_MS = 10 * 60_000;
 
-export type PushOutcome =
+type PushOutcome =
   | { status: "pushed" | "skipped"; reason?: string; targets?: Array<{ target: string; status: string }> }
   | { status: "retry"; after: Date; reason: string };
 

@@ -7,7 +7,7 @@
  */
 import { type Annex, type AnnexBlock, type LinkedFile, notFound, placeAnnexes, spokenAnnexes } from "./annexes.ts";
 
-export type AnnexedRules = {
+type AnnexedRules = {
   /** The files in which they stand, or may stand where none says what it is. */
   files: ReadonlySet<LinkedFile>;
   /** The annexes with rules that were not read, by the names a reader finds in the text. */

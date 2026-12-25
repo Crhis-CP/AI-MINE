@@ -6,7 +6,7 @@ import { readHistoricalBackground } from "./historical-background.ts";
 import { developmentTitle, readStoryReportLines, storyLine } from "./story-lines.ts";
 import { originalPostAffectedStories, storiesWithdrawalAffected } from "./withdrawals.ts";
 
-export interface ProgressCard {
+interface ProgressCard {
   id: string;
   fact_id: number | null;
   story_id: number | null;

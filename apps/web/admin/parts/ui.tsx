@@ -74,7 +74,7 @@ export function Time({ at, title }: { at: string | null | undefined; title?: str
   );
 }
 
-export interface Column<T> {
+interface Column<T> {
   key: string;
   label: ReactNode;
   render: (row: T) => ReactNode;

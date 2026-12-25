@@ -142,7 +142,7 @@ export function sourceCollectionConcurrency(lane: "news" | "policy"): number {
   return Number.isInteger(n) && n > 0 ? Math.min(n, 32) : lane === "news" ? 8 : 2;
 }
 
-export type CredentialGroup = "models" | "collectors" | "integrations" | "auth";
+type CredentialGroup = "models" | "collectors" | "integrations" | "auth";
 
 const groupCache = new Map<CredentialGroup, Record<string, string>>();
 

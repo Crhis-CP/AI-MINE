@@ -13,7 +13,7 @@ import { PROVISION_RECIPE, provisionSetHash, splitProvisions, type Provision, ty
 /** Every reading of the present program, whichever recognised files it used. */
 const CURRENT_READING = `${EXTRACTION_RECIPE}%`;
 
-export type PolicyStructureStatus = "structured" | "no_provisions" | "needs_manual";
+type PolicyStructureStatus = "structured" | "no_provisions" | "needs_manual";
 export type PolicyStructure = {
   revisionId: string;
   recipe: string;
@@ -37,7 +37,7 @@ export function provisionSourceText(extraction: PolicyExtraction, mainUrl: strin
 
 const NO_TEXT_LAYER = /无可核验文字层|无法完整解析|原件未取得|文件格式尚未支持|解码|容量超限/;
 /** Pure classification for one revision's text; exported for the backfill dry run. */
-export function structureFromText(text: string, gaps: string[], language: string | null) {
+function structureFromText(text: string, gaps: string[], language: string | null) {
   const split = splitProvisions(text, { language });
   const status: PolicyStructureStatus = split.provisions.length
     ? "structured"
@@ -111,7 +111,7 @@ export async function backfillPolicyStructures(options: { apply: boolean; limit?
   return { results, next: rows.length === (options.limit ?? 500) ? rows.at(-1)!.id : null };
 }
 
-export type StoredReading = ReadAttachments & {
+type StoredReading = ReadAttachments & {
   /** The main document's text; "" when nothing was extracted (e.g. full text not allowed). */
   text: string;
   /** The same for rules that read dates and citations from it: without the numbers and sentences of a scan that are not confirmed. */

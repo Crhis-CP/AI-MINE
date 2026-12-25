@@ -26,7 +26,7 @@ import { plot, priceLabel } from "../blocks/format.ts";
 import type { FilmMetal } from "../blocks/types.ts";
 import { type Builder, type Drawn, type SceneContext, clamp01, easeOut, span } from "./engine.ts";
 
-export interface Box {
+interface Box {
   x: number;
   y: number;
   w: number;

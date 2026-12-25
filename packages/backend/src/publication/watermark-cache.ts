@@ -29,10 +29,10 @@ interface Entry<T> {
 }
 
 /** The news read watermark and the next held pick's release (ms), as of the request's instant. */
-export type ReadWatermark = (now: Date, db: Db) => Promise<{ version: string; releaseAt: number }>;
+type ReadWatermark = (now: Date, db: Db) => Promise<{ version: string; releaseAt: number }>;
 
 /** How values are kept warm: see `watermarkCache(...).warm`. */
-export interface Warming {
+interface Warming {
   /** Keep a key warm while it was read within this long (ms). */
   windowMs: number;
   /** At most this many keys, the most recently read. */

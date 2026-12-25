@@ -4,7 +4,7 @@ import {
   PermissionDecisionSchema,
   PermissionScopeSchema,
   EvaluateSourcePolicyInputSchema,
-  type SourcePolicyEvaluationSchema,
+  type SourcePolicyEvaluation,
   type SourcePolicy,
 } from "@amp/contracts/source-policy";
 import { sql, type Db, type Tx } from "../db.ts";
@@ -180,7 +180,6 @@ export async function lockCurrentSourcePolicies(tx: Tx, expected: readonly { sou
   return result;
 }
 
-type Evaluation = z.infer<typeof SourcePolicyEvaluationSchema>;
 const absentFor = (input: z.infer<typeof EvaluateSourcePolicyInputSchema>) => ({
   source_id: input.source_id,
   lane: input.lane,
@@ -191,7 +190,7 @@ const absentFor = (input: z.infer<typeof EvaluateSourcePolicyInputSchema>) => ({
 });
 
 /** Real current-state query. Unproved conditions are never converted into an allow decision. */
-export async function evaluateSourcePolicy(value: unknown, now?: number, db: Db = sql): Promise<Evaluation> {
+export async function evaluateSourcePolicy(value: unknown, now?: number, db: Db = sql): Promise<SourcePolicyEvaluation> {
   const input = EvaluateSourcePolicyInputSchema.parse(value);
   const publicPurpose = publicPurposes.some((purpose) => purpose === input.capability);
   let full: SourcePolicy | null, published: PublicSourcePolicy | null;
@@ -208,7 +207,7 @@ export async function evaluateSourcePolicy(value: unknown, now?: number, db: Db 
  * The same public-purpose decision over a public projection the caller already read in this request
  * (readCurrentPublicPolicies), so a list checks every document against one permission read instead of one query per check.
  */
-export function evaluatePublicSourcePolicy(published: PublicSourcePolicy | null, value: unknown, now?: number): Evaluation {
+export function evaluatePublicSourcePolicy(published: PublicSourcePolicy | null, value: unknown, now?: number): SourcePolicyEvaluation {
   const input = EvaluateSourcePolicyInputSchema.parse(value);
   if (!publicPurposes.some((purpose) => purpose === input.capability)) throw new Error("Only public purposes are decided from the public projection");
   if (published && published.source_id !== input.source_id) throw new Error("Public source policy belongs to another source");
@@ -220,7 +219,7 @@ function decide(
   full: SourcePolicy | null,
   published: PublicSourcePolicy | null,
   now?: number,
-): Evaluation {
+): SourcePolicyEvaluation {
   const absent = absentFor(input);
   try {
     const publicPurpose = publicPurposes.find((purpose) => purpose === input.capability);

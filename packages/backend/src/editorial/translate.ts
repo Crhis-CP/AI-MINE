@@ -24,7 +24,7 @@ const SYSTEM_BODY = promptText("translate-body");
 // is not queued again for it. Translating stored items again is a deliberate step: a manifest-format change.
 const RECIPE = `${TRANSLATION_MANIFEST_FORMAT}:${TRANSLATE_PROMPT_VERSION}`;
 
-export interface TranslateResult {
+interface TranslateResult {
   articleId: string;
   status: "translated" | "partial" | "skipped";
   /** The article revision this result is about: the one read and translated, not a later one. */
@@ -125,11 +125,11 @@ export async function translateArticle(articleId: string, expectedRevision: numb
 
 const RepairCursor = z.object({ cursor: z.strictObject({ version: z.literal(1), afterId: z.string().min(1).max(128).nullable() }) });
 
-export interface TranslationScanOptions {
+interface TranslationScanOptions {
   limit?: number;
   budgetMs?: number;
   /**
-   * Reader demand (TASK-0769; modules/site-admin ops.translation-demand): only these items, which readers opened. A
+   * Reader demand (TASK-0769; apps/worker ops.translation-demand): only these items, which readers opened. A
    * non-selected item found within DEMAND_TRANSLATION_DAYS is queued at once under the reader's key, one job per item
    * per clock hour (demandTranslationJobOptions); selected items are left to the repair, which queued them at
    * publication. Any number of ids: they are scanned `limit` at a time in id order, within one time budget. The
@@ -148,7 +148,7 @@ export interface TranslationScanOptions {
   now?: Date;
 }
 
-export interface TranslationScanResult {
+interface TranslationScanResult {
   enqueued: number;
   scanned: number;
   done: boolean;

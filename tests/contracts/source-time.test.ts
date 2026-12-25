@@ -644,9 +644,7 @@ test("date profile identity excludes polling/body edits and preserves inherited 
 });
 
 test("source-time compatibility accepts optional evidence while preserving legacy required fields", async () => {
-  const { FeedItemSummary, TimelineResponse, SourceDatedFeedItemSummary, SourceDatedTimelineResponse } = await import(
-    "../../packages/contracts/src/http/public.ts"
-  );
+  const { FeedItemSummary, TimelineResponse, SourceDatedFeedItemSummary } = await import("../../packages/contracts/src/http/public.ts");
   const { SourceDatedReceiptReconciliationResponse, ReceiptReconciliationResponse } = await import("../../packages/contracts/src/http/private.ts");
   const oldItem = {
     id: "synthetic",
@@ -677,9 +675,7 @@ test("source-time compatibility accepts optional evidence while preserving legac
     generatedAt: oldItem.timelineAt,
   };
   assert.equal(TimelineResponse.safeParse(oldTimeline).success, true);
-  const next = { ...oldTimeline, cards: [{ ...oldTimeline.cards[0], item, day: "2026-10-05" }] };
-  assert.equal(SourceDatedTimelineResponse.safeParse(next).success, true);
-  assert.equal(SourceDatedTimelineResponse.safeParse({ ...next, cards: [{ ...next.cards[0], day: "2026-02-30" }] }).success, false);
+  assert.equal(TimelineResponse.safeParse({ ...oldTimeline, cards: [{ ...oldTimeline.cards[0], item }] }).success, true);
   const oldRuns = { receipts: { counts: {}, issues: [] }, deliveries: [] };
   assert.equal(ReceiptReconciliationResponse.safeParse(oldRuns).success, true);
   assert.equal(SourceDatedReceiptReconciliationResponse.safeParse(oldRuns).success, false);

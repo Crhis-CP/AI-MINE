@@ -15,7 +15,7 @@ export const policyListDate = (card: Card) => card.sort_time?.local_date ?? card
  * on the Beijing calendar (AGENTS.md 12), so a Sunday-night change in Buenos Aires belongs to Monday's week; a
  * conditional, unknown or other kind of date places nothing.
  */
-export function policyWeekDay(card: Card): string | null {
+function policyWeekDay(card: Card): string | null {
   const time = card.sort_time ?? card.published_time;
   if (time.condition_text || time.precision === "unknown" || !["published", "updated", "formally_published"].includes(time.meaning)) return null;
   return time.precision === "date" ? time.local_date : time.utc ? beijingDate(time.utc) : null;

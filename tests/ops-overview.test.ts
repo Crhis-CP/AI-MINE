@@ -14,7 +14,7 @@ import { troubledSources } from "../apps/web/admin/parts/overview-sources-read.t
 import { beijingDate } from "@amp/contracts/time";
 import { OpsOverview } from "@amp/contracts/http/private";
 import { buildApp } from "./site-app.ts";
-import { opsOverview } from "../modules/site-admin/backend/overview.ts";
+import { opsOverview } from "../packages/backend/src/admin/overview.ts";
 import { addBalanceReadings, balanceDayComplete, readAccountBalances, type BalanceDays } from "../packages/backend/src/providers/account-balance.ts";
 import { agrees, spendSummary } from "../apps/web/admin/parts/overview-spend-read.ts";
 

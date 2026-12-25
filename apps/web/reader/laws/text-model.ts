@@ -27,7 +27,7 @@ export interface TextPage {
   excerpt: boolean;
 }
 /** A copy of the official text, known by the day it was first shown here. */
-export interface Copy {
+interface Copy {
   revision: string;
   day: string | null;
 }

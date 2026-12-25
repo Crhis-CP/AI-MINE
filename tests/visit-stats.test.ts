@@ -17,7 +17,7 @@ import {
   recordVisit,
   visitOverview,
   visitWriteStats,
-} from "../modules/site-admin/backend/visits.ts";
+} from "../packages/backend/src/visits/count.ts";
 
 const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -262,7 +262,7 @@ test("one network sending made-up item addresses cannot fill the day's list of p
   assert.equal(views.get("/items/:id"), 100, "the rest still count, under the route");
   assert.equal(views.get("/items/real-one"), 1);
   // The quota is held under a keyed digest of the network, never the address itself.
-  const { networkQuotaKey } = await import("../modules/site-admin/backend/visits.ts");
+  const { networkQuotaKey } = await import("../packages/backend/src/visits/count.ts");
   assert.equal(networkQuotaKey("2001:db8:5:6::1"), networkQuotaKey("2001:db8:5:6::2"));
   assert.notEqual(networkQuotaKey("203.0.113.60"), networkQuotaKey("203.0.113.61"));
   for (const address of ["203.0.113.60", "2001:db8:5:6::1"]) {

@@ -2,7 +2,7 @@
 import { createDatabaseAccess, type ProcessRole, type QueryRole } from "./process-config.ts";
 import { installConnections } from "./db-connections.ts";
 
-export type DatabaseProcess = Exclude<ProcessRole, "web">;
+type DatabaseProcess = Exclude<ProcessRole, "web">;
 type Access = ReturnType<typeof createDatabaseAccess>;
 type QueueConnection = Readonly<{ connectionString: string; createSchema?: false; migrate?: false; supervise?: false; schedule?: false }>;
 let active:

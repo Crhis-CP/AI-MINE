@@ -60,10 +60,6 @@ test("declaring a module's hooks runs none of them", () => {
       calls++;
       return [];
     },
-    sourceHealth: async () => {
-      calls++;
-      return [];
-    },
   } satisfies ServerModule;
   assert.equal(defineServerModule(module), module);
   assert.equal(calls, 0, "registering optional metadata must not collect, send, or call models");

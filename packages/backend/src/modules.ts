@@ -33,14 +33,14 @@ export interface SitemapEntry {
   priority?: number;
 }
 /** A verified directory committed a changed material; an installed module owns its next processing step. */
-export interface MaterialDiscovered {
+interface MaterialDiscovered {
   lane: JobLane;
   sourceId: string;
   materialId: string;
   directoryHash: string;
 }
 /** A receipt whose unknown outcome was just released (automatically or by an operator), inside the release transaction. */
-export interface ReleasedReceipt {
+interface ReleasedReceipt {
   purpose: string;
   subject: string | null;
   request: unknown;
@@ -67,7 +67,6 @@ export interface ServerModule {
   llms?: () => LlmsLines;
   sitemap?: { entries?: () => Promise<SitemapEntry[]> };
   alerts?: (now: number) => Promise<Finding[]>;
-  sourceHealth?: (now: number) => Promise<string[]>;
   /** Per-source counts of what this module archived, for the source coverage table. */
   sourceEvidence?: (sourceIds: string[]) => Promise<SourceOriginalEvidence[]>;
 }

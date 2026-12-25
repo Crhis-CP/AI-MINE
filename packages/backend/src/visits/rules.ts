@@ -73,7 +73,7 @@ const DYNAMIC: ReadonlyArray<{ route: string; pattern: RegExp; keep: boolean; va
   { route: "/policy-threads/:id", pattern: /^\/policy-threads\/([^/]+)$/, keep: true },
 ];
 
-export interface VisitPage {
+interface VisitPage {
   route: string;
   path: string;
   english: boolean;

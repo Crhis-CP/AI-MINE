@@ -31,7 +31,7 @@ const recall = <T>(key: string | null): T | null => (key !== null && (known.get(
 /** How long before a failed read is tried once more without a word: the service may only be restarting. */
 const SOON_MS = 2500;
 
-export interface Reading<T> {
+interface Reading<T> {
   /** The last that was read, until what is asked for now is there (`waiting`). */
   value: T | null;
   waiting: boolean;

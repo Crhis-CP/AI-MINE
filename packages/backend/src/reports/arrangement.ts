@@ -1,10 +1,7 @@
 import type { ReportEntry } from "./compose.ts";
 
-export type RelatedReport = Pick<
-  ReportEntry,
-  "itemId" | "publicationRevision" | "factId" | "storyPublicId" | "title" | "sourceName" | "sourceUrl" | "sourceId"
->;
-export interface DailyEntry extends ReportEntry {
+type RelatedReport = Pick<ReportEntry, "itemId" | "publicationRevision" | "factId" | "storyPublicId" | "title" | "sourceName" | "sourceUrl" | "sourceId">;
+interface DailyEntry extends ReportEntry {
   sources: number;
   related?: RelatedReport[];
   followUp?: string;
@@ -21,7 +18,7 @@ export interface EditionEntry {
   commentary: boolean;
   previous: { key: string; title: string } | null;
 }
-export const MAIN_ENTRIES = 12,
+const MAIN_ENTRIES = 12,
   FLASH_ENTRIES = 10,
   PER_SOURCE = 2,
   FOLLOW_UP_SOURCES = 4;

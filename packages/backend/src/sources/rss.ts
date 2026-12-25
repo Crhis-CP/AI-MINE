@@ -101,7 +101,7 @@ const TEASER_MARKS = [
   /\[\s*(?:…|\.\.\.)\s*\]\s*$/,
 ];
 
-export function isTeaser(text: string): boolean {
+function isTeaser(text: string): boolean {
   const t = text.trim();
   return t.length < TEASER_BELOW && TEASER_MARKS.some((m) => m.test(t));
 }
@@ -126,7 +126,7 @@ interface RssValidator {
   lastModified: string | null;
 }
 
-export interface RssRead {
+interface RssRead {
   candidates: Candidate[];
   validator: RssValidator;
   notModified: boolean;

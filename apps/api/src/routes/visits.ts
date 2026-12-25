@@ -4,7 +4,7 @@ import { VISIT_BEACON_PATH, VisitBeacon } from "@amp/contracts/http/public";
 import { config } from "@amp/backend/config";
 import { adminHandler } from "@amp/backend/admin/http";
 import { sendProblem } from "@amp/backend/http";
-import { flushVisits, recordVisit, visitOverview } from "./visits.ts";
+import { flushVisits, recordVisit, visitOverview } from "@amp/backend/visits/count";
 
 const ownHosts = (req: FastifyRequest) => {
   const hosts = [String(req.headers.host ?? "")];

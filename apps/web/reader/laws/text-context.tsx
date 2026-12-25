@@ -11,15 +11,15 @@ import { useLawView } from "./view.tsx";
 export const TEXT_SECTION = "law-text";
 export const blockId = (id: string) => `${TEXT_SECTION}-${id}`;
 
-export interface Quoted {
+interface Quoted {
   quote: string | null;
   quote_language: string;
   clause: string | null;
 }
 /** A language by its number, two of them side by side, or what changed since an earlier copy. */
-export type TextView = "both" | "changes" | (string & {});
+type TextView = "both" | "changes" | (string & {});
 /** The block a quotation stands in, and what led there: the link, and the row that holds it, which may be folded since. */
-export interface Found {
+interface Found {
   block: string;
   quote: string | null;
   from: HTMLElement;

@@ -95,7 +95,7 @@ export async function examQualification(
 }
 
 /** What a full page is made with now, as exam-chain.ts names it; the site keeps its interpretations under `run`. */
-export interface Recipes {
+interface Recipes {
   reading: string;
   triage: string;
   fulltext: string;
@@ -300,7 +300,7 @@ function figures({ rounds }: Sitting) {
   };
 }
 
-export interface Finished {
+interface Finished {
   id: string;
   lease: string;
   kind: "full" | "spot";
@@ -316,7 +316,7 @@ export interface Finished {
   /** Whether what earlier programs interpreted can be interpreted again and shown now. */
   follows: boolean;
 }
-export type Settled = "issued" | "renewed" | "shortened" | "withdrawn" | "nothing" | "lost";
+type Settled = "issued" | "renewed" | "shortened" | "withdrawn" | "nothing" | "lost";
 
 /**
  * Records how a sitting ended and does what follows from it, in one transaction: a sitting settles once, for whoever

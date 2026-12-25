@@ -6,7 +6,7 @@ import { upsertMaterial } from "@amp/backend/content/materials";
 import type { XPostData } from "@amp/backend/content/bodies";
 import { runSelectionPrefilter } from "@amp/backend/editorial/analyze";
 import { loadAnalyzeInput, analysisInputIdentity } from "../packages/backend/src/editorial/input.ts";
-import { prepareNewsFallback, lockNewsProcessingPermissions } from "../packages/backend/src/providers/news-fallback.ts";
+import { prepareNewsPermit, lockNewsProcessingPermissions } from "../packages/backend/src/providers/news-permit.ts";
 import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
 import { saveSourcePolicy } from "@amp/backend/admin/sources";
 import { grantDateFixture } from "./source-date-fixture.ts";
@@ -90,7 +90,7 @@ test("real model gateway separately fences parent and quoted resource identities
   const { articleId } = await upsertMaterial(input);
   const prepare = async () => {
     const article = (await loadAnalyzeInput(articleId))!;
-    const permit = await prepareNewsFallback({
+    const permit = await prepareNewsPermit({
       root: shutdownSignal.signal,
       expected: analysisInputIdentity(article),
       current: async () => {
@@ -104,20 +104,20 @@ test("real model gateway separately fences parent and quoted resource identities
   const start = received.length;
   await restrict(input.sourceId);
   let current = await prepare();
-  await assert.rejects(runSelectionPrefilter(current.article, { fallbackInput: current.permit }));
+  await assert.rejects(runSelectionPrefilter(current.article, { newsPermit: current.permit }));
   assert.equal(received.length, start, "an allowed parent never authorizes its out-of-scope quotation");
   let policy = (await readCurrentSourcePolicy(input.sourceId))!;
   await saveSourcePolicy(input.sourceId, { policy: original, expectedVersion: policy.permission_version, reason: "Restore local/storage scope" }, "test");
   await restrict(input.sourceId, true);
   current = await prepare();
-  await assert.rejects(runSelectionPrefilter(current.article, { fallbackInput: current.permit }));
+  await assert.rejects(runSelectionPrefilter(current.article, { newsPermit: current.permit }));
   assert.equal(received.length, start, "public/local/storage permission does not imply external_model permission");
   await assert.rejects(sql.begin((tx) => lockNewsProcessingPermissions([articleId], tx)));
   policy = (await readCurrentSourcePolicy(input.sourceId))!;
   await saveSourcePolicy(input.sourceId, { policy: original, expectedVersion: policy.permission_version, reason: "Restore both resource grants" }, "test");
   await restrict(input.sourceId, true, "/outside/");
   current = await prepare();
-  await assert.rejects(runSelectionPrefilter(current.article, { fallbackInput: current.permit }));
+  await assert.rejects(runSelectionPrefilter(current.article, { newsPermit: current.permit }));
   assert.equal(received.length, start, "the permitted quote cannot replace the parent's resource identity");
   policy = (await readCurrentSourcePolicy(input.sourceId))!;
   await saveSourcePolicy(
@@ -126,19 +126,19 @@ test("real model gateway separately fences parent and quoted resource identities
     "test",
   );
   current = await prepare();
-  const result = await runSelectionPrefilter(current.article, { fallbackInput: current.permit });
+  const result = await runSelectionPrefilter(current.article, { newsPermit: current.permit });
   assert.equal(result.label, "PASS");
   assert.equal(received.length, start + 1);
   assert.match(received.at(-1)!, /Independent quoted copper project schedule/);
   await restrict(input.sourceId, true);
-  await assert.rejects(runSelectionPrefilter(current.article, { fallbackInput: current.permit }));
+  await assert.rejects(runSelectionPrefilter(current.article, { newsPermit: current.permit }));
   await assert.rejects(sql.begin((tx) => lockNewsProcessingPermissions([articleId], tx)));
   assert.equal(received.length, start + 1, "permission changed after preparation blocks both a new send and cached reuse");
   policy = (await readCurrentSourcePolicy(input.sourceId))!;
   await saveSourcePolicy(input.sourceId, { policy: original, expectedVersion: policy.permission_version, reason: "Restore before in-flight check" }, "test");
   current = await prepare();
   hold = { asked: gate(), release: gate() };
-  const running = runSelectionPrefilter(current.article, { fallbackInput: current.permit, attemptTag: `inflight-${tag()}` });
+  const running = runSelectionPrefilter(current.article, { newsPermit: current.permit, attemptTag: `inflight-${tag()}` });
   await Promise.race([hold.asked.promise, running.then(() => assert.fail("expected a local model request"))]);
   await restrict(input.sourceId, true);
   hold.release.open();

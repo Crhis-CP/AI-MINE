@@ -19,7 +19,7 @@ import {
 } from "./items.ts";
 import { readMatcherValues, topicMatcher } from "./mentions.ts";
 
-export interface TopicRow {
+interface TopicRow {
   slug: string;
   name: string;
   grp: "company" | "field" | "genre" | "project";
@@ -35,7 +35,7 @@ export interface TopicRow {
  * The homepage 精选 filter stays 精选-only (Owner 2026-10-10).
  * `selected` remains in the type so older responses still parse; new counts are `all`.
  */
-export type TopicBasis = "selected" | "all";
+type TopicBasis = "selected" | "all";
 type TopicCount = { slug: string; total: number; recent: number; pages: number; indexable: boolean; latest: Date | null; basis: TopicBasis };
 const topicsCache = cached(() => sql<TopicRow[]>`SELECT slug, name, grp, entity_id, tags, definition, related, position FROM topics ORDER BY position`, {
   freshMs: 60_000,
@@ -85,7 +85,7 @@ export async function loadTopic(slug: string): Promise<TopicRow | null> {
  * Tags that put an article in a topic. A company topic takes its entity subject tag.
  * Title and summary aliases are matched separately, so a display tag alone is not a company hit.
  */
-export function topicMatchTags(t: Pick<TopicRow, "entity_id" | "tags">): string[] {
+function topicMatchTags(t: Pick<TopicRow, "entity_id" | "tags">): string[] {
   return t.entity_id ? [`entity:${t.entity_id}`] : t.tags;
 }
 
@@ -94,7 +94,7 @@ export async function loadTopicTags(slug: string): Promise<string[] | null> {
   return t ? topicMatchTags(t) : null;
 }
 
-export const TOPIC_PAGE_SIZE = 20;
+const TOPIC_PAGE_SIZE = 20;
 
 /** Topic pages exist for every topic; only topics with enough content are listed and indexed. */
 export function topicPageCounts(): Promise<TopicCount[]> {
@@ -175,7 +175,7 @@ export async function listTopicSummaries(): Promise<TopicSummary[]> {
   });
 }
 
-export interface TopicPage {
+interface TopicPage {
   topic: TopicSummary & { related: Array<{ slug: string; name: string }> };
   items: FeedItemSummary[];
   page: number;

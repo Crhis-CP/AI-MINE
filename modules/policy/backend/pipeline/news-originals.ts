@@ -11,11 +11,11 @@ import { readNewsLinksAfter } from "@amp/backend/publication/items";
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { policyProfile } from "../core/automation-profile.ts";
 
-export type NewsOriginalsCursor = { updatedAt: string; articleId: string };
+type NewsOriginalsCursor = { updatedAt: string; articleId: string };
 export const NEWS_ORIGINALS_START: NewsOriginalsCursor = { updatedAt: "1970-01-01T00:00:00.000Z", articleId: "" };
 /** Reports read per sweep, and links taken from one report (a link list or a tag page must not flood a source). */
-export const NEWS_ORIGINALS_REPORTS = 500;
-export const NEWS_ORIGINALS_LINKS_PER_REPORT = 20;
+const NEWS_ORIGINALS_REPORTS = 500;
+const NEWS_ORIGINALS_LINKS_PER_REPORT = 20;
 /** Failed links waiting for another try (TASK-1047). At this many the cursor stops, so nothing is passed unrecorded. */
 export const NEWS_ORIGINALS_RETRIES = 50;
 /** Tries before a link is given up: 5 minutes after the first failure, doubling to once a day, nearly four days in all. */
@@ -25,7 +25,7 @@ const retryMinutes = (attempts: number) => Math.min(5 * 2 ** (attempts - 1), 144
 /** One link that failed, kept in the sweep's own run record together with the cursor. */
 export type NewsOriginalsRetry = { sourceId: string; url: string; attempts: number; nextAt: string };
 
-export type NewsOriginalsResult = {
+type NewsOriginalsResult = {
   cursor: NewsOriginalsCursor;
   reports: number;
   matched: number;

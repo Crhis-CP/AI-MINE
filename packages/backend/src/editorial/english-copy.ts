@@ -8,7 +8,7 @@ import { sql } from "../db.ts";
 import { chatJson, markReceiptsCompleted, ModelOutputError, ModelPostReceiptGuardError } from "../providers/llm.ts";
 import { ProviderRejectedError } from "../providers/receipts.ts";
 import { ModelContentFiltered } from "../providers/model-fallback.ts";
-import { prepareNewsFallback, lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
+import { prepareNewsPermit, lockNewsProcessingPermissions } from "../providers/news-permit.ts";
 import { requireRuntimeRunning, assertRuntimeControl } from "../operations/lane-controls.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import { readEnglishCopy } from "../enrichment/records.ts";
@@ -36,7 +36,7 @@ const SummaryOnly = z.object({ summary: english(1500) });
  * - denied: the current source permission does not allow sending it to a model;
  * - rejected: the model's answer was unusable or refused; its receipt is kept as failed, the page keeps the Chinese copy.
  */
-export type EnglishCopyOutcome = "ready" | "written" | "not_needed" | "stale" | "denied" | "rejected";
+type EnglishCopyOutcome = "ready" | "written" | "not_needed" | "stale" | "denied" | "rejected";
 
 const identity = (candidate: EnglishCopyCandidate | null) =>
   candidate ? { revision: candidate.revision, sourceId: candidate.sourceId, hash: candidate.input.hash } : null;
@@ -46,7 +46,7 @@ export async function writeEnglishCopy(articleId: string): Promise<EnglishCopyOu
   if (!candidate) return "not_needed";
   if (await readEnglishCopy(articleId, candidate.input.hash)) return "ready";
   const runtimeControl = await requireRuntimeRunning("news", ["processing"]);
-  const fallback = await prepareNewsFallback({
+  const fallback = await prepareNewsPermit({
     root: shutdownSignal.signal,
     expected: identity(candidate),
     current: async () => identity(await englishCopyCandidate(articleId)),
@@ -67,7 +67,7 @@ export async function writeEnglishCopy(articleId: string): Promise<EnglishCopyOu
       promptVersion: englishCopyRecipe(),
       system,
       user,
-      fallbackPermit: fallback({ system, user }),
+      materialPermit: fallback({ system, user }),
       temperature: 0.2,
       maxTokens: 600,
       timeoutMs: 60_000,

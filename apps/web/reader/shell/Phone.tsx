@@ -52,7 +52,7 @@ export function SearchButton({
 }
 
 /** How every phone top row ends: the light/dark button and the "更多" menu. */
-export function PhoneBarEnd({ locale, words }: { locale: Locale; words: Words }) {
+function PhoneBarEnd({ locale, words }: { locale: Locale; words: Words }) {
   return (
     <>
       <ThemeToggle words={words} />

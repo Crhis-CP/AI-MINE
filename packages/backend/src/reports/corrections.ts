@@ -3,7 +3,7 @@ import { sql, type Db } from "../db.ts";
 import { stableJson } from "../lib/ids.ts";
 import { ensureQueue, recordRun } from "../jobs/queue.ts";
 import { enqueueJob as enqueue, work } from "../jobs/typed-queue.ts";
-import { currentReportPublications, lockReportPublications } from "@amp/backend/publication/publish";
+import { currentReportPublications, lockReportPublications } from "../publication/publish.ts";
 import { readCurrentSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { isReportWithdrawn } from "../publication/withdrawals.ts";
 import { completeReceipt } from "../providers/receipts.ts";
@@ -13,11 +13,11 @@ import { generateReportCorrection } from "./correction-compose.ts";
 import { collectReportChanges, enqueueReportReconciliation } from "./revision-state.ts";
 import { registerReconciliationJobs, reconcileReport } from "./reconcile.ts";
 
-export const REPORT_CORRECTION_QUEUE = "reports.correct";
-export async function ensureReportCorrectionQueue() {
+const REPORT_CORRECTION_QUEUE = "reports.correct";
+async function ensureReportCorrectionQueue() {
   await ensureQueue(REPORT_CORRECTION_QUEUE, { policy: "exclusive", retryLimit: 0, expireInSeconds: 900 });
 }
-export type CorrectionReason = "manual_correction" | "withdrawal" | "restoration";
+type CorrectionReason = "manual_correction" | "withdrawal" | "restoration";
 const publicReason: Record<CorrectionReason, string> = {
   manual_correction: "引用报道已更正，本期内容随之更新。",
   withdrawal: "部分引用已撤回，本期仅保留仍可公开的内容。",

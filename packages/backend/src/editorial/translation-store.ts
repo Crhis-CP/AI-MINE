@@ -3,7 +3,7 @@ import { assertRuntimeControl, requireRuntimeRunning, type RuntimeControlSnapsho
 import * as cheerio from "cheerio";
 import { sql, type Db, type Tx } from "../db.ts";
 import { commitBodyResult, manualMaterialSnapshot, readCurrentBody, type CurrentBody } from "../content/bodies.ts";
-import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
+import { lockNewsProcessingPermissions } from "../providers/news-permit.ts";
 import { sanitizeBody } from "../content/sanitize.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { canReplaceTranslationResponse, retryableTranslationSubjects, settleTranslationResponse, type TranslationObservation } from "../providers/receipts.ts";
@@ -22,7 +22,7 @@ import {
   type TranslationCheckpoint,
 } from "./translation-readiness.ts";
 
-export interface TranslationSession {
+interface TranslationSession {
   runtimeControl?: RuntimeControlSnapshot;
   body: CurrentBody & { body_html: string };
   recipe: string;

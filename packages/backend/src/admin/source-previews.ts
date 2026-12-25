@@ -31,7 +31,7 @@ export async function sourcePreviewLane(previewId: string) {
   >`SELECT s.lane FROM sources.source_previews p JOIN sources s ON s.id=p.source_id WHERE p.id=${previewId}`;
   return row?.lane ?? null;
 }
-export const sourcePreviewHash = (kind: string, config: unknown) => sha256(stableJson([kind, config]));
+const sourcePreviewHash = (kind: string, config: unknown) => sha256(stableJson([kind, config]));
 export async function saveSourceDraft(sourceId: string, kind: string, config: Record<string, unknown>, actor: string, db: Db = sql) {
   const [draft] = await db<SourceDraft[]>`INSERT INTO sources.source_config_drafts(source_id,kind,config,config_hash,actor)
     VALUES(${sourceId},${kind},${db.json(config as never)},${sourcePreviewHash(kind, config)},${actor}) RETURNING *`;

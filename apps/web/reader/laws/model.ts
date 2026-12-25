@@ -89,7 +89,7 @@ const weight = (piece: string) => (/^\p{Script=Han}/u.test(piece) ? piece.length
 /** With less than this share of its words kept, or new ones in more places than this, it is another wording. */
 const KEPT_SHARE = 0.4,
   NEW_PLACES = 3;
-export interface WordingPart {
+interface WordingPart {
   text: string;
   fresh: boolean;
 }
@@ -267,7 +267,7 @@ export function placeOn(places: readonly AxisPlace[], day: string): number {
   return places.findLastIndex(({ date }) => date <= day);
 }
 
-export interface AxisLabel {
+interface AxisLabel {
   /** The place it stands under. */
   place: number;
   text: string;
@@ -308,7 +308,7 @@ export function axisLabels(places: readonly AxisPlace[], read: number, name: (pl
 }
 
 /** The step a rule was at on a day, -1 before its first. */
-export const stepOn = (steps: readonly LawStep[], day: string): number => steps.findLastIndex(({ on }) => on <= day);
+const stepOn = (steps: readonly LawStep[], day: string): number => steps.findLastIndex(({ on }) => on <= day);
 
 /** Since which step a rule has read as it does: rewritten word for word, it keeps the day it really changed. */
 export function sinceStep(steps: readonly LawStep[], at: number): LawStep | null {
@@ -379,7 +379,7 @@ type SetDocuments = readonly LawListed[];
 /** The documents about everyone, newest first; those about one project stand under the project. */
 export const generalDocuments = (documents: SetDocuments): LawListed[] => documents.filter(({ project }) => project === null);
 
-export interface ApprovedProject {
+interface ApprovedProject {
   name: string;
   /** The decision that let it in, or the earliest one there is. */
   document: LawListed;

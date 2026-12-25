@@ -34,8 +34,8 @@ const SIZES = {
 const ARROW =
   "float absolute inset-y-0 z-10 my-auto hidden size-9 place-items-center rounded-full bg-surface text-ink-3 shadow-[var(--shadow-thumb)] ring-1 ring-line hover:text-ink lg:grid dark:bg-raised";
 
-export type PillLink = { key: string; label: ReactNode; to: string };
-export type PillChoice = { key: string; label: ReactNode };
+type PillLink = { key: string; label: ReactNode; to: string };
+type PillChoice = { key: string; label: ReactNode };
 
 /**
  * The site's switch control: a grey pill track with a white thumb that glides to the chosen option. Links when the

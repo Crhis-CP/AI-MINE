@@ -2,9 +2,9 @@
 import { foldText } from "./instrument-gate.ts";
 import { foldKeepingPositions } from "./written-dates.ts";
 
-export type ArCitedKind = "ley" | "decreto" | "dnu" | "resolucion" | "resolucion_conjunta" | "disposicion" | "decision_administrativa";
+type ArCitedKind = "ley" | "decreto" | "dnu" | "resolucion" | "resolucion_conjunta" | "disposicion" | "decision_administrativa";
 /** `general`: numbered apart from the resolutions of a ministry, as those of the tax agency are. */
-export type ArCited = { kind: ArCitedKind; number: string; year: string | null; general?: true };
+type ArCited = { kind: ArCitedKind; number: string; year: string | null; general?: true };
 
 const KIND: Record<string, ArCitedKind> = {
   ley: "ley",

@@ -21,9 +21,9 @@ export const BODY_REREAD_DELAYS_MINUTES: readonly number[] = Object.freeze([30, 
 /** The processing note of an article waiting for its next read; the sweep selects on this prefix. */
 export const BODY_REREAD_NOTE = "body_retry:";
 /** The failure reason prefix; the runs page groups failures by their reason. */
-export const BODY_UNREADABLE = "body_unreadable:";
-export const BODY_REREAD_ACTION = "content.body-reread";
-export const BODY_UNREADABLE_ACTION = "content.body-unreadable";
+const BODY_UNREADABLE = "body_unreadable:";
+const BODY_REREAD_ACTION = "content.body-reread";
+const BODY_UNREADABLE_ACTION = "content.body-unreadable";
 /** Re-reads queued per five-minute sweep: background work behind live extraction (host pacing still applies). */
 export const BODY_REREAD_BATCH = 50;
 
@@ -31,7 +31,7 @@ const subject = (articleId: string) => `content:${articleId}`;
 
 export const bodyRereadNote = (next: number) => `${BODY_REREAD_NOTE} 正文不足 ${LEGACY_SUMMARY_MIN_CHARS} 字，等待第 ${next} 次重读`;
 
-export type UnreadableCause = "unfetchable" | "not_permitted";
+type UnreadableCause = "unfetchable" | "not_permitted";
 /** The reason shown on the runs page: the reads made and the source, so failures group per source. */
 export function bodyUnreadableReason(rereads: number, sourceName: string, cause?: UnreadableCause): string {
   const what = cause === "unfetchable" ? "来源页面不能重读" : cause === "not_permitted" ? "来源权限不允许重读" : `重读 ${rereads} 次`;

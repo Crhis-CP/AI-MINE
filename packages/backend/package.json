@@ -11,7 +11,6 @@
     "@amp/metals": "*",
     "@amp/policy": "*",
     "@amp/site": "*",
-    "@amp/site-admin": "*",
     "@mozilla/readability": "0.6.0",
     "cheerio": "1.2.0",
     "domhandler": "5.0.3",

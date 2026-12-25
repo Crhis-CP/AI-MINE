@@ -224,7 +224,7 @@ function versionOf(id: string, version: Version, speak: Speaker) {
 }
 export type ReportVersion = ReturnType<typeof versionOf>;
 
-export const GROUPS = ["domestic", "foreign", "organizations"] as const;
+const GROUPS = ["domestic", "foreign", "organizations"] as const;
 /** One report, or one part of it; `next` is where the rest begins. */
 export function reportView(report: Report, locale: Locale) {
   const speak = speaker(locale);
@@ -309,7 +309,7 @@ export function historyView(history: History, locale: Locale) {
     })),
   };
 }
-export type HistoryView = ReturnType<typeof historyView>;
+type HistoryView = ReturnType<typeof historyView>;
 
 /** Documents that name each other, in the order they came; one that no step speaks of follows at the end. */
 export function threadView(thread: Thread, locale: Locale) {

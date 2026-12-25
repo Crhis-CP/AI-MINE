@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Rule-arranged report references. Omission means legacy/unknown, never an inferred grouping decision. */
-export const ReportReadingEntry = z.strictObject({
+const ReportReadingEntry = z.strictObject({
   item_id: z.string().min(1),
   fact_id: z.string().min(1).nullable(),
   source_count: z.number().int().positive().optional(),

@@ -1,7 +1,7 @@
 import { modelSourceDate } from "./source-time.ts";
 import { ModelContentFiltered } from "../providers/model-fallback.ts";
 import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
-import type { NewsFallbackInput } from "../providers/news-fallback.ts";
+import type { NewsPermit } from "../providers/news-permit.ts";
 import type { RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // The prompt steps of an article's judgement and their versions, schemas and input builders. The order they run in
 // and the commit of the result are analyzeArticle's (analyze-article.ts); this file is the step library it calls,
@@ -107,7 +107,7 @@ export const UNDERSTAND_FLOOR = SELECTION.understandFloor;
 const SCORE_CALL: Record<string, { temperature: number; maxTokens: number; timeoutMs: number }> = {
   "glm-5.3-flash-selection": { temperature: 1, maxTokens: 65_536, timeoutMs: 180_000 },
 };
-export const scoreCall = (model: string) => SCORE_CALL[model] ?? { temperature: 0.2, maxTokens: 1024, timeoutMs: 120_000 };
+const scoreCall = (model: string) => SCORE_CALL[model] ?? { temperature: 0.2, maxTokens: 1024, timeoutMs: 120_000 };
 
 /** The score rules of the rule set configured when this module loaded; requests are built from scoreSystem(). */
 export const SCORE_SYSTEM = scoreSystem();
@@ -129,14 +129,14 @@ export const layoutOf = (opts: { layout?: AnalysisPromptLayout }) => opts.layout
 
 // ── Step outputs ──────────────────────────────────────────────────────────────────────────
 
-export const PrefilterSchema = z.object({
+const PrefilterSchema = z.object({
   label: z.preprocess(normalizedUppercase, z.enum(["PASS", "BLOCK", "UNKNOWN"])),
   reason: z.string().max(200).catch(""),
 });
 /** The prefilter's call parameters. */
-export const PREFILTER_CALL = { temperature: 0, maxTokens: 512 } as const;
+const PREFILTER_CALL = { temperature: 0, maxTokens: 512 } as const;
 /** The prefilter's label as the site takes it: a BLOCK without material to back it counts as UNKNOWN (which goes on). */
-export const prefilterLabel = (a: AnalyzeInputArticle, answered: z.infer<typeof PrefilterSchema>["label"]) =>
+const prefilterLabel = (a: AnalyzeInputArticle, answered: z.infer<typeof PrefilterSchema>["label"]) =>
   answered === "BLOCK" && missingEvidence(a) ? "UNKNOWN" : answered;
 
 const FactSchema = z
@@ -172,7 +172,7 @@ export const StructureSchema = z.object({
     .catch([]),
 });
 
-export const UnderstandSchema = z.object({
+const UnderstandSchema = z.object({
   itemType: z.enum(ITEM_TYPES),
   authorRole: z.enum(["principal", "observer", "relayer"]).catch("relayer"),
   tags: z.array(z.string()).max(12).catch([]),
@@ -181,7 +181,7 @@ export const UnderstandSchema = z.object({
   summaryZh: z.string().trim().min(1).max(4000),
 });
 
-export const SummarizeSchema = z.object({ titleZh: z.string(), summaryZh: z.string(), bodyZh: z.string() });
+const SummarizeSchema = z.object({ titleZh: z.string(), summaryZh: z.string(), bodyZh: z.string() });
 
 export interface AnalysisRun {
   /** Null means no prefilter request was made; it is not an UNKNOWN model answer. */
@@ -236,7 +236,7 @@ export interface AnalysisRun {
   } | null;
 }
 
-export const isContentFilter = (error: unknown) =>
+const isContentFilter = (error: unknown) =>
   error instanceof ModelContentFiltered || (error instanceof ProviderRejectedError && !error.retryable && /contentFilter|"1301"/.test(error.message));
 
 /** Only a title or a feed summary, and a page to fetch: the article is judged on the page. */
@@ -262,7 +262,7 @@ export type StepOpts = {
   copyAttempt?: number;
   scoreModel?: string;
   runtimeControl?: RuntimeControlSnapshot;
-  fallbackInput?: NewsFallbackInput;
+  newsPermit?: NewsPermit;
   /** The prompt layout of every step; defaults to the configured one (ANALYSIS_PROMPT_LAYOUT). */
   layout?: AnalysisPromptLayout;
 };
@@ -294,7 +294,7 @@ async function runPrefilter(a: AnalyzeInputArticle, opts: StepOpts): Promise<Non
     promptVersion: promptVersionsFor(layout).prefilter,
     ...request,
     usagePurpose: opts.usagePurpose,
-    fallbackPermit: opts.fallbackInput?.(request),
+    materialPermit: opts.newsPermit?.(request),
     schema: PrefilterSchema,
     ...PREFILTER_CALL,
     attemptTag: opts.attemptTag,
@@ -344,7 +344,7 @@ async function runScores(a: AnalyzeInputArticle, threshold: number, opts: StepOp
         promptVersion: promptVersionsFor(layout).score,
         ...request,
         usagePurpose: opts.usagePurpose,
-        fallbackPermit: opts.fallbackInput?.(request),
+        materialPermit: opts.newsPermit?.(request),
         schema: ScoreSchema,
         temperature: call.temperature,
         maxTokens: call.maxTokens,
@@ -431,7 +431,7 @@ export async function runStructure(a: AnalyzeInputArticle, opts: StepOpts): Prom
     promptVersion: promptVersionsFor(layout).structure,
     ...request,
     usagePurpose: opts.usagePurpose,
-    fallbackPermit: opts.fallbackInput?.(request),
+    materialPermit: opts.newsPermit?.(request),
     schema: StructureSchema,
     temperature: 0.2,
     maxTokens: 1500,
@@ -454,10 +454,10 @@ export async function runStructure(a: AnalyzeInputArticle, opts: StepOpts): Prom
 }
 
 /** The content understanding's output allowance (max_tokens): the most a request of it can be billed for output. */
-export const UNDERSTAND_MAX_TOKENS = 16_384;
+const UNDERSTAND_MAX_TOKENS = 16_384;
 
 /** The content understanding's call parameters. */
-export const UNDERSTAND_CALL = { temperature: 0.2, maxTokens: UNDERSTAND_MAX_TOKENS, timeoutMs: 180_000 } as const;
+const UNDERSTAND_CALL = { temperature: 0.2, maxTokens: UNDERSTAND_MAX_TOKENS, timeoutMs: 180_000 } as const;
 
 /** The content understanding; null when the model's content filter declines the material. */
 export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Promise<AnalysisRun["writing"]> {
@@ -476,7 +476,7 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
       promptVersion: promptVersionsFor(layout).understand,
       ...request,
       usagePurpose: opts.usagePurpose,
-      fallbackPermit: opts.fallbackInput?.(request),
+      materialPermit: opts.newsPermit?.(request),
       beforeRequest: image
         ? async () => {
             const url = firstInputImage(a)?.url;
@@ -574,7 +574,7 @@ export async function mendWording(
       subject: subjectOf(a),
       promptVersion: promptVersionsFor(layout).wording,
       ...request,
-      fallbackPermit: opts.fallbackInput?.(request),
+      materialPermit: opts.newsPermit?.(request),
       schema: MendSchema,
       temperature: 0.1,
       maxTokens: 2048,
@@ -633,7 +633,7 @@ async function mayStorePostTranslation(a: AnalyzeInputArticle) {
 }
 
 /** The title/summary step's call parameters. */
-export const SUMMARIZE_CALL = { temperature: 0.2, maxTokens: 2048 } as const;
+const SUMMARIZE_CALL = { temperature: 0.2, maxTokens: 2048 } as const;
 
 /** The title/summary prompt for the items the content understanding does not write. */
 export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Promise<NonNullable<AnalysisRun["writing"]>> {
@@ -663,7 +663,7 @@ export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Prom
     promptVersion: a.xPost ? POST_SUMMARIZE_PROMPT_VERSION() : promptVersionsFor(layout).summarize,
     ...request,
     usagePurpose: opts.usagePurpose,
-    fallbackPermit: opts.fallbackInput?.(request),
+    materialPermit: opts.newsPermit?.(request),
     ...(shortTranslation
       ? {
           beforeRequest: async () => {

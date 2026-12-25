@@ -17,7 +17,7 @@ export type PublicIds = {
   authority: string;
   publisher: string;
 };
-export function policyTime(meaning: "published" | "site_public" | "checked", instant: string | null) {
+function policyTime(meaning: "published" | "site_public" | "checked", instant: string | null) {
   const iso = instant ? new Date(instant).toISOString() : null;
   return normalizeSourceTime(
     {

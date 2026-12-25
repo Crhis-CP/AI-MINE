@@ -80,7 +80,7 @@ export interface ExamJobOptions {
   looksEveryMs?: number;
 }
 /** What a run did, for its record: why nothing was sat, or how each paper stands, and how many documents are brought up to date. */
-export type ExamRun = ({ waits: string } | { papers: { country: string; did: string }[] }) & { woken?: Woken };
+type ExamRun = ({ waits: string } | { papers: { country: string; did: string }[] }) & { woken?: Woken };
 type Woken = { projected: number; interpreted: number };
 
 /** The sitting is put down, and a later run goes on with it. */
@@ -157,7 +157,7 @@ async function standingOf(inUse: PaperInUse, examinee: Examinee) {
   const release = releases.find((row) => row.fingerprint === inUse.paper.fingerprint && sameExaminee(row, examinee)) ?? null;
   return { sittings, releases, release, due: dueSitting({ ...examinee, held: !!inUse.held, sittings, release }, new Date()) };
 }
-export interface ExamStanding {
+interface ExamStanding {
   inUse: PaperInUse;
   sittings: SittingRow[];
   /** All that stand for the country, and the one of what is at work now. */

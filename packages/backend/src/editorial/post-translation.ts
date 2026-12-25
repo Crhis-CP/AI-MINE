@@ -7,7 +7,7 @@ import { escapeHtml, collapseWhitespace, isEmptyOrLinkOnly } from "../lib/text.t
 import { sha256 } from "../lib/ids.ts";
 import { chatJson, ModelPostReceiptGuardError } from "../providers/llm.ts";
 import { settleTranslationResponse } from "../providers/receipts.ts";
-import { prepareNewsFallback, lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
+import { prepareNewsPermit, lockNewsProcessingPermissions } from "../providers/news-permit.ts";
 import { requireRuntimeRunning, assertRuntimeControl } from "../operations/lane-controls.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import { loadAnalyzeInput, type AnalyzeInputArticle } from "./input.ts";
@@ -67,7 +67,7 @@ export async function translatePostQuote(articleId: string, revision: number): P
     sourceId: value.sourceId,
     quote: value.xPost?.quoted ? { url: value.xPost.quoted.url, text: value.xPost.quoted.text } : null,
   });
-  const fallback = await prepareNewsFallback({
+  const fallback = await prepareNewsPermit({
     root: shutdownSignal.signal,
     expected: identity(input),
     current: async () => {
@@ -91,7 +91,7 @@ export async function translatePostQuote(articleId: string, revision: number): P
       promptVersion: recipe,
       system,
       user,
-      fallbackPermit: fallback({ system, user }),
+      materialPermit: fallback({ system, user }),
       beforeRequest: () => checkPermissions(["process_locally", "store_fulltext", "external_model"]),
       schema: z.unknown(),
       parse: (content) => content,

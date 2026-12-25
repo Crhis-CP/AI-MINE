@@ -206,7 +206,7 @@ export async function retryableTranslationSubjects(
   );
 }
 
-export interface ReceiptResult {
+interface ReceiptResult {
   receiptId: number;
   response: unknown;
   reused: boolean;
@@ -515,7 +515,7 @@ async function checkPolicyReceipts(tx: Db, context?: PolicyReceiptContext) {
 }
 
 /** While the account is out of money, how long after a refused request the next one may go out as a probe. */
-export const ACCOUNT_PROBE_SECONDS = 300;
+const ACCOUNT_PROBE_SECONDS = 300;
 
 /*
  * Request-count quotas leave out a provider's refusal because the account is out of money (TASK-0780): HTTP 402 and the
