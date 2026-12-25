@@ -5,6 +5,7 @@ import { manualMaterialSnapshot } from "../content/bodies.ts";
 import { refusedUse, readCurrentSourcePolicy } from "../sources/permission-store.ts";
 import { escapeHtml, collapseWhitespace, isEmptyOrLinkOnly } from "../lib/text.ts";
 import { sha256 } from "../lib/ids.ts";
+import { readQuotedPostTranslation } from "../enrichment/records.ts";
 import { chatJson, ModelPostReceiptGuardError } from "../providers/llm.ts";
 import { settleTranslationResponse } from "../providers/receipts.ts";
 import { prepareNewsPermit, lockNewsProcessingPermissions } from "../providers/news-permit.ts";
@@ -42,9 +43,7 @@ export async function translatePostQuote(articleId: string, revision: number): P
   if (!(await permissionsAllow(["process_locally", "store_fulltext"]))) return "denied";
   const hash = sha256(quote.text),
     recipe = quoteTranslationRecipe();
-  const [saved] = await sql`SELECT text_zh FROM enrichment.quote_translations
-    WHERE source_id=${input.sourceId} AND quote_url=${quote.url} AND text_hash=${hash} AND recipe=${recipe}`;
-  if (saved) return "ready";
+  if ((await readQuotedPostTranslation(input.sourceId, quote, recipe)) !== null) return "ready";
   if (!(await permissionsAllow(["external_model"]))) return "denied";
   const runtimeControl = await requireRuntimeRunning("news", ["processing"]);
   const identity = (value: AnalyzeInputArticle) => ({

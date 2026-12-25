@@ -61,20 +61,22 @@ async function bodyTranslationStop(articleId: string, revision: number): Promise
 
 /** Called only after the worker obtains a current revision from publication.prepareTranslation. */
 export async function translateArticle(articleId: string, expectedRevision: number, options: TranslationRunOptions = {}): Promise<TranslateResult> {
-  const input = await loadAnalyzeInput(articleId);
-  if (!input || input.revision !== expectedRevision) return { articleId, status: "partial", revision: expectedRevision, reason: "input_changed" };
-  const writing = input.xPost && !config.originalPostAdmissionEnabled ? await currentEvaluationDerivedInput(articleId, expectedRevision) : null;
+  const body = await readCurrentBody(articleId);
+  // Only a post needs the full input.
+  const input = body?.x_post ? await loadAnalyzeInput(articleId) : null;
+  if (body?.revision !== expectedRevision || (body.x_post && input?.revision !== expectedRevision))
+    return { articleId, status: "partial", revision: expectedRevision, reason: "input_changed" };
+  const post = input?.xPost;
+  const writing = post && !config.originalPostAdmissionEnabled ? await currentEvaluationDerivedInput(articleId, expectedRevision) : null;
   if (
-    originalPostInputBlocked(input.xPost) ||
-    (!config.originalPostAdmissionEnabled && originalPostAdmissionRequired(input.xPost, writing?.output?.writer as string | undefined, writing?.summary_zh))
+    originalPostInputBlocked(post) ||
+    (!config.originalPostAdmissionEnabled && originalPostAdmissionRequired(post, writing?.output?.writer as string | undefined, writing?.summary_zh))
   )
     return { articleId, status: "skipped", revision: expectedRevision, reason: "post_admission_disabled" };
-  const body = input.xPost ? await readCurrentBody(articleId) : null;
-  if (input.xPost && body?.revision !== expectedRevision) return { articleId, status: "partial", revision: expectedRevision, reason: "input_changed" };
-  const quote = await translatePostQuote(articleId, expectedRevision);
+  const quote = post?.quoted ? await translatePostQuote(articleId, expectedRevision) : "none";
   if (quote === "stale") return { articleId, status: "partial", revision: expectedRevision, reason: "input_changed" };
-  const noMainText = originalPostCopy(input.xPost, input.url) !== null;
-  if (input.xPost && (noMainText || isChineseOriginal(body?.language ?? null)))
+  const noMainText = !!input && originalPostCopy(post, input.url) !== null;
+  if (post && (noMainText || isChineseOriginal(body.language)))
     return {
       articleId,
       revision: expectedRevision,
