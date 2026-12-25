@@ -1,6 +1,5 @@
 // What a reader's first visit downloads (TASK-0593): the logo cut the theme hides is never fetched, body pictures
-// after the first wait until the reader scrolls near them, and Chinese pages carry no English phrase list while the
-// English interface still gets it. Run after `npm run build -w @amp/web`. Production web, synthetic read-only API.
+// after the first wait until the reader scrolls near them, and the other language comes without a reload. Run after `npm run build -w @amp/web`. Production web, synthetic read-only API.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createServer } from "node:http";
@@ -9,7 +8,6 @@ import { spawn, type ChildProcess } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import { chromium, expect, type Browser } from "@playwright/test";
 import { lazyBodyImages } from "../reader/lib/body-images.ts";
-import { PHRASES } from "../reader/i18n/phrases.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { v3Origin } from "./v3-proxy.ts";
@@ -18,8 +16,6 @@ let browser: Browser,
   web: ChildProcess,
   origin = "";
 const now = new Date().toISOString();
-/** A phrase only the English phrase list holds, which the pages not yet rewritten read (reader/i18n/phrases.ts). */
-const ENGLISH_ONLY = PHRASES.个独立参与方;
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
 const card = (id: string) => ({
   id,
@@ -214,12 +210,10 @@ test("the logo cut the theme hides is never downloaded; the shown one loads", as
   }
 });
 
-test("Chinese pages carry no English phrase list; the English interface still shows its phrases", async () => {
-  // 全部动态 has small word tables of its own: it never downloads the list, in either language.
+test("the other language comes without a reload, and an English page opened directly stays English", async () => {
   const zh = await visit("/all");
   try {
     assert.ok(zh.scripts.length > 3);
-    assert.ok(!zh.scripts.some((text) => text.includes(ENGLISH_ONLY)), "全部动态 downloaded the phrase list");
     await expect(zh.page.locator('button[aria-label="回到顶部"]')).toHaveCount(1);
     // Switching language in the page shows the English page without a reload.
     await zh.page.evaluate(() => Object.assign(window, { stayed: true }));
@@ -227,7 +221,6 @@ test("Chinese pages carry no English phrase list; the English interface still sh
     await expect(zh.page).toHaveURL(/\/en\/all$/);
     await expect(zh.page.locator('button[aria-label="Back to top"]')).toHaveCount(1);
     assert.equal(await zh.page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed), true);
-    assert.ok(!zh.scripts.some((text) => text.includes(ENGLISH_ONLY)));
     assert.deepEqual(zh.errors, []);
   } finally {
     await zh.context.close();
@@ -235,7 +228,6 @@ test("Chinese pages carry no English phrase list; the English interface still sh
   // Opened directly, an English page is rendered in English by the server and stays so once the browser takes over.
   const en = await visit("/en/all");
   try {
-    assert.ok(!en.scripts.some((text) => text.includes(ENGLISH_ONLY)), "全部动态 downloaded the phrase list");
     await expect(en.page.locator("html")).toHaveAttribute("lang", "en");
     await expect(en.page.locator('button[aria-label="Back to top"]')).toHaveCount(1);
     await expect
@@ -251,21 +243,5 @@ test("Chinese pages carry no English phrase list; the English interface still sh
     assert.deepEqual(en.blocked, []);
   } finally {
     await en.context.close();
-  }
-  // 服务条款 reads the list, and only in English.
-  const terms = await visit("/terms");
-  try {
-    assert.ok(terms.scripts.length > 3);
-    assert.ok(!terms.scripts.some((text) => text.includes(ENGLISH_ONLY)), "a Chinese page downloaded the English phrases");
-    assert.deepEqual(terms.errors, []);
-  } finally {
-    await terms.context.close();
-  }
-  const english = await visit("/en/terms");
-  try {
-    await expect.poll(() => english.scripts.some((text) => text.includes(ENGLISH_ONLY))).toBe(true);
-    assert.deepEqual(english.errors, []);
-  } finally {
-    await english.context.close();
   }
 });

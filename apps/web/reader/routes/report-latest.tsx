@@ -1,36 +1,45 @@
-import { SITE, withSubject } from "@amp/industry/site";
-import { useTr } from "../i18n/index.ts";
-import { useLoaderData } from "react-router";
-import type { Route } from "./+types/report-latest";
+// 日报, 周报 and 月报: the latest issue of each, with the others beside it.
 import type { ReportDetail, ReportNavigationEntry } from "@amp/contracts/site";
+import { SITE, withSubject } from "@amp/industry/site";
 import { loadOr404, readerPageHeaders } from "../../shared/api.server.ts";
-import { pageMeta } from "../lib/seo.ts";
 import { beijingDate } from "../../shared/format.ts";
-import { EmptyState } from "../lists/Page.tsx";
-import { ReportLayout } from "../report/ReportLayout.tsx";
-import { ReportPaper } from "../report/ReportPaper.tsx";
+import { localeOf } from "../i18n/locale.ts";
+import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { Banner } from "../parts/banner.tsx";
+import { Said } from "../parts/said.tsx";
+import { kindFromPath } from "../report/dates.ts";
+import { Issue } from "../report/paper.tsx";
 import { expectedReportKey } from "../report/report-period.ts";
-import { KIND_LABEL, kindFromPath, useReportFormat } from "../lib/report-format.ts";
+import { ReportShell } from "../report/shell.tsx";
+import { useReport } from "../report/view.ts";
+import { reportWords } from "../report/words.ts";
+import type { Route } from "./+types/report-latest";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const kind = kindFromPath(new URL(request.url).pathname);
   const { index, report } = await loadOr404<{ index: ReportNavigationEntry[]; report: ReportDetail | null }>(`/api/site/reports/${kind}/latest-page`, {
     signal: request.signal,
   });
-  return { kind, report, index, today: beijingDate(Date.now()), expected: expectedReportKey(kind) };
+  return { kind, report, index, today: beijingDate(Date.now()), expected: expectedReportKey(kind), base: siteAddress() };
 }
 
+const ABOUT = {
+  zh: { daily: `${SITE.name} 每天 08:00（北京时间）发布的${withSubject("日报")}。`, weekly: "每周综合回顾。", monthly: "每月盘点。" },
+  en: {
+    daily: "The AI-MINE mining daily, published every day at 08:00 Beijing time.",
+    weekly: "The AI-MINE weekly review of metal mining.",
+    monthly: "The AI-MINE monthly review of metal mining.",
+  },
+};
+
 export function meta({ loaderData, location }: Route.MetaArgs) {
+  const locale = localeOf(location.pathname);
   const kind = loaderData?.kind ?? "daily";
   return pageMeta({
-    title: withSubject(KIND_LABEL[kind]),
-    description: kind === "daily" ? `${SITE.name} 每天 08:00（北京时间）发布的${withSubject("日报")}。` : kind === "weekly" ? "每周综合回顾。" : "每月盘点。",
-    descriptionEn:
-      kind === "daily"
-        ? "The AI-MINE mining daily, published every day at 08:00 Beijing time."
-        : kind === "weekly"
-          ? "The AI-MINE weekly review of metal mining."
-          : "The AI-MINE monthly review of metal mining.",
+    base: loaderData?.base ?? "",
+    locale,
+    title: reportWords(locale).name[kind],
+    description: ABOUT[locale][kind],
     path: location.pathname,
     image: `/og/pages/${kind}.png`,
   });
@@ -41,22 +50,22 @@ export function headers() {
   return readerPageHeaders();
 }
 
-export default function ReportLatestPage() {
-  const tr = useTr();
-  const format = useReportFormat();
-  const { kind, report, index, today, expected } = useLoaderData<typeof loader>();
+export default function ReportLatestPage({ loaderData: { kind, report, index, today, expected, base } }: Route.ComponentProps) {
+  const { words } = useReport();
+  if (!report)
+    return (
+      <ReportShell kind={kind} index={index} current={null} today={today}>
+        <h1 className="mb-4 mt-5 text-[34px] font-bold leading-[41px] text-ink lg:mt-0">{words.name[kind]}</h1>
+        <Said title={words.none(kind)}>{words.noneText}</Said>
+      </ReportShell>
+    );
   return (
-    <ReportLayout kind={kind} index={index} current={report?.key ?? null} today={today}>
-      {report && report.key < expected && (
-        <p role="status" className="mb-4 rounded-control bg-bg-sunk px-4 py-3 text-[13px] text-ink-3">
-          {tr("按出刊安排，{key} 期尚未发布；以下为最近一期。", { key: expected })}
-        </p>
+    <Issue report={report} index={index} today={today} base={base}>
+      {report.key < expected && (
+        <Banner role="status" className="mt-4 lg:mt-0">
+          {words.notYet(expected)}
+        </Banner>
       )}
-      {report ? (
-        <ReportPaper report={report} index={index} />
-      ) : (
-        <EmptyState title={tr("还没有发布{kind}", { kind: format.name[kind] })}>{tr("第一期发布后会出现在这里。")}</EmptyState>
-      )}
-    </ReportLayout>
+    </Issue>
   );
 }

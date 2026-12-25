@@ -1,16 +1,11 @@
-// Small helpers the changelog film's storyboard and player share (TASK-0367): price words and periods in the reader's
-// language, price layout, country names.
-import { type Phrase, useLocale, useTr } from "../../i18n/index.ts";
+// What the changelog film's storyboard and its player share: the price words, the periods, how a price is written and
+// where its points sit.
 import { beijingDate } from "../../../shared/format.ts";
+import { fill, type Locale } from "../../i18n/locale.ts";
+import type { FilmWords } from "../player/words.ts";
 import type { FilmMetal, FilmPricePoint } from "./types.ts";
 
-const NAMES: Record<string, Phrase> = { CN: "中国", AR: "阿根廷" };
-export const countryName = (code: string): Phrase | null => NAMES[code] ?? null;
-
-/**
- * English for the price words these lines show (the metal, the quote, the unit). Kept here rather than in the phrase
- * book, where pages that translate run-time strings (titles, report labels) would start translating a bare “金” too.
- */
+/** The price words the recordings hold (the metal, the quote, the unit) in English. */
 const ENGLISH: Record<string, string> = {
   铜: "Copper",
   金: "Gold",
@@ -21,10 +16,7 @@ const ENGLISH: Record<string, string> = {
   "国际 · LME 现货价": "International · LME cash",
   俄央行核算价: "Bank of Russia price",
 };
-export function usePriceWords() {
-  const english = useLocale() === "en";
-  return (text: string) => (english ? (ENGLISH[text] ?? text) : text);
-}
+export const priceWord = (text: string, locale: Locale): string => (locale === "en" ? (ENGLISH[text] ?? text) : text);
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 const english = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" });
@@ -34,8 +26,8 @@ const THIRDS: Record<string, string> = { 上旬: "Early", 中旬: "Mid", 下旬:
  * A published period in English, from its dates: a day (“Nov 19, 2026”), a ten-day period (“Early Nov 2026”) or a
  * month (“Oct 2026”); anything else as its two dates. Chinese keeps the label as the source published it.
  */
-export function periodLabel(point: FilmPricePoint, inEnglish: boolean): string {
-  if (!inEnglish) return point.label;
+export function periodLabel(point: FilmPricePoint, locale: Locale): string {
+  if (locale === "zh") return point.label;
   if (point.start === point.end) return english({ month: "short", day: "numeric", year: "numeric" }).format(day(point.start));
   const month = english({ month: "short", year: "numeric" }).format(day(point.start));
   const third = Object.entries(THIRDS).find(([zh]) => point.label.includes(zh));
@@ -44,10 +36,6 @@ export function periodLabel(point: FilmPricePoint, inEnglish: boolean): string {
   next.setUTCDate(next.getUTCDate() + 1);
   if (point.start.endsWith("-01") && next.getUTCDate() === 1) return month;
   return `${point.start} – ${point.end}`;
-}
-export function usePeriodLabel() {
-  const inEnglish = useLocale() === "en";
-  return (point: FilmPricePoint) => periodLabel(point, inEnglish);
 }
 
 /** Thousands separators and the quote's places (published digits kept when it fixes none). */
@@ -65,14 +53,11 @@ export function plot(metal: FilmMetal, w = 240, h = 64, pad = 4): Array<[number,
   return values.map((v, i) => [pad + ((w - 2 * pad) * i) / n, pad + (h - 2 * pad) * (1 - (v - low) / span)]);
 }
 
-/** “画面为 2026年11月22日 的截取” / “Snapshot of Nov 22, 2026”: the day (Beijing) a film's figures were captured. */
-export function useSnapshotCaption() {
-  const tr = useTr();
-  const inEnglish = useLocale() === "en";
-  return (takenAt: string) => {
-    const date = beijingDate(takenAt);
-    const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-    const shown = inEnglish ? english({ month: "short", day: "numeric", year: "numeric" }).format(day(date)) : `${y}年${m}月${d}日`;
-    return tr("画面为 {date} 的截取", { date: shown });
-  };
+/** “画面为 2026年11月22日 的截取”, “Snapshot of Nov 22, 2026”: the day (Beijing) a film's figures were captured. */
+export function takenOn(takenAt: string, locale: Locale, words: FilmWords): string {
+  const date = beijingDate(takenAt);
+  const [year, month, of] = date.split("-").map(Number);
+  return fill(words.taken, {
+    date: locale === "en" ? english({ month: "short", day: "numeric", year: "numeric" }).format(day(date)) : `${year}年${month}月${of}日`,
+  });
 }

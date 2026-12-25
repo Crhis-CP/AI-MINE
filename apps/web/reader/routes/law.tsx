@@ -26,7 +26,10 @@ import {
   Sets,
   Why,
 } from "../laws/document.tsx";
-import { BackBar, jumpTo, LawError, useStillTrue } from "../laws/frame.tsx";
+import { LawError } from "../laws/frame.tsx";
+import { jumpTo } from "../lib/scroll.ts";
+import { useStillTrue } from "../lib/still-true.ts";
+import { BackBar } from "../parts/back-bar.tsx";
 import { lawPath } from "../laws/address.ts";
 import { type Brief, blockOf, briefOutline, otherDates, takesComments } from "../laws/model.ts";
 import { held, plain } from "../lib/held.ts";

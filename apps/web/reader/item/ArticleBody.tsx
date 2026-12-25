@@ -7,12 +7,12 @@ import { keepPlace } from "../lib/hold-place.ts";
 import { appear, openTo } from "../lib/motion.ts";
 import { useSay } from "../parts/toast.tsx";
 import type { Picture, Viewer as PictureViewer } from "./viewer.tsx";
-import type { ItemWords } from "./words.ts";
+import type { CardWords } from "./card-words.ts";
 
 const SITE_PATH = /^\/(?!\/)[^\\\s]*$/;
 
 /** A picture that did not come leaves its place to one that asks for it again. */
-function offerAgain(image: HTMLImageElement, words: ItemWords): void {
+function offerAgain(image: HTMLImageElement, words: CardWords): void {
   const again = document.createElement("button");
   again.type = "button";
   again.className = "mx-auto grid max-w-full place-content-center gap-1 rounded-tile bg-bg-sunk px-4 text-[15px] leading-6 text-ink-3 [&>span]:text-accent";
@@ -36,7 +36,7 @@ function offerAgain(image: HTMLImageElement, words: ItemWords): void {
 }
 
 /** Enhance only the permitted, sanitised body already returned by the site API, or a post's own pictures (children). */
-export function ArticleBody({ html = "", late = false, children, words }: { html?: string; late?: boolean; children?: ReactNode; words: ItemWords }) {
+export function ArticleBody({ html = "", late = false, children, words }: { html?: string; late?: boolean; children?: ReactNode; words: CardWords }) {
   const root = useRef<HTMLDivElement>(null);
   const [pictures, setPictures] = useState<Picture[]>([]);
   const [index, setIndex] = useState<number | null>(null);

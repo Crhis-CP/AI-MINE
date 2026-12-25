@@ -6,7 +6,7 @@ import weekly from "@amp/industry/brand/nameplates/weekly.svg?url&no-inline";
 import monthly from "@amp/industry/brand/nameplates/monthly.svg?url&no-inline";
 import archive from "@amp/industry/brand/nameplates/archive.svg?url&no-inline";
 import viewBoxes from "@amp/industry/brand/nameplates/index.json";
-import { useLocale } from "../i18n/index.ts";
+import type { Locale } from "../i18n/locale.ts";
 
 const NAMEPLATES = {
   daily: { url: daily, viewBox: viewBoxes.daily },
@@ -55,9 +55,8 @@ const ENGLISH: Record<keyof typeof NAMEPLATES, { words: Array<{ text: string; ac
   },
 };
 
-export function Nameplate({ which, className = "" }: { which: keyof typeof NAMEPLATES; className?: string }) {
-  const english = useLocale() === "en";
-  if (english) {
+export function Nameplate({ which, locale, className = "" }: { which: keyof typeof NAMEPLATES; locale: Locale; className?: string }) {
+  if (locale === "en") {
     const n = ENGLISH[which];
     return (
       <svg viewBox={n.viewBox} className={className} aria-hidden="true" focusable="false">

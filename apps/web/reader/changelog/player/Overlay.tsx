@@ -1,29 +1,49 @@
-// The words of the film's current scene (TASK-0367): HTML over the canvas, in the reader's language, placed with the
+// The words of the film's current scene: HTML over the canvas, in the reader's language, placed with the
 // scene's own layout functions and moved by the scene as it plays (data-k). Hidden from screen readers: they get the
 // storyboard on the page, which carries the same scenes, figures and links.
 import { type CSSProperties, Fragment } from "react";
-import { IntentLink as Link } from "../../lists/IntentLink.tsx";
-import { useLocale, useTr } from "../../i18n/index.ts";
-import { countryName, usePriceWords } from "../blocks/format.ts";
+import { fill, type Locale, localizedPath } from "../../i18n/locale.ts";
+import { countryName } from "../../lib/countries.ts";
+import { Link } from "../../parts/link.tsx";
+import { priceWord } from "../blocks/format.ts";
 import type { FilmData } from "../blocks/types.ts";
 import { columns, countArea, feedRows, frame, trendBox } from "./scenes.ts";
 import type { Scene, Script } from "./types.ts";
+import type { FilmWords } from "./words.ts";
 
 const at = (x: number, y: number, w?: number): CSSProperties => ({ left: x, top: y, width: w });
 
-export function Overlay({ script, scene, data, w, h, onLeave }: { script: Script; scene: Scene; data: FilmData; w: number; h: number; onLeave: () => void }) {
-  const tr = useTr();
-  const say = usePriceWords();
-  const english = useLocale() === "en";
+export function Overlay({
+  script,
+  scene,
+  data,
+  w,
+  h,
+  locale,
+  words,
+  onLeave,
+}: {
+  script: Script;
+  scene: Scene;
+  data: FilmData;
+  w: number;
+  h: number;
+  locale: Locale;
+  words: FilmWords;
+  onLeave: () => void;
+}) {
+  const say = (text: string) => priceWord(text, locale);
   const { m } = frame(w, h);
+  /** In the margin under the scene. */
+  const foot = Math.max(2, (m - 20) / 2);
   const heading = (
     <p className="pl-heading" style={at(m, m, w - 2 * m)}>
-      {tr(scene.heading)}
+      {scene.heading[locale]}
     </p>
   );
   const sketch = (
-    <span data-k="sketch" className="pl-tag" style={at(w - m - 80, m + 4)}>
-      {tr("示意图")}
+    <span data-k="sketch" className="pl-tag" style={{ left: m, bottom: foot }}>
+      {words.sketch}
     </span>
   );
   switch (scene.kind) {
@@ -31,10 +51,10 @@ export function Overlay({ script, scene, data, w, h, onLeave }: { script: Script
       return (
         <div className="pl-center">
           <p data-k="kicker" className="pl-kicker">
-            {tr(scene.heading)}
+            {scene.heading[locale]}
           </p>
           <p data-k="title" className="pl-title">
-            {tr(script.title)}
+            {script.title[locale]}
           </p>
         </div>
       );
@@ -47,7 +67,7 @@ export function Overlay({ script, scene, data, w, h, onLeave }: { script: Script
           <div className="pl-tabs" style={at(rows[0]!.x, rows[0]!.y - 40)}>
             {lists.map((c, i) => (
               <span key={c.code} data-t={`tab-${i}`} data-on={i === 0} className="pl-tab">
-                {countryName(c.code) ? tr(countryName(c.code)!) : c.code}
+                {countryName(c.code, locale)}
               </span>
             ))}
           </div>
@@ -60,10 +80,10 @@ export function Overlay({ script, scene, data, w, h, onLeave }: { script: Script
                 style={{ ...at(rows[i]!.x + 18, rows[i]!.y, rows[i]!.w - 30), height: rows[i]!.h }}
               >
                 {item.removed ? (
-                  <span className="pl-row-title">{tr("（该条已撤下）")}</span>
+                  <span className="pl-row-title">{words.withdrawn}</span>
                 ) : (
                   <>
-                    <span className="pl-row-title">{(english && item.titleEn) || item.title}</span>
+                    <span className="pl-row-title">{(locale === "en" && item.titleEn) || item.title}</span>
                     <span className="pl-row-source">{item.source}</span>
                   </>
                 )}
@@ -92,8 +112,8 @@ export function Overlay({ script, scene, data, w, h, onLeave }: { script: Script
             </Fragment>
           ))}
           {metals.length > 0 && (
-            <p className="pl-note" style={at(m, h - m + 4, w - 2 * m)}>
-              {tr("官方公布的每一期价格，不补数、不估算")}
+            <p className="pl-note" style={{ left: m, bottom: foot, width: w - 2 * m }}>
+              {words.official}
             </p>
           )}
           {!metals.length && sketch}
@@ -112,13 +132,11 @@ export function Overlay({ script, scene, data, w, h, onLeave }: { script: Script
                   0
                 </b>
               ) : (
-                <b className="pl-count-none">{tr("热点榜")}</b>
+                <b className="pl-count-none">{words.hot}</b>
               )}
             </p>
             <p data-k="rule" className="pl-rule">
-              {data.hot
-                ? tr("热点榜上排在前面的 {n} 件 · 最近 {hours} 小时 · 至少两家独立来源报道", { n: data.hot.count, hours: data.hot.windowHours })
-                : tr("最近 {hours} 小时内被至少两家独立来源报道的矿业事件，按热度排列。", { hours: 72 })}
+              {data.hot ? fill(words.topRule, { count: data.hot.count, hours: data.hot.windowHours }) : fill(words.hotRule, { hours: 72 })}
             </p>
           </div>
           {!data.hot && sketch}
@@ -132,17 +150,17 @@ export function Overlay({ script, scene, data, w, h, onLeave }: { script: Script
           {heading}
           <div data-k="labels" className="pl-layer">
             <span className="pl-label" style={at(left.x + 12, left.y - 22)}>
-              {tr("解读")}
+              {words.reading}
             </span>
             <span className="pl-label" style={at(right.x + 12, right.y - 22)}>
-              {tr("原文")}
+              {words.original}
             </span>
           </div>
-          <span data-k="revise" className="pl-tag" style={at(right.x + right.w - 120, right.y + right.h + 4)}>
-            {tr("修订痕迹")}
+          <span data-k="revise" className="pl-tag" style={{ right: m, bottom: foot }}>
+            {words.revisions}
           </span>
-          <span className="pl-tag pl-tag-still" style={at(w - m - 80, m + 4)}>
-            {tr("示意图")}
+          <span className="pl-tag pl-tag-still" style={{ left: m, bottom: foot }}>
+            {words.sketch}
           </span>
         </>
       );
@@ -151,13 +169,13 @@ export function Overlay({ script, scene, data, w, h, onLeave }: { script: Script
       return (
         <div className="pl-center">
           <div data-k="links" className="pl-links">
-            <p className="pl-kicker">{tr(scene.heading)}</p>
-            <nav aria-label={tr(scene.heading)} className="pl-link-row">
+            <p className="pl-kicker">{scene.heading[locale]}</p>
+            <nav aria-label={scene.heading[locale]} className="pl-link-row">
               {script.scenes
                 .filter((one) => one.to)
                 .map((one) => (
-                  <Link key={one.heading} to={one.to!} className="pl-link" onClick={onLeave}>
-                    {tr(one.heading)}
+                  <Link key={one.kind} to={localizedPath(one.to!, locale)} className="pl-link" onClick={onLeave}>
+                    {one.heading[locale]}
                   </Link>
                 ))}
             </nav>

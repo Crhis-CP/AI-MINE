@@ -6,8 +6,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dotsUrl from "@amp/industry/brand/world-dots.svg?url&no-inline";
 import frame from "@amp/industry/brand/world-dots.json";
 import { WORLD_POINTS as POINTS } from "../../shared/world-points.ts";
-import { useRegionName } from "../feed/filters.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
+import { placeNamer } from "../lib/countries.ts";
 import { useSeen } from "../lib/seen.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
@@ -55,7 +55,7 @@ function Dot({ r, grows }: { r: number; grows: boolean }) {
  */
 function Picture({ countries, selected, pathOf }: { countries: readonly Country[]; selected: string | null; pathOf: ((code: string) => string) | null }) {
   const { words, locale } = useHomeView();
-  const nameOf = useRegionName(locale);
+  const nameOf = placeNamer(locale);
   const seen = useSeen<HTMLDivElement>();
   const [pointed, setPointed] = useState<string | null>(null);
   // Every country the map has shown so far: one without news in another period shrinks to nothing where it is.
@@ -141,7 +141,7 @@ function Picture({ countries, selected, pathOf }: { countries: readonly Country[
  */
 function Name({ country, r }: { country: Country; r: number }) {
   const { locale } = useHomeView();
-  const nameOf = useRegionName(locale);
+  const nameOf = placeNamer(locale);
   const [x, y] = project(country.code);
   const side = x > frame.width * 0.7 ? -1 : 1;
   return (
@@ -172,7 +172,7 @@ const GRID = "mt-2 grid grid-cols-2 gap-x-5";
 /** The countries a finger chooses from, the most news first. */
 function Countries({ countries, pathOf }: { countries: readonly Country[]; pathOf: (code: string) => string }) {
   const { words, locale } = useHomeView();
-  const nameOf = useRegionName(locale);
+  const nameOf = placeNamer(locale);
   const ranked = [...countries].sort((a, b) => b.count - a.count);
   const { list, shown, more } = useMore<HTMLUListElement>({ name: "countries", total: ranked.length, first: FIRST, say: words.moreCountries });
   return (
@@ -215,7 +215,7 @@ const CountriesPending = () => (
 /** `selected`: the country the page is narrowed to; `local`: whether a country to follow can be chosen here. */
 export function Places({ selected, local }: { selected: string | null; local: boolean }) {
   const { words, locale, to } = useHomeView();
-  const nameOf = useRegionName(locale);
+  const nameOf = placeNamer(locale);
   const [period, setPeriod] = useEntryState<Period>("period", "7d");
   const { value: map, waiting, failed, busy, again } = useRead(`map|${period}`, () => readMap(period));
   const mouse = useMouse();

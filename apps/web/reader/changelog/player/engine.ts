@@ -1,4 +1,4 @@
-// The film player's engine (TASK-0367), loaded only when a reader presses play. One WebGL canvas drawn with Three.js in
+// The film player's engine, loaded only when a reader presses play. One WebGL canvas drawn with Three.js in
 // CSS pixels (an orthographic camera, y down as on the page), so the HTML words laid over it line up with what is drawn.
 // It plays the script's scenes in turn from one clock: pausing stops the clock and the drawing, a hidden tab or a canvas
 // scrolled away pauses it too, and closing frees every geometry, material and the WebGL context itself.
@@ -260,11 +260,6 @@ export class Engine {
   toggle() {
     if (this.wanted) this.pause();
     else this.play();
-  }
-
-  replay() {
-    this.elapsed = 0;
-    this.play();
   }
 
   dispose() {

@@ -57,6 +57,10 @@ export function initial(name: string): string {
   return Array.from(name.trim())[0]?.toUpperCase() ?? "";
 }
 
+/** The letter of a company without a mark: the directory's belongs to its Chinese name, an English name has its own first one. */
+export const letterOf = ({ name, label, brand }: Pick<Topic, "name" | "label" | "brand">): string =>
+  label === name ? brand?.monogram || initial(name) : initial(label);
+
 /** A bar's length in percent of the track: in proportion to the busiest, never too short to be seen; nothing for none. */
 export function barWidth(recent: number, most: number): number {
   if (most <= 0 || recent <= 0) return 0;
@@ -97,5 +101,3 @@ export function halves<T>(rows: readonly T[]): [T[], T[]] {
   const first = Math.ceil(rows.length / 2);
   return [rows.slice(0, first), rows.slice(first)];
 }
-
-export const count = (value: number) => value.toLocaleString("en-US");

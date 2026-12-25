@@ -4,8 +4,10 @@ import type { LawListed, LawRuleState, LawStep } from "@amp/contracts/http/laws"
 import { addDays } from "@amp/contracts/time";
 import { type CSSProperties, memo, type ReactNode, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
+import { jumpTo } from "../lib/scroll.ts";
 import { Banner } from "../parts/banner.tsx";
 import { DayPicker } from "../parts/day-picker.tsx";
+import { Facts } from "../parts/facts.tsx";
 import { IntentLink } from "../parts/link.tsx";
 import { useMore } from "../parts/more.tsx";
 import { nearestIn, useScrub } from "../parts/scrub.tsx";
@@ -13,9 +15,8 @@ import { Section } from "../parts/section.tsx";
 import { lawPath, ruleAnchor } from "./address.ts";
 import { Axis } from "./axis.tsx";
 import { Row, useOpenRows } from "./blocks.tsx";
-import { jumpTo } from "./frame.tsx";
 import { axisPlaces, dollars, generalDocuments, lapsedOn, localOn, placeOn, projectsOf, type RuleOn, type RuleSet, ruleOn, standingOn } from "./model.ts";
-import { Announced, Aside, DocumentLink, DocumentNames, Facts, INLINE_LINK, Lapsed, PageTitle, Quote, Wording } from "./parts.tsx";
+import { Announced, Aside, DocumentLink, DocumentNames, INLINE_LINK, Lapsed, PageTitle, Quote, Wording } from "./parts.tsx";
 import { useLawView } from "./view.tsx";
 
 /** The page's anchors; a group of rules has its own, for the phone's list of what is on the page. */

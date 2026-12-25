@@ -1,43 +1,33 @@
-import { SITE } from "@amp/industry/site";
-import { useTr } from "../i18n/index.ts";
-import { pageMeta } from "../lib/seo.ts";
-import { prepareCopy } from "../copy/site-copy.ts";
-import copy from "@amp/industry/pages/terms.md?raw";
-import { CopyPage, LegalFooterLinks } from "../copy/CopyPage.tsx";
+import { useLocation } from "react-router";
+import source from "@amp/industry/pages/terms.md?raw";
+import { CopyPage } from "../copy/CopyPage.tsx";
+import { readStatement } from "../copy/markdown.ts";
+import { copyWords } from "../copy/words.ts";
+import { localeOf } from "../i18n/locale.ts";
+import { pageMeta, siteAddress } from "../lib/meta.ts";
+import type { Route } from "./+types/terms";
 
-const TERMS = prepareCopy(copy);
+const TERMS = readStatement(source, siteAddress());
 
 /** Shared caches may keep this page for five minutes. */
 export function headers() {
   return { "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600" };
 }
 
-export function meta() {
-  return pageMeta({
-    title: "使用规则",
-    description: `本站网站、RSS、公开 API 与 MCP 的使用规则。`,
-    descriptionEn: "Rules for using the AI-MINE website, RSS feeds, public API and MCP.",
-    path: "/terms",
-    image: "/og/pages/terms.png",
-  });
+export function meta({ location }: Route.MetaArgs) {
+  const locale = localeOf(location.pathname);
+  return pageMeta({ base: siteAddress(), locale, ...copyWords(locale).terms, path: "/terms", image: "/og/pages/terms.png" });
 }
 
 export default function TermsPage() {
-  const tr = useTr();
+  const words = copyWords(localeOf(useLocation().pathname));
   return (
     <CopyPage
-      doc={TERMS.doc}
-      rendered={TERMS.rendered}
-      eyebrow={SITE.name}
-      footer={
-        <LegalFooterLinks
-          links={[
-            { to: "/privacy", label: tr("隐私说明") },
-            { to: "/agent", label: tr("Agent 接入页") },
-          ]}
-          note={`${tr("使用规则")} ${TERMS.doc.meta["版本"] ?? ""} · ${TERMS.doc.meta["修订日期"] ?? ""}`}
-        />
-      }
+      doc={TERMS}
+      links={[
+        { to: "/privacy", label: words.privacy.title },
+        { to: "/agent", label: words.agentPage },
+      ]}
     />
   );
 }

@@ -9,7 +9,7 @@ import { DayList } from "../feed/days.tsx";
 import { categoryOf, FeedBar } from "../feed/filters.tsx";
 import type { GroupFilters } from "../feed/groups.tsx";
 import type { Locale } from "../i18n/locale.ts";
-import { tagLabel } from "../item/words.ts";
+import { tagLabel } from "../item/card-words.ts";
 import { useAsked } from "../lib/asked.ts";
 import { glide } from "../lib/motion.ts";
 import { isHydrated } from "../lib/restore.ts";

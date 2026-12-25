@@ -21,8 +21,8 @@ const topic = {
   basis: "all",
   brand: { src: null, monogram: "合", raster: false },
 };
-function render(route: typeof detail, data: unknown) {
-  const router = createMemoryRouter([{ id: "page", path: "*", element: createElement(route.default) }], {
+function render(route: typeof detail, { data }: { data: unknown }) {
+  const router = createMemoryRouter([{ id: "page", path: "*", element: createElement(route.default, { loaderData: data }) }], {
     initialEntries: ["/topics/fixture"],
     hydrationData: { loaderData: { page: data } },
   });
@@ -38,17 +38,18 @@ test("a topic page draws its text mark without asking for an image", async (t) =
     assert.equal(init?.method ?? "GET", "GET");
     const pathname = new URL(String(input)).pathname;
     if (pathname === "/api/site/topics/fixture") return Response.json({ topic: { ...topic, related: [] }, items: [], page: 1, pageCount: 1 });
-    assert.equal(pathname, "/api/site/pool");
+    assert.equal(pathname, "/api/v3/feed");
     return Response.json({
-      filters: { channel: "all", category: null, tag: null, q: null, tab: "time" },
-      items: [],
+      content_version: "1",
+      generated_at: "2026-10-25T00:00:00Z",
+      cards: [],
       page: 1,
-      pageCount: 1,
-      total: 1,
-      todayCount: 0,
-      freshness: "2026-10-25T00:00:00Z",
-      generatedAt: "2026-10-25T00:00:00Z",
+      page_count: 1,
+      total: 0,
+      today_count: 0,
+      report_total: 0,
       facets: { sources: [], minerals: [] },
+      freshness: "2026-10-25T00:00:00Z",
     });
   });
   const request = new Request("https://reader.invalid/topics/fixture");

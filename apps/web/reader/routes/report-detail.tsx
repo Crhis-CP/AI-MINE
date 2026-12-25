@@ -1,13 +1,15 @@
+// One issue of 日报, 周报 or 月报 at its own address.
+import type { ReportDetail, ReportKind, ReportNavigationEntry } from "@amp/contracts/site";
 import { SITE, withSubject } from "@amp/industry/site";
-import { data, useLoaderData } from "react-router";
-import type { Route } from "./+types/report-detail";
-import type { ReportDetail, ReportNavigationEntry, ReportKind } from "@amp/contracts/site";
-import { apiGet, loadOr404, readerPageHeaders } from "../../shared/api.server.ts";
-import { pageMeta, titled } from "../lib/seo.ts";
+import { data } from "react-router";
+import { loadOr404, readerPageHeaders } from "../../shared/api.server.ts";
 import { beijingDate } from "../../shared/format.ts";
-import { ReportLayout } from "../report/ReportLayout.tsx";
-import { ReportPaper } from "../report/ReportPaper.tsx";
-import { KIND_LABEL, kindFromPath } from "../lib/report-format.ts";
+import { localeOf } from "../i18n/locale.ts";
+import { pageMeta, siteAddress, titled } from "../lib/meta.ts";
+import { kindFromPath } from "../report/dates.ts";
+import { Issue } from "../report/paper.tsx";
+import { KIND_LABEL, reportWords } from "../report/words.ts";
+import type { Route } from "./+types/report-detail";
 
 const PATTERN: Record<ReportKind, RegExp> = {
   daily: /^\d{4}-\d{2}-\d{2}$/,
@@ -15,25 +17,25 @@ const PATTERN: Record<ReportKind, RegExp> = {
   monthly: /^\d{4}-\d{2}$/,
 };
 
-export async function loader({ request, params }: Route.LoaderArgs) {
+export async function loader({ request, params: { key } }: Route.LoaderArgs) {
   const kind = kindFromPath(new URL(request.url).pathname);
-  const key = params.key ?? "";
   if (!PATTERN[kind].test(key)) throw data({ message: "not_found" }, { status: 404 });
-  const [report, { items: index }] = await Promise.all([
-    loadOr404<ReportDetail>(`/api/site/reports/${kind}/${key}`, { signal: request.signal }),
-    apiGet<{ items: ReportNavigationEntry[] }>(`/api/site/reports/${kind}/navigation/${key}`, { signal: request.signal }),
-  ]);
-  return { report, index, today: beijingDate(Date.now()) };
+  const read = <T,>(path: string) => loadOr404<T>(`/api/site/reports/${kind}/${path}`, { signal: request.signal });
+  const [report, { items: index }] = await Promise.all([read<ReportDetail>(key), read<{ items: ReportNavigationEntry[] }>(`navigation/${key}`)]);
+  return { report, index, today: beijingDate(Date.now()), base: siteAddress() };
 }
 
-export function meta({ loaderData }: Route.MetaArgs) {
-  if (!loaderData) return [{ title: titled("报告不存在") }, { name: "robots", content: "noindex" }];
-  const r = loaderData.report;
+export function meta({ loaderData, location }: Route.MetaArgs) {
+  const locale = localeOf(location.pathname);
+  if (!loaderData) return [{ title: titled(reportWords(locale).missing) }, { name: "robots", content: "noindex" }];
+  const { base, report } = loaderData;
   return pageMeta({
-    title: r.kind === "daily" ? `${withSubject("日报")} ${r.key}` : r.title.replace(`${SITE.name} `, `${SITE.subject} `),
-    description: r.lead?.leadParagraph ?? r.overview?.slice(0, 150) ?? `${SITE.name} ${r.key} 的${withSubject(KIND_LABEL[r.kind])}。`,
-    path: `/${r.kind}/${r.key}`,
-    image: `/og/reports/${r.kind}/${r.key}.png`,
+    base,
+    locale,
+    title: report.kind === "daily" ? `${reportWords(locale).name.daily} ${report.key}` : report.title.replace(`${SITE.name} `, `${SITE.subject} `),
+    description: report.lead?.leadParagraph ?? report.overview?.slice(0, 150) ?? `${SITE.name} ${report.key} 的${withSubject(KIND_LABEL[report.kind])}。`,
+    path: `/${report.kind}/${report.key}`,
+    image: `/og/reports/${report.kind}/${report.key}.png`,
     type: "article",
   });
 }
@@ -43,11 +45,6 @@ export function headers() {
   return readerPageHeaders();
 }
 
-export default function ReportDetailPage() {
-  const { report, index, today } = useLoaderData<typeof loader>();
-  return (
-    <ReportLayout kind={report.kind} index={index} current={report.key} today={today}>
-      <ReportPaper report={report} index={index} />
-    </ReportLayout>
-  );
+export default function ReportDetailPage({ loaderData }: Route.ComponentProps) {
+  return <Issue {...loaderData} opened />;
 }

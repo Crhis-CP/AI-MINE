@@ -11,3 +11,12 @@ export function countryName(place: string, locale: Locale): string {
   if (!row) return place;
   return locale === "en" ? (SHORT_EN[row.id] ?? row.name_en) : row.name_zh;
 }
+
+export type Place = { code: string; label: string; kind?: string };
+/** Names places in the page's language; one the site has no name for keeps the one it came with. */
+export function placeNamer(locale: Locale): (place: Place) => string {
+  return ({ code, label }) => {
+    const name = countryName(code, locale);
+    return name === code ? label : name;
+  };
+}

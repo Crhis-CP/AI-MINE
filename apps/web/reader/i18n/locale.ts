@@ -42,6 +42,7 @@ const WORDS = {
     offline: "断网了，这一页还能接着看",
     offlinePressed: "断网了，连上网才打得开",
     home: "回到首页",
+    browseAll: "浏览全部动态",
     license: "互联网新闻信息服务许可证：",
     // The shell (TASK-0793), the old shell's words.
     homeLabel: "首页",
@@ -92,6 +93,7 @@ const WORDS = {
     offline: "You are offline. This page still works",
     offlinePressed: "You are offline. It will open once you are back online",
     home: "Back to home",
+    browseAll: "Browse all news",
     license: "Internet news information service licence: ",
     homeLabel: "Home",
     mainNav: "Main navigation",
@@ -139,7 +141,7 @@ export function wordsFor(locale: Locale): Words {
 }
 
 /** Section names by address. */
-const NAV: Record<Locale, Record<string, string>> = {
+const NAV = {
   zh: {
     "/": "资讯",
     "/daily": "日报",
@@ -166,10 +168,12 @@ const NAV: Record<Locale, Record<string, string>> = {
     "/feedback": "Feedback",
     "/more": "Settings",
   },
-};
+} as const satisfies Record<Locale, Record<string, string>>;
+/** A page that has a name of its own in the navigation. */
+export type Section = keyof (typeof NAV)[Locale];
 
 export function navLabel(to: string, locale: Locale): string {
-  return NAV[locale][to] ?? to;
+  return (NAV[locale] as Record<string, string>)[to] ?? to;
 }
 
 /** The names that are too long for a fifth of a phone's width (the old shell's `tabs`). */

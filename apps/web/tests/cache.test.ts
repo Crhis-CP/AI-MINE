@@ -703,7 +703,7 @@ const api = createServer((req, res) => {
       }),
     );
   }
-  if (url.pathname === "/api/site/hot") return res.end(JSON.stringify({ entries: [] }));
+  if (url.pathname === "/api/site/hot") return res.end(JSON.stringify({ computedAt: null, windowHours: 72, entries: [] }));
   if (url.pathname === "/api/site/echo-routing") return res.end(JSON.stringify({ target: "public", path: req.url }));
   if (url.pathname === "/api/site/echo-client") return res.end(JSON.stringify({ forwarded: req.headers["x-forwarded-for"], real: req.headers["x-real-ip"] }));
   if (url.pathname === "/api/site/items/long-lived") return res.end(JSON.stringify({ ...footerItem, id: "long-lived", title: "t" }));
@@ -1503,9 +1503,9 @@ test("the laws' reports, a law's versions: what each holds, in both languages; a
       .replace(/<[^>]+>/g, "\n");
   };
   try {
-    assert.match(await said("/policies/reports?kind=weekly"), /法规政策动态[\s\S]*【合成预览】法规周报[\s\S]*所有条目、时间与覆盖数均为样例，不是真实汇总/);
+    assert.match(await said("/policies/reports?kind=weekly"), /法规周报与月报[\s\S]*【合成预览】法规周报[\s\S]*所有条目、时间与覆盖数均为样例，不是真实汇总/);
     const report = await said("/policies/reports/report-fixture");
-    assert.match(report, /覆盖期间：2026-10-05 至 2026-10-11（北京时间）/);
+    assert.match(report, /覆盖期间：2026年10月5日至10月11日（北京时间）/);
     assert.match(report, /【合成预览】融资信息报告规则/);
     assert.match(report, /本期已发现但尚未完成解读的重要文件/);
     assert.doesNotMatch(report, /本期来源检查说明|完整回执|不完整回执/);
@@ -1513,9 +1513,9 @@ test("the laws' reports, a law's versions: what each holds, in both languages; a
     const english = await said("/en/policies/reports/report-fixture");
     assert.match(english, /【合成预览】融资信息报告规则/);
     assert.doesNotMatch(english, /revision|edition/i);
-    assert.doesNotMatch(english, /覆盖期间|出刊|份文书|来源发布/, "the page's own words are English");
+    assert.doesNotMatch(english, /覆盖期间|出刊|份文件|来源发布/, "the page's own words are English");
     const versions = await said("/policies/policy-complete-fixture/history");
-    assert.match(versions, /法规版本记录[\s\S]*合成正式版本一[\s\S]*SYN-2026-1[\s\S]*当前可读版本/);
+    assert.match(versions, /法规版本记录[\s\S]*合成正式版本一[\s\S]*当前可读版本[\s\S]*SYN-2026-1/);
     policyMode = "error";
     for (const path of ["/policies/reports?kind=weekly", "/policies/reports/report-fixture", "/policies/policy-complete-fixture/history"]) {
       const failed = await fetch(`${origin}${path}`);

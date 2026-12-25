@@ -7,7 +7,7 @@ import { CATEGORY_KEYS } from "@amp/contracts/taxonomy";
 import { hrefWith, withoutFilters } from "../feed/address.ts";
 import { CountryOptions, categoryOf, usePlaceName } from "../feed/filters.tsx";
 import { fill } from "../i18n/locale.ts";
-import { tagLabel } from "../item/words.ts";
+import { tagLabel } from "../item/card-words.ts";
 import { useAsked } from "../lib/asked.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { toFilters } from "../parts/filters.tsx";

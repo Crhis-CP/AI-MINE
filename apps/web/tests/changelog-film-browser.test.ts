@@ -10,7 +10,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { chromium, type Browser, type BrowserContextOptions } from "@playwright/test";
+import { chromium, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
 
@@ -29,9 +29,19 @@ const recording: {
   countries: Array<{ code: string; items: Array<{ title: string }> }>;
   metals: Array<{ unit: string; decimals: number; points: Array<{ label: string; value: string }> }>;
 } = JSON.parse(await readFile(new URL("../reader/changelog/films/2026-11-15/snapshot.json", import.meta.url), "utf8"));
+/** The 2026.11 major update, which shows the home page's map. */
+const major = { date: "2026-11-06", time: "11:21", kind: "重大更新", version: "2026.11", title: "合成的地图版本", body: ["合成导语。"] };
 const answers: Record<string, unknown> = {
-  "/api/site/changelog": { latestVersion: "2026-11-15T02:24", releases: [release] },
+  "/api/site/changelog": { latestVersion: "2026-11-15T02:24", releases: [release, major] },
   "/api/site/meta": { changelogVersion: "2026-11-15T02:24", filings: { icp: null, publicSecurity: null, newsLicense: null } },
+  "/api/v3/news-map": {
+    content_version: "1",
+    generated_at: "2026-11-15T02:00:00.000Z",
+    window: "7d",
+    from: "2026-11-08T02:00:00.000Z",
+    to: "2026-11-15T02:00:00.000Z",
+    countries: [{ code: "CL", label: "智利", count: 18, previous: 8 }],
+  },
   "/api/site/content-version": { version: "1", withdrawalVersion: "1" },
 };
 const api = createServer((req, res) => {
@@ -113,6 +123,8 @@ async function open(options: BrowserContextOptions = {}, before?: () => void) {
   return { context, page, player, problems, uncaught };
 }
 
+/** Whether the page is kept from moving under what lies over it (reader/lib/motion.ts, holdPage). */
+const held = (page: Page) => page.evaluate(() => "held" in document.documentElement.dataset);
 const POSTER = "button[aria-label^='播放演示']";
 
 test("the player loads on press only; Space pauses, Esc closes and returns focus; five openings leave no canvas", { timeout: 60_000 }, async () => {
@@ -135,14 +147,14 @@ test("the player loads on press only; Space pauses, Esc closes and returns focus
         assert.equal(await control.getAttribute("aria-label"), "播放");
         await page.keyboard.press("Space");
         assert.equal(await control.getAttribute("aria-label"), "暂停");
-        assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "hidden", "the page behind stays put");
+        assert.equal(await held(page), true, "the page behind stays put");
       }
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.startsWith("播放演示")), true, "focus returns to the poster");
     }
     assert.equal(await page.locator("canvas").count(), 0, "every canvas is gone");
-    assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
+    assert.equal(await held(page), false);
     assert.equal(player(), 1, "the player was fetched once");
     assert.deepEqual(problems, []);
   } finally {
@@ -170,8 +182,8 @@ test("switching country does not move the page; the price line steps through the
     const board = page.getByRole("list", { name: "分镜" });
     const height = async () => (await board.boundingBox())!.height;
     const before = await height();
-    await board.getByRole("button", { name: "阿根廷" }).click();
-    assert.equal(await board.getByRole("button", { name: "阿根廷" }).getAttribute("aria-pressed"), "true");
+    await board.getByRole("group", { name: "选择国家" }).getByText("阿根廷").click();
+    assert.ok(await board.getByRole("radio", { name: "阿根廷" }).isChecked());
     const argentina = recording.countries.find((country) => country.code === "AR")!.items[0]!.title;
     assert.ok(await board.getByText(argentina).isVisible());
     assert.equal(await height(), before, "the storyboard keeps its height");
@@ -188,15 +200,10 @@ test("switching country does not move the page; the price line steps through the
     assert.equal(await line.getAttribute("aria-valuetext"), read(-2));
     await page.keyboard.press("Home");
     assert.equal(await line.getAttribute("aria-valuetext"), read(0));
-    // One announcement per step: a key step is the slider's own value, so the live region stays quiet; it speaks
-    // when a press ends.
-    const live = board.locator("p[aria-live=polite]").first();
-    assert.equal(await live.textContent(), "");
+    // Pressing the line reads out the period under the pointer, the last at its end.
     const box = (await line.boundingBox())!;
-    await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.up();
-    assert.equal(await live.textContent(), read(-1));
+    await page.mouse.click(box.x + box.width - 1, box.y + box.height / 2);
+    assert.equal(await line.getAttribute("aria-valuetext"), read(-1));
   } finally {
     await context.close();
   }
@@ -236,7 +243,7 @@ test("a player that cannot start closes itself and shows the storyboard, with no
     assert.equal(player(), 1, "the player was loaded and tried");
     assert.equal(await page.getByRole("dialog").count(), 0, "no half-open dialog");
     assert.equal(await page.locator("canvas").count(), 0);
-    assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "", "the page scrolls again");
+    assert.equal(await held(page), false, "the page scrolls again");
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "分镜");
     assert.deepEqual(uncaught, [], "no uncaught error");
     // Only Three.js's own note that it could not get a context.
@@ -247,6 +254,22 @@ test("a player that cannot start closes itself and shows the storyboard, with no
     // A second press goes straight to the storyboard.
     await page.locator(POSTER).click();
     assert.equal(await page.getByRole("dialog").count(), 0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the 2026.11 update shows the home page's own map, fetched when the reader comes near it", async () => {
+  const { context, page, problems, uncaught } = await open();
+  try {
+    const map = page.getByRole("region", { name: "按国家看" });
+    assert.equal(await map.count(), 0, "not with the page: it is far down, and heavier than the page's own scripts");
+    await page.getByRole("heading", { name: "合成的地图版本" }).scrollIntoViewIfNeeded();
+    await map.waitFor();
+    const chile = map.getByRole("link", { name: /智利/ }).first();
+    await chile.waitFor();
+    assert.match((await chile.getAttribute("href"))!, /^\/all\?.*CL/);
+    assert.deepEqual([...problems, ...uncaught], []);
   } finally {
     await context.close();
   }

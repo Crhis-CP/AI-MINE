@@ -299,15 +299,6 @@ export function useAppearanceSync() {
   }, [theme]);
 }
 
-/** Drawings update after the page has applied its actual theme or font. */
-export function watchAppearance(onChange: (change: "theme" | "font") => void): () => void {
-  const observer = new MutationObserver((records) => {
-    for (const change of new Set(records.map((r) => (r.attributeName === "data-font" ? "font" : "theme")))) onChange(change);
-  });
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-font"] });
-  return () => observer.disconnect();
-}
-
 /** Set local appearance before the first paint, including legacy quoted theme values. */
 /**
  * Runs before the page's own code: sets font, reading face and theme from storage, and until a theme button has

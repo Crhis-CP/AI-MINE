@@ -10,7 +10,7 @@ import { type GroupFilters, GroupSources } from "../feed/groups.tsx";
 import { PostMedia, QuotedPost } from "../feed/post.tsx";
 import { fill } from "../i18n/locale.ts";
 import type { QuotedText } from "../item/body.ts";
-import { Attribution } from "../item/parts.tsx";
+import { Attribution } from "../item/marks.tsx";
 import { PostAuthor } from "../item/post.tsx";
 import { spanLabel } from "../lib/dates.ts";
 import { outletName } from "../lib/outlet.ts";
@@ -20,7 +20,7 @@ import { IntentLink } from "../parts/link.tsx";
 import { Fold, OpenRow, ROW_CARD, ROWS } from "../parts/list.tsx";
 import { useMore } from "../parts/more.tsx";
 import { Brought } from "../parts/brought.tsx";
-import { Swap } from "../parts/motion.tsx";
+import { LoadingDots, Swap } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { SECTION } from "../story/sections.ts";
 import { ROW_LINK } from "./coming.tsx";
@@ -364,17 +364,6 @@ export function DayBlock({ title, note, room, ...rows }: { title: ReactNode; not
   );
 }
 
-/** Three dots that pulse in turn, in the current colour. */
-function LoadingDots() {
-  return (
-    <span aria-hidden="true" className="inline-flex items-center gap-1 text-accent">
-      {[0, 1, 2].map((i) => (
-        <span key={i} className="loading-dot inline-block size-[5px] rounded-full bg-current" style={{ animationDelay: `${i * 0.16}s` }} />
-      ))}
-    </span>
-  );
-}
-
 /** The foot of the list, always as tall: one button that loads what is older, says that it does, and tries again; or the end. */
 export function ListEnd({ picks: { cards, more, loading, failed, loadMore } }: { picks: Picks }) {
   const { words } = useHomeView();
@@ -397,7 +386,7 @@ export function ListEnd({ picks: { cards, more, loading, failed, loadMore } }: {
             <Swap id={state}>
               {state === "loading" ? (
                 <span className="inline-flex items-center gap-2.5 text-ink-3">
-                  <LoadingDots /> {words.loading}
+                  <LoadingDots className="text-accent" /> {words.loading}
                 </span>
               ) : state === "failed" ? (
                 words.retry

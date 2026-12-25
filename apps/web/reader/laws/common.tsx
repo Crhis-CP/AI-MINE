@@ -1,43 +1,15 @@
 // What the laws' three lists share (TASK-1071): how far each place has been looked through, and what stands where a list
 // could not be read.
 import type { V3LawChanges } from "@amp/contracts/http/laws";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { useEntryState } from "../lib/entry-state.ts";
-import { appear, TIME } from "../lib/motion.ts";
+import type { ReactNode } from "react";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
+import { Opens } from "../parts/opens.tsx";
 import { Retry } from "../parts/retry.tsx";
 import { Said } from "../parts/said.tsx";
-import { Collapse } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type LawFilters, type LawList, lawsPath } from "./address.ts";
 import { useLawView } from "./view.tsx";
-
-/** Something else has taken the place of what stood in `el`, which stepped back while it was awaited. */
-export function arrive(el: Element | null): void {
-  if (!el) return;
-  // Read first, so that a step back that had not begun yet is called off: a browser keeps it under the animation, and it
-  // would show after it.
-  void getComputedStyle(el).opacity;
-  appear(el, 0.5, TIME.move);
-}
-
-/** Something few readers look for, under its name; without scripts it stands there. */
-export function Opens({ name, label, className, children }: { name: string; label: string; className?: string; children: ReactNode }) {
-  const [open, setOpen] = useEntryState(name, false);
-  return (
-    <div className={className}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${TEXT_BUTTON} noscript:hidden`}>
-        {label} <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
-      </button>
-      <Collapse open={open}>{children}</Collapse>
-      <noscript>
-        <p className="text-[15px] font-semibold leading-[22px] text-ink-2">{label}</p>
-        {children}
-      </noscript>
-    </div>
-  );
-}
 
 /** The button for the rest of a card's rows, and the foot of the card it stands in. */
 export const MORE_IN_CARD = "!my-0 px-4";
@@ -60,21 +32,6 @@ export function ReportsLink({ className }: { className: string }) {
     <Link to={to("/policies/reports")} className={`${TEXT_BUTTON} shrink-0 ${className}`}>
       {words.reportsLink} <Icon name="chevronRight" size={16} />
     </Link>
-  );
-}
-
-/** A list the reader narrows: the old one stands, a step back, until the next is here. `id` tells one from another. */
-export function ListBody({ id, pending, className = "", children }: { id: string; pending: boolean; className?: string; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const last = useRef(id);
-  useLayoutEffect(() => {
-    if (last.current !== id) arrive(box.current);
-    last.current = id;
-  }, [id]);
-  return (
-    <div ref={box} data-waiting={pending} className={`waiting ${className}`}>
-      {children}
-    </div>
   );
 }
 

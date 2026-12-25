@@ -9,6 +9,7 @@ import { data, useLocation, useNavigate, useNavigationType, useSearchParams } fr
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { readerPageHeaders } from "../../shared/api.server.ts";
 import { markDegraded } from "../../shared/cache.server.ts";
+import { count } from "../../shared/format.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
@@ -23,12 +24,12 @@ import {
   ANCHORS,
   arrange,
   barWidth,
-  count,
   GROUPS,
   type Group,
   groupOf,
   halves,
   initial,
+  letterOf,
   matches,
   nameWidth,
   needle,
@@ -36,6 +37,7 @@ import {
   type Topic,
   tint,
 } from "../topics/directory.ts";
+import { Mark } from "../topics/mark.tsx";
 import { topicLabel } from "../topics/names.ts";
 import { type TopicsWords, topicsWords } from "../topics/words.ts";
 import type { Route } from "./+types/topics";
@@ -152,17 +154,10 @@ function Metal({ most, ...row }: RowProps & { most: number }) {
 /** A company or a project: its letter, its name and the count. */
 function Name(row: RowProps) {
   const { topic } = row;
-  // The directory's letter belongs to the Chinese name; an English name gets its own first letter.
-  const letter = topic.label === topic.name ? topic.brand?.monogram || initial(topic.name) : initial(topic.label);
   return (
     <li className="border-t border-line-soft">
       <Link {...linkOf(row)} className={LIT}>
-        <span
-          aria-hidden="true"
-          className="grid size-8 flex-none place-items-center overflow-hidden rounded-full bg-bg text-[15px] font-semibold leading-none text-accent"
-        >
-          {letter}
-        </span>
+        <Mark letter={letterOf(topic)} />
         <span aria-hidden="true" className="min-w-0 flex-1 truncate text-[17px] leading-[22px] text-ink">
           {topic.label}
         </span>

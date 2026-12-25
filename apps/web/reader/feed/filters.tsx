@@ -1,8 +1,8 @@
-// What the news lists are narrowed to (TASK-0906, TASK-1043). On a wide screen 全部动态 has its conditions in a panel at
-// its head (the home page's are its own, home/filters.tsx); on a phone both lists have them in the bar: what is chosen,
-// the sheet it is changed in, and the rest as chips. A choice applies as it is made. Addresses are Chinese site paths
-// until a link puts them in the page's language.
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+// What the news lists are narrowed to (TASK-0906, TASK-1043). On a wide screen 全部动态 and a topic's list have their
+// conditions in a panel over the list (the home page's are its own, home/filters.tsx); on a phone every list has them in
+// the bar: what is chosen, the sheet it is changed in, and the rest as chips. A choice applies as it is made. Addresses
+// are Chinese site paths until a link puts them in the page's language; `base` is the list's own.
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type NavigateOptions, useLocation, useNavigate, useNavigationType } from "react-router";
 import { MINING_CATEGORY_LABELS } from "@amp/industry/mining-taxonomy";
 import type { schemas as publicSchemas } from "@amp/contracts/http/public";
@@ -11,10 +11,10 @@ import { isValidDate } from "@amp/contracts/time";
 import type { z } from "zod";
 import { beijingDate } from "../../shared/format.ts";
 import { apiFetch } from "../../shared/http.ts";
-import { fill, type Locale, localizedPath, scopeLabel, wordsFor } from "../i18n/locale.ts";
+import { fill, type Locale, type Section, localizedPath, scopeLabel, wordsFor } from "../i18n/locale.ts";
 import { Link } from "../parts/link.tsx";
 import { Sheet } from "../parts/sheet.tsx";
-import { type Place, placeNamer, tagLabel } from "../item/words.ts";
+import { tagLabel } from "../item/card-words.ts";
 import { useAsked } from "../lib/asked.ts";
 import { dayLabel } from "../lib/dates.ts";
 import { track } from "../lib/motion.ts";
@@ -33,7 +33,7 @@ import { categoryName } from "./card.tsx";
 import { PillTabs } from "./ui.tsx";
 import type { FeedWords } from "./words.ts";
 
-type Choice = z.infer<typeof publicSchemas.PolicyJurisdictionList>[number];
+type Choice = z.infer<typeof publicSchemas.PolicyJurisdictionList>[number] & { name: Record<Locale, string> };
 type Facets = { sources: Array<{ id: string; name: string; count: number }>; minerals: string[] };
 type Patch = Record<string, string | null>;
 
@@ -54,9 +54,15 @@ function setCountries(next: Countries) {
   for (const changed of listeners) changed();
 }
 async function fetchChoices(): Promise<Choice[]> {
-  const [response, shapes] = await Promise.all([apiFetch("/api/site/jurisdictions", { baseUrl: window.location.origin }), siteShapes()]);
+  const [response, shapes, { placeNamer }] = await Promise.all([
+    apiFetch("/api/site/jurisdictions", { baseUrl: window.location.origin }),
+    siteShapes(),
+    // Every country and province by name, some 20 KB: what a page needs of it before this is in what the server read.
+    import("../lib/countries.ts"),
+  ]);
   if (!response.ok) throw new Error("jurisdictions unavailable");
-  return shapes.PolicyJurisdictionList.parse(await response.json());
+  const [zh, en] = [placeNamer("zh"), placeNamer("en")];
+  return shapes.PolicyJurisdictionList.parse(await response.json()).map((place) => ({ ...place, name: { zh: zh(place), en: en(place) } }));
 }
 let reading = false;
 function readCountries() {
@@ -89,22 +95,16 @@ export function useJurisdictionChoices(): Countries & { again: () => void } {
   return { ...read, again: readCountries };
 }
 
-/** Names places in the page's language. */
-export function useRegionName(locale: Locale): (place: Place) => string {
-  return useMemo(() => placeNamer(locale), [locale]);
-}
-
 /** What is under no country's name: all of it, or, in addresses kept from before, one part of it. */
 const OTHER = ["other", "unknown", "none"];
 
 /** What the place a list is narrowed to is called: `given` is what the server read, for as long as the browser has no list. */
 export function usePlaceName(code: string | null, given: string | null | undefined, words: FeedWords, locale: Locale): string | null {
   const { choices } = useJurisdictionChoices();
-  const nameOf = useRegionName(locale);
   if (!code) return null;
   if (OTHER.includes(code)) return words.otherPlace;
   const place = choices?.find((choice) => choice.code === code);
-  return place ? nameOf(place) : (given ?? words.country);
+  return place ? place.name[locale] : (given ?? words.country);
 }
 
 /**
@@ -113,14 +113,13 @@ export function usePlaceName(code: string | null, given: string | null | undefin
  */
 export function CountryOptions({ value, words, locale }: { value: string | null; words: FeedWords; locale: Locale }) {
   const { choices } = useJurisdictionChoices();
-  const nameOf = useRegionName(locale);
   const places = [...(choices ?? [])].sort((a, b) => b.news_count - a.news_count);
   const nations = places.filter((place) => place.kind === "country");
   const groups = [
     { key: "country", label: words.groupCountry, places: nations },
     ...nations.map((country) => ({
       key: country.code,
-      label: `${nameOf(country)} · ${words.groupSubdivision}`,
+      label: `${country.name[locale]} · ${words.groupSubdivision}`,
       places: places.filter((place) => place.kind === "subdivision" && place.parent === country.code),
     })),
     { key: "organization", label: words.groupOrganization, places: places.filter((place) => place.kind === "organization") },
@@ -132,7 +131,7 @@ export function CountryOptions({ value, words, locale }: { value: string | null;
         <optgroup key={key} label={label}>
           {listed.map((place) => (
             <option key={place.code} value={place.code}>
-              {nameOf(place)}
+              {place.name[locale]}
               {fill(words.countValue, { value: place.news_count })}
             </option>
           ))}
@@ -171,7 +170,7 @@ function useConditions(read: { category: CategoryFilterKey | null; jurisdiction:
   return { params, category, jurisdiction, placeName, narrowed: isNarrowed(params) };
 }
 
-// ── The source, commodity and days of 全部动态.
+// ── The source, commodity and days, which the picks do not have.
 
 const dayIn = (params: URLSearchParams, name: string) => {
   const day = params.get(name);
@@ -245,11 +244,23 @@ function DayField({ name, label, value, onChoose }: { name: "from" | "to"; label
 }
 
 /** `onChosen`: what holds these goes away once something is chosen in it, but not for a day, which often takes two. */
-export function SourceDateFields({ facets, onChosen, words, locale }: { facets?: Facets | null; onChosen?: () => void; words: FeedWords; locale: Locale }) {
+export function SourceDateFields({
+  base,
+  facets,
+  onChosen,
+  words,
+  locale,
+}: {
+  base: string;
+  facets?: Facets | null;
+  onChosen?: () => void;
+  words: FeedWords;
+  locale: Locale;
+}) {
   const { params } = useAsked();
   const navigate = useNavigate();
   const choose = (patch: Patch, options?: NavigateOptions) =>
-    void navigate(localizedPath(hrefWith("/all", params, patch), locale), { preventScrollReset: !onChosen, ...options });
+    void navigate(localizedPath(hrefWith(base, params, patch), locale), { preventScrollReset: !onChosen, ...options });
   const source = params.get("source"),
     mineral = params.get("mineral"),
     days = daysOf(params);
@@ -333,9 +344,9 @@ function Passing({ show, className = "", children }: { show: boolean; className?
   );
 }
 
-/** The desktop head of 全部动态: its title over the panel of its conditions. Phones use FeedBar. */
-export function FeedToolbar({
-  title,
+/** The conditions of a list on a wide screen, and wherever there are no scripts. Phones use FeedBar. */
+export function FeedPanel({
+  base,
   category: read,
   jurisdiction: readPlace,
   place,
@@ -343,7 +354,7 @@ export function FeedToolbar({
   words,
   locale,
 }: {
-  title: ReactNode;
+  base: string;
   category: CategoryFilterKey | null;
   jurisdiction: string | null;
   place?: string | null;
@@ -362,73 +373,70 @@ export function FeedToolbar({
     if (more) setOpen(true);
   }
   const tag = params.get("tag");
-  const to = (patch: Patch) => hrefWith("/all", params, patch);
+  const to = (patch: Patch) => hrefWith(base, params, patch);
   const here = [...params].filter(([key, value]) => value && !["jurisdiction", "page", "cursor", "deep", "anchorAt", ...MORE_KEYS].includes(key));
   return (
-    <>
-      <h1 className="text-pretty break-words text-[34px] font-bold leading-[41px] text-ink max-lg:sr-only">{title}</h1>
-      <div className="mb-5 mt-3 rounded-card border border-line bg-surface px-3 py-2.5 max-lg:hidden">
-        <PillTabs
-          items={[
-            { key: "all", label: words.allCategories, to: to({ category: null }) },
-            ...CATEGORY_KEYS.map((key) => ({ key, label: categoryOf(key, locale), to: to({ category: key }) })),
-          ]}
-          active={category ?? "all"}
-          layoutId="all-category"
-          label={words.categoryTabs}
-          locale={locale}
-          words={words}
-        />
-        {/* Every choice applies by itself; the form is sent only where there are no scripts. */}
-        <form method="get" action={localizedPath("/all", locale)} onSubmit={(event) => event.preventDefault()}>
-          {here.map(([key, value]) => (
-            <input key={key} type="hidden" name={key} value={value} />
-          ))}
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-soft pt-2">
-            <Select
-              name="jurisdiction"
-              data-country-select=""
-              data-filters=""
-              label={words.country}
-              shown={placeName ?? words.anyPlace}
-              look={jurisdiction ? "chosen" : "pill"}
-              value={jurisdiction ?? ""}
-              onChange={(event) =>
-                void navigate(localizedPath(to({ jurisdiction: event.currentTarget.value }), locale), {
-                  preventScrollReset: true,
-                })
-              }
-              className="max-w-[240px]"
-            >
-              <option value="">{words.anyPlace}</option>
-              <CountryOptions value={jurisdiction} words={words} locale={locale} />
-            </Select>
-            <MoreToggle open={open} onToggle={() => setOpen(!open)} chosen={moreChosen(params, facets, words, locale)} words={words} />
-            <Passing show={!!tag}>
-              <Chip label={`#${tagLabel(tag ?? "", locale)}`} to={localizedPath(to({ tag: null }), locale)} words={words} />
-            </Passing>
-            <CountriesFailed words={words} locale={locale} />
-            <Passing show={narrowed} className="ml-auto">
-              <Link to={localizedPath(withoutFilters("/all", params), locale)} preventScrollReset onClick={toFilters} className={TEXT_BUTTON}>
-                <Icon name="close" size={16} />
-                {words.clearAll}
-              </Link>
-            </Passing>
+    <div className="mb-5 mt-3 rounded-card border border-line bg-surface px-3 py-2.5 max-lg:hidden max-lg:noscript:block">
+      <PillTabs
+        items={[
+          { key: "all", label: words.allCategories, to: to({ category: null }) },
+          ...CATEGORY_KEYS.map((key) => ({ key, label: categoryOf(key, locale), to: to({ category: key }) })),
+        ]}
+        active={category ?? "all"}
+        layoutId="all-category"
+        label={words.categoryTabs}
+        locale={locale}
+        words={words}
+      />
+      {/* Every choice applies by itself; the form is sent only where there are no scripts. */}
+      <form method="get" action={localizedPath(base, locale)} onSubmit={(event) => event.preventDefault()}>
+        {here.map(([key, value]) => (
+          <input key={key} type="hidden" name={key} value={value} />
+        ))}
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-soft pt-2">
+          <Select
+            name="jurisdiction"
+            data-country-select=""
+            data-filters=""
+            label={words.country}
+            shown={placeName ?? words.anyPlace}
+            look={jurisdiction ? "chosen" : "pill"}
+            value={jurisdiction ?? ""}
+            onChange={(event) =>
+              void navigate(localizedPath(to({ jurisdiction: event.currentTarget.value }), locale), {
+                preventScrollReset: true,
+              })
+            }
+            className="max-w-[240px]"
+          >
+            <option value="">{words.anyPlace}</option>
+            <CountryOptions value={jurisdiction} words={words} locale={locale} />
+          </Select>
+          <MoreToggle open={open} onToggle={() => setOpen(!open)} chosen={moreChosen(params, facets, words, locale)} words={words} />
+          <Passing show={!!tag}>
+            <Chip label={`#${tagLabel(tag ?? "", locale)}`} to={localizedPath(to({ tag: null }), locale)} words={words} />
+          </Passing>
+          <CountriesFailed words={words} locale={locale} />
+          <Passing show={narrowed} className="ml-auto">
+            <Link to={localizedPath(withoutFilters(base, params), locale)} preventScrollReset onClick={toFilters} className={TEXT_BUTTON}>
+              <Icon name="close" size={16} />
+              {words.clearAll}
+            </Link>
+          </Passing>
+        </div>
+        <Collapse open={open}>
+          <div className="pb-1 pt-2">
+            <SourceDateFields base={base} facets={facets} words={words} locale={locale} />
           </div>
-          <Collapse open={open}>
-            <div className="pb-1 pt-2">
-              <SourceDateFields facets={facets} words={words} locale={locale} />
-            </div>
-          </Collapse>
-          <noscript>
-            {!open && <SourceDateFields facets={facets} words={words} locale={locale} />}
-            <button type="submit" className="mt-2.5 min-h-11 rounded-full bg-accent px-5 text-[15px] font-semibold text-accent-contrast">
-              {words.apply}
-            </button>
-          </noscript>
-        </form>
-      </div>
-    </>
+        </Collapse>
+        <noscript>
+          {!open && <SourceDateFields base={base} facets={facets} words={words} locale={locale} />}
+          <button type="submit" className="mt-2.5 min-h-11 rounded-full bg-accent px-5 text-[15px] font-semibold text-accent-contrast">
+            {words.apply}
+          </button>
+        </noscript>
+      </form>
+    </div>
   );
 }
 
@@ -482,19 +490,24 @@ function Chips({ chips, words }: { chips: Array<{ key: string; label: string; to
 }
 
 /**
- * The phone bar of the two news feeds: beside the mark, what the list is narrowed to, which opens the filter sheet
+ * The phone bar of a news list: beside the mark, what the list is narrowed to, which opens the filter sheet
  * (TASK-1043); a search has its words there instead. Under it the switch inside 资讯 and the other conditions as chips.
+ * A list on a page `under` another has the way back there in place of the mark, its search on the page itself, and the
+ * page's head (`children`) in place of the switch.
  */
 export function FeedBar({
   base,
+  under,
   category: read,
   jurisdiction: readPlace,
   place,
   facets,
   words,
   locale,
+  children,
 }: {
-  base: "/" | "/all";
+  base: string;
+  under?: Section;
   category: CategoryFilterKey | null;
   jurisdiction: string | null;
   /** The chosen place's name as the server read it. */
@@ -502,6 +515,7 @@ export function FeedBar({
   facets?: Facets | null;
   words: FeedWords;
   locale: Locale;
+  children?: ReactNode;
 }) {
   const { params, category, jurisdiction, placeName, narrowed } = useConditions({ category: read, jurisdiction: readPlace, place }, words, locale);
   const location = useLocation();
@@ -511,7 +525,7 @@ export function FeedBar({
   const [sheet, setSheet] = useState(sent);
   const search = useOpenSearch();
   const legacyOpened = useRef(false);
-  const query = params.get("q");
+  const query = under ? null : params.get("q");
   const shown = [placeName ?? words.anyPlace, ...(category ? [categoryOf(category, locale)] : [])].join(" · ");
   const to = (path: string) => localizedPath(path, locale);
   // The search address (`search=1`, what the search button links to without scripts) opens the layer on phones.
@@ -545,7 +559,9 @@ export function FeedBar({
       <ListBar
         locale={locale}
         words={wordsFor(locale)}
-        leading={query && <BackButton to={hrefWith("/all", params, { q: null, tab: null, search: null })} name={words.back} />}
+        leading={
+          under ? <BackButton to={under} /> : query && <BackButton to={hrefWith("/all", params, { q: null, tab: null, search: null })} name={words.back} />
+        }
         center={
           query ? (
             <button
@@ -562,7 +578,7 @@ export function FeedBar({
           )
         }
         actions={
-          query ? (
+          under ? null : query ? (
             <button
               type="button"
               data-filters=""
@@ -580,7 +596,9 @@ export function FeedBar({
         }
       />
       {/* The switch inside 资讯 (TASK-0946), in its own row under the bar: three readings do not fit beside the bar's buttons. */}
-      {!query && (
+      {under ? (
+        children
+      ) : query ? null : (
         <div data-feed-scope="" className="pb-2.5 pt-0.5 lg:hidden">
           <PillTabs
             size="lg"
@@ -634,7 +652,7 @@ function FilterSheet({
   words,
   locale,
 }: {
-  base: "/" | "/all";
+  base: string;
   params: URLSearchParams;
   category: CategoryFilterKey | null;
   jurisdiction: string | null;
@@ -685,12 +703,12 @@ function FilterSheet({
           onChosen={onChosen}
         />
       </SheetField>
-      {base === "/all" && (
+      {base !== "/" && (
         <div ref={own}>
           <MoreToggle open={more} onToggle={() => setMore(!more)} chosen={moreChosen(params, facets, words, locale)} words={words} />
           <Collapse open={more}>
             <div className="pb-3 pt-2">
-              <SourceDateFields facets={facets} onChosen={onChosen} words={words} locale={locale} />
+              <SourceDateFields base={base} facets={facets} onChosen={onChosen} words={words} locale={locale} />
             </div>
           </Collapse>
         </div>

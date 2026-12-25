@@ -1,73 +1,12 @@
-// What stands around a law page's own content (TASK-1071): the way back and the phone's bar over it, jumping to a
-// section, and what is said when there is nothing to show.
-import { useEffect } from "react";
-import { isRouteErrorResponse, useLocation, useRevalidator, useRouteError } from "react-router";
-import { apiFetch } from "../../shared/http.ts";
+// What stands in a law page's place when there is nothing to show (TASK-1071).
+import { isRouteErrorResponse, useLocation, useRouteError } from "react-router";
 import { useNotAPageView } from "../lib/visit-beacon.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
-import { PhoneBar } from "../item/tools.tsx";
-import { goToPart, point } from "../lib/scroll.ts";
-import { BackButton } from "../parts/back.tsx";
 import { Link } from "../parts/link.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
-import { shareWords } from "../parts/share.tsx";
 import { Stopped } from "../parts/retry.tsx";
 import { unreached } from "../shell/Offline.tsx";
-import { useLawView } from "./view.tsx";
 import { type LawWords, lawWords } from "./words.ts";
-
-/** Back to where the reader came from, or to `to` where they came straight here; on a phone in a bar that stays. */
-export function BackBar({ to, name, onMore }: { to: string; name?: string; onMore: () => void }) {
-  const { locale } = useLawView();
-  return (
-    <>
-      <PhoneBar back={<BackButton to={to} name={name} />} moreLabel={shareWords(locale).more} onMore={onMore} locale={locale} />
-      <div className="hidden lg:block">
-        <BackButton to={to} name={name} />
-      </div>
-    </>
-  );
-}
-
-/** Jumping lands on the section and takes the keyboard along. */
-export function jumpTo(id: string): void {
-  const part = document.getElementById(id);
-  if (!part) return;
-  goToPart(id);
-  point(part);
-  part.focus({ preventScroll: true });
-}
-
-const AWAY = 60_000,
-  WHILE_OPEN = 5 * 60_000;
-/**
- * A page left open does not go on saying what the site no longer says: when the reader comes back to it, and now and then
- * while they are on it, `path` is asked again, and the page is read afresh once the answer has another `version` or is
- * gone. No answer changes nothing.
- */
-export function useStillTrue(path: string, version: string) {
-  const { revalidate } = useRevalidator();
-  useEffect(() => {
-    let asked = Date.now();
-    const leaving = new AbortController();
-    const ask = async () => {
-      if (document.visibilityState !== "visible" || Date.now() - asked < AWAY) return;
-      asked = Date.now();
-      try {
-        const response = await apiFetch(path, { cache: "no-cache", signal: AbortSignal.any([leaving.signal, AbortSignal.timeout(15_000)]) });
-        const { content_version } = response.ok ? ((await response.json()) as { content_version?: string }) : { content_version: version };
-        if (response.status === 404 || response.status === 410 || content_version !== version) void revalidate();
-      } catch {}
-    };
-    document.addEventListener("visibilitychange", ask);
-    const timer = setInterval(ask, WHILE_OPEN);
-    return () => {
-      leaving.abort();
-      document.removeEventListener("visibilitychange", ask);
-      clearInterval(timer);
-    };
-  }, [path, version, revalidate]);
-}
 
 /** Something that was never here, was taken down, or could not be read: what happened, and the way on to `to`; a list has its own over it. */
 export function LawError({ missing, to }: { missing?: (words: LawWords) => [title: string, text: string]; to?: string }) {

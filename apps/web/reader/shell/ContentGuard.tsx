@@ -11,9 +11,9 @@
 // - A moved arrival version is accepted silently on a page just opened by a link, and on a page that lists no news. On
 //   a list it waits behind "↑ 有新资讯", and a withdrawal re-read keeps showing only the cards that were on screen
 //   (`useHeldItems`, which list pages apply), so nothing new slips in unasked.
-// - 全部动态 (a paged list) keeps the reader's place: leaving it by a link, back or forward, or closing the tab saves
-//   the card at the top of the screen, and coming back puts that card where it was once the visit's check is done
-//   (TASK-0906), unless the reader has scrolled or pressed something by then.
+// - A paged list (全部动态, a topic's, a country's) keeps the reader's place: leaving it by a link, back or forward, or
+//   closing the tab saves the card at the top of the screen, and coming back puts that card where it was once the
+//   visit's check is done (TASK-0906), unless the reader has scrolled or pressed something by then.
 // - On a live list (精选, the first page of 全部动态, 热点; TASK-0587) new arrivals simply appear: at once near the top of
 //   the page, the rest making room for them; further down behind the button, which scrolls up to them (TASK-0907).
 // Policy pages and module pages are left alone, as before.
@@ -45,6 +45,8 @@ const NEWS_SECTION =
 
 /** Pages that list the news as it comes, where new arrivals are something to go and see. */
 const LISTS_NEWS = /^\/(?:$|all(?:\/|$)|country(?:\/|$)|hot(?:\/|$)|topics\/)/;
+/** Those of them whose place is kept by the card it was at. */
+const PAGED_LISTS = /^\/(?:all$|country\/|topics\/)/;
 /** How many checks may fail in a row before the reader is told: a minute apart, they mostly mend themselves. */
 const FAILS_SAID = 3;
 
@@ -141,7 +143,7 @@ export function ContentGuard({ children }: { children: ReactNode }) {
   const [checkedVisit, setCheckedVisit] = useState<typeof visit | null>(null);
   const navigation = useNavigation();
   const navigate = useNavigate();
-  const pagedList = section === "/all";
+  const pagedList = PAGED_LISTS.test(section);
   const live = liveList(section, location.search);
   const listsNews = LISTS_NEWS.test(section);
   const page = useRef<HTMLElement>(null);
@@ -367,11 +369,12 @@ export function ContentGuard({ children }: { children: ReactNode }) {
   }, [arrivalsAbove, live]);
   const goUp = () => {
     // On a later page of a list what is new stands on its first.
-    const first = new URLSearchParams(location.search);
-    if (first.has("page") || first.has("cursor")) {
+    const first = new URLSearchParams(location.search),
+      pathname = location.pathname.replace(/\/page\/\d+$/, "");
+    if (pathname !== location.pathname || first.has("page") || first.has("cursor")) {
       first.delete("page");
       first.delete("cursor");
-      return void navigate({ pathname: location.pathname, search: first.toString() });
+      return void navigate({ pathname, search: first.toString() });
     }
     setAsked(asked + 1);
     const near = window.scrollY < LIVE_TOP;

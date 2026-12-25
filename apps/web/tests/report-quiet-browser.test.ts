@@ -73,6 +73,13 @@ const richReport = {
   metrics: { totalEvents: 1, sourcesCount: 4, firstPartyEvents: 1 },
 };
 
+/** Forty days of issues, over two months, for the column beside the paper. */
+const long = Array.from({ length: 40 }, (_, i) => {
+  const day = new Date(Date.UTC(2026, 9, 13 - i)).toISOString().slice(0, 10);
+  return { key: day, title: `${day} 的合成日报`, generatedAt: `${day}T00:00:00Z`, count: 1 };
+});
+const weeks = ["2026-W41", "2026-W40"].map((week) => ({ key: week, title: `${week} 的合成周报`, generatedAt: report.generatedAt, count: 1 }));
+
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
   res.setHeader("content-type", "application/json");
@@ -80,6 +87,13 @@ const api = createServer((req, res) => {
   const send = (value: unknown) => res.end(JSON.stringify(value));
   if (url.pathname === "/api/site/meta") return send({ changelogVersion: null });
   if (url.pathname === "/api/site/content-version") return send({ version: "1", withdrawalVersion: "1" });
+  const issue = /^\/api\/site\/reports\/(daily|weekly)\/(navigation\/)?([\d-]+(?:W\d\d)?)$/.exec(url.pathname);
+  if (issue && (issue[1] === "weekly" || issue[3] !== key))
+    return send(
+      issue[2]
+        ? { items: issue[1] === "weekly" ? weeks : long }
+        : { ...report, kind: issue[1], key: issue[3], title: `合成期次 ${issue[3]}`, prev: issue[1] === "daily" ? "2026-09-05" : null },
+    );
   if (url.pathname === "/api/site/reports/daily/latest-page") return send({ index: pending ? [] : index, report: pending ? null : rich ? richReport : report });
   if (url.pathname === "/api/site/reports/daily" || url.pathname.includes("/navigation/")) return send({ items: index });
   if (url.pathname === `/api/site/reports/daily/${key}`) return send(rich ? richReport : report);
@@ -215,6 +229,59 @@ for (const width of [390, 1440])
     await expect(page.getByRole("heading", { name: title, exact: true })).toHaveCount(0);
     assert.deepEqual(blocked, []);
   });
+
+test("the column of issues keeps the one that was pressed in its place, also where the month above it folds", { timeout: 30000 }, async (t) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  t.after(() => context.close());
+  const blocked = await isolateBrowser(context, [origin]);
+  const page = await context.newPage();
+  await page.goto(`${origin}/daily/2026-10-12`, { waitUntil: "networkidle" });
+  const october = page.getByRole("button", { name: /2026 年 10 月/ });
+  await page.getByRole("button", { name: /2026 年 9 月/ }).click();
+  await expect(october).toHaveAttribute("aria-expanded", "true");
+  const row = page.getByRole("complementary").locator('a[href="/daily/2026-09-10"]');
+  /** Once nothing in the column moves any more: how far down it the row stands. */
+  const place = async () => {
+    await page.waitForFunction(() => document.querySelector("aside")!.getAnimations({ subtree: true }).length === 0);
+    return row.evaluate((el) => el.getBoundingClientRect().top - el.closest("nav")!.getBoundingClientRect().top);
+  };
+  await place();
+  await row.scrollIntoViewIfNeeded();
+  const before = await place();
+  await row.click();
+  await expect(page).toHaveURL(/2026-09-10$/);
+  await expect(october).toHaveAttribute("aria-expanded", "false");
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("complementary").locator('a[href="/daily/2026-10-12"]')).toHaveCount(0);
+  const after = await place();
+  assert.ok(Math.abs(after - before) < 2, `it stays where it was pressed: ${before} to ${after}`);
+  // An issue out of sight in the column comes into it.
+  await page.goto(`${origin}/daily/2026-09-20`, { waitUntil: "networkidle" });
+  await page
+    .getByRole("complementary")
+    .locator('a[href="/daily/2026-09-20"]')
+    .evaluate((el) => {
+      el.closest("nav")!.scrollTop = 0;
+    });
+  await page.locator('article a[href="/daily/2026-09-05"]').last().click();
+  await expect(page.getByRole("complementary").locator('a[href="/daily/2026-09-05"]')).toBeInViewport({ ratio: 1 });
+  assert.deepEqual(blocked, []);
+});
+
+test("an issue opened from a link that someone sent names the reports it belongs to over it", { timeout: 30000 }, async (t) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  t.after(() => context.close());
+  await isolateBrowser(context, [origin]);
+  const page = await context.newPage();
+  for (const [path, name] of [
+    ["/weekly/2026-W40", "周报"],
+    ["/en/weekly/2026-W40", "Weekly"],
+    ["/daily/2026-10-12", "日报"],
+  ] as const) {
+    await page.goto(origin + path);
+    await expect(page.locator("[data-phone-bar] a").first()).toHaveText(name);
+  }
+});
 
 for (const width of [390, 1440])
   test(`rule report keeps one lead and independently readable related reports at ${width}px`, async () => {

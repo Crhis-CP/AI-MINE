@@ -56,6 +56,7 @@ const api = createServer((req, res) => {
   if (url.pathname === "/api/auth/options") return res.end(JSON.stringify({ password: false, feishu: true }));
   // An answer that is not what it should be: the page's title is made from what is missing here.
   if (url.pathname === "/api/site/reports/weekly/2026-W40") return res.end(JSON.stringify({ kind: "weekly", key: "2026-W40" }));
+  if (url.pathname === "/api/site/reports/weekly/navigation/2026-W40") return res.end(JSON.stringify({ items: [] }));
   if (url.pathname === "/api/v3/timeline") {
     fixture.timelineReads++;
     if (fixture.timelineFails) return fail();

@@ -1,17 +1,8 @@
-// The reading page's words in both interface languages (TASK-0901). Where a line is the old page's, its English is the
-// old phrase book's (app/i18n/phrases.ts); apps/web/tests/reader-item-copy.test.ts holds the two together.
-import { MINING_CATEGORY_LABELS } from "@amp/industry/mining-taxonomy";
+// The reading page's words in both interface languages (TASK-0901), with those a card in a list says too (card-words.ts).
 import type { Locale } from "../i18n/locale.ts";
-import { countryName } from "../lib/countries.ts";
+import { type CardWords, cardWords } from "./card-words.ts";
 
 const ZH = {
-  viewLarger: "查看大图",
-  viewLargerAlt: "查看大图：{alt}",
-  articleImage: "文章图片",
-  closeImage: "关闭图片",
-  previous: "上一张",
-  next: "下一张",
-  pictureFailed: "图片没读出来。",
   noticeLabel: "来源、版权与更正",
   sourceColon: "来源：",
   inBrackets: "（{value}）",
@@ -29,12 +20,8 @@ const ZH = {
   bodyFailed: "正文没读出来。",
   originalFailed: "原文没读出来，下面还是译文。",
   translationFailed: "译文没读出来，下面还是原文。",
-  retry: "重试",
   back: "返回",
   reason: "推荐理由",
-  aiScore: "AI 评分",
-  scoreTitle: "AI 评分 {text}/100",
-  scoreLabel: "AI 评分 {text} 分",
   tags: "标签",
   source: "来源",
   published: "发布时间",
@@ -72,9 +59,6 @@ const ZH = {
   companies: "文中公司资料",
   dataSource: "资料出处：",
   relatedPolicies: "相关法规文书",
-  listComma: "、",
-  picks: "精选",
-  credit: "来源署名：",
   relatedStories: "相关事件",
   moreSources: "另有 {count} 家信源报道",
   oneMoreSource: "另有 1 家信源报道",
@@ -92,13 +76,6 @@ const ZH = {
   followupsLoading: "正在读取事件后续…",
   followupsFailed: "事件后续没读出来。",
   noFollowups: "暂无更多相关进展。",
-  postAuthorMissing: "原帖作者未提供",
-  quoteTranslated: "引用 · AI 翻译",
-  quoteOriginal: "引用 · 原文",
-  openQuoted: "打开被引用的原帖",
-  postImage: "原帖图片",
-  mediaUnavailable: "媒体暂不可用，打开原文查看",
-  playVideo: "在原文播放视频",
   // Outline, toolbar, reading face and share picture (TASK-0903); sharing and saving have theirs in parts/.
   contents: "本文目录",
   articleContents: "文章目录",
@@ -118,13 +95,6 @@ const ZH = {
 type Key = keyof typeof ZH;
 
 const EN: Record<Key, string> = {
-  viewLarger: "View larger",
-  viewLargerAlt: "View larger: {alt}",
-  articleImage: "Article image",
-  closeImage: "Close image",
-  previous: "Previous",
-  next: "Next",
-  pictureFailed: "The picture couldn’t be loaded.",
   noticeLabel: "Source, copyright and corrections",
   sourceColon: "Source: ",
   inBrackets: " ({value})",
@@ -142,12 +112,8 @@ const EN: Record<Key, string> = {
   bodyFailed: "The text couldn’t be loaded.",
   originalFailed: "The original couldn’t be loaded; this is still the translation.",
   translationFailed: "The translation couldn’t be loaded; this is still the original.",
-  retry: "Retry",
   back: "Back",
   reason: "Why it matters",
-  aiScore: "AI score",
-  scoreTitle: "AI score {text}/100",
-  scoreLabel: "AI score {text}",
   tags: "Tags",
   source: "Source",
   published: "Published",
@@ -185,9 +151,6 @@ const EN: Record<Key, string> = {
   companies: "Companies in this article",
   dataSource: "Source of the data: ",
   relatedPolicies: "Related regulations",
-  listComma: ", ",
-  picks: "Picks",
-  credit: "Source credit: ",
   relatedStories: "Related event",
   moreSources: "{count} more sources",
   oneMoreSource: "1 more source",
@@ -205,13 +168,6 @@ const EN: Record<Key, string> = {
   followupsLoading: "Loading event follow-ups…",
   followupsFailed: "Event follow-ups couldn’t be loaded.",
   noFollowups: "No more related developments.",
-  postAuthorMissing: "Post author not provided",
-  quoteTranslated: "Quote · AI translation",
-  quoteOriginal: "Quote · original",
-  openQuoted: "Open the quoted post",
-  postImage: "Post image",
-  mediaUnavailable: "Media unavailable; open the original",
-  playVideo: "Play the video on the original",
   // Outline, toolbar, reading face and share picture (TASK-0903); sharing and saving have theirs in parts/.
   contents: "Contents",
   articleContents: "Article contents",
@@ -228,36 +184,7 @@ const EN: Record<Key, string> = {
   longPress: "You can also long-press the image to save it and send it to friends.",
 };
 
-export type ItemWords = Record<Key, string>;
-
+export type ItemWords = CardWords & Record<Key, string>;
 export function itemWords(locale: Locale): ItemWords {
-  return locale === "en" ? EN : ZH;
-}
-
-/** The news categories' English names, by category key. */
-export const CATEGORY_EN: Record<string, string> = {
-  policy_regulation: "Policy & regulation",
-  operations_output: "Operations & output",
-  project_development: "Project development",
-  exploration_resource: "Exploration & resources",
-  capital_ma: "M&A & financing",
-  commodity_market: "Markets & prices",
-  technology_processing: "Technology & equipment",
-  safety_environment: "Safety & environment",
-  events_opinion: "Events & opinion",
-};
-const CATEGORY_BY_NAME = new Map(Object.entries(MINING_CATEGORY_LABELS as Record<string, string>).map(([key, label]) => [label, key]));
-
-/** A tag as the interface shows it: a category's Chinese name is its English name on the English interface (useTagLabel). */
-export function tagLabel(tag: string, locale: Locale): string {
-  return (locale === "en" ? CATEGORY_EN[CATEGORY_BY_NAME.get(tag) ?? ""] : undefined) ?? tag;
-}
-
-export type Place = { code: string; label: string; kind?: string };
-/** Names places in the page's language; one the site has no name for keeps the one it came with. */
-export function placeNamer(locale: Locale): (place: Place) => string {
-  return ({ code, label }) => {
-    const name = countryName(code, locale);
-    return name === code ? label : name;
-  };
+  return { ...cardWords(locale), ...(locale === "en" ? EN : ZH) };
 }

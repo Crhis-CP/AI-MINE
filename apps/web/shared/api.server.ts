@@ -57,13 +57,6 @@ export async function loadOr404<T>(
   }
 }
 
-export function queryString(params: Record<string, string | number | null | undefined>): string {
-  const sp = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined && v !== "") sp.set(k, String(v));
-  const s = sp.toString();
-  return s ? `?${s}` : "";
-}
-
 /**
  * Headers for a reader page: its HTML may sit in a shared cache for a short while (server.ts, pageCache), and never past
  * `refreshAt`, the next scheduled release in the page's scope: a release does not wait behind an older copy.

@@ -1,4 +1,4 @@
-// The figures a changelog film draws (TASK-0367). A film is a recording of one moment (Owner 2026-11-21: like a video,
+// The figures a changelog film draws. A film is a recording of one moment (Owner 2026-11-21: like a video,
 // independent of the live site): its figures were captured once from the site's public API by
 // scripts/changelog-film-snapshot.ts and are kept beside its scenes (films/<date>/snapshot.json). Ordinary changes on
 // the site never change them; a manual takedown still wins (rule 7, films/redact.ts). Headlines are shown, not linked.

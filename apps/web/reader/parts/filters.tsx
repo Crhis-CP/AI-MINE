@@ -21,7 +21,7 @@ export function FilterCapsule({ shown, chosen, label, open, onOpen }: { shown: s
       aria-label={label}
       aria-expanded={open}
       onClick={onOpen}
-      className="press flex h-11 min-w-0 items-center text-[15px] font-semibold"
+      className="press flex h-11 min-w-0 items-center text-[15px] font-semibold noscript:hidden"
     >
       <span
         className={`flex h-[38px] min-w-0 items-center gap-1 rounded-full pl-[13px] pr-2.5 max-[359px]:gap-0.5 max-[359px]:pl-2.5 max-[359px]:pr-1.5 ${chosen ? "bg-accent-soft text-accent-ink" : "bg-surface text-ink-2 shadow-[var(--shadow-card)]"}`}

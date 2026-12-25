@@ -6,7 +6,6 @@ import {
   ANCHORS,
   arrange,
   barWidth,
-  count,
   GROUPS,
   groupOf,
   halves,
@@ -19,6 +18,7 @@ import {
   type TopicSummary,
   tint,
 } from "../reader/topics/directory.ts";
+import { count } from "../shared/format.ts";
 import { topicLabel } from "../reader/topics/names.ts";
 import { topicsWords } from "../reader/topics/words.ts";
 
@@ -137,22 +137,22 @@ test("a ranking splits into two columns read downwards, and its name column fits
 });
 
 test("the English interface names countries, metals and companies in English where the industry package knows them", () => {
-  const label = (slug: string, name: string, group: TopicSummary["group"]) => topicLabel({ slug, name, group }, "en");
-  assert.equal(label("chile", "智利", "genre"), "Chile");
-  assert.equal(label("dr-congo", "刚果（金）", "genre"), "DR Congo");
-  assert.equal(label("copper", "铜", "field"), "Copper");
-  assert.equal(label("pgm", "铂族金属", "field"), "Platinum group");
-  assert.equal(label("zijin", "紫金矿业", "company"), "Zijin Mining");
-  assert.equal(label("bhp", "必和必拓", "company"), "BHP");
+  const label = (slug: string, name: string) => topicLabel({ slug, name }, "en");
+  assert.equal(label("chile", "智利"), "Chile");
+  assert.equal(label("dr-congo", "刚果（金）"), "DR Congo");
+  assert.equal(label("copper", "铜"), "Copper");
+  assert.equal(label("pgm", "铂族金属"), "Platinum group");
+  assert.equal(label("zijin", "紫金矿业"), "Zijin Mining");
+  assert.equal(label("bhp", "必和必拓"), "BHP");
   // What is not known keeps its Chinese name, and an address that happens to be a property name finds nothing.
-  assert.equal(label("synthetic", "合成国", "genre"), "合成国");
-  assert.equal(label("synthetic", "合成金属", "field"), "合成金属");
-  assert.equal(label("constructor", "合成矿企", "company"), "合成矿企");
-  assert.equal(label("mine", "合成项目", "project"), "合成项目");
-  for (const [slug, name, group] of [
-    ["chile", "智利", "genre"],
-    ["copper", "铜", "field"],
-    ["zijin", "紫金矿业", "company"],
+  assert.equal(label("synthetic", "合成国"), "合成国");
+  assert.equal(label("synthetic", "合成金属"), "合成金属");
+  assert.equal(label("constructor", "合成矿企"), "合成矿企");
+  assert.equal(label("mine", "合成项目"), "合成项目");
+  for (const [slug, name] of [
+    ["chile", "智利"],
+    ["copper", "铜"],
+    ["zijin", "紫金矿业"],
   ] as const)
-    assert.equal(topicLabel({ slug, name, group }, "zh"), name);
+    assert.equal(topicLabel({ slug, name }, "zh"), name);
 });

@@ -6,7 +6,7 @@ import { EASE, still, TIME } from "../lib/motion.ts";
 import { usePresence } from "../parts/motion.tsx";
 import { useModal } from "../parts/sheet.tsx";
 import { Icon } from "../shell/icons.tsx";
-import type { ItemWords } from "./words.ts";
+import type { CardWords } from "./card-words.ts";
 
 /** `at` is the picture on the page, `src` the same one as large as there is, `small` the file the page shows. */
 export type Picture = { at: HTMLImageElement; src: string; small: string; alt: string };
@@ -46,7 +46,7 @@ function overThumb(at: HTMLImageElement, frame: HTMLElement): { transform: strin
 }
 
 /** One picture in the middle of the screen: the page's own at once, the large one in its stead as soon as it is there. */
-function Slide({ picture, index, here, frame, words }: { picture: Picture; index: number; here: boolean; frame: Ref<HTMLDivElement>; words: ItemWords }) {
+function Slide({ picture, index, here, frame, words }: { picture: Picture; index: number; here: boolean; frame: Ref<HTMLDivElement>; words: CardWords }) {
   const { at, src, small, alt } = picture;
   const [size, setSize] = useState(() => ({ width: at.naturalWidth || at.width || 3, height: at.naturalHeight || at.height || 2 }));
   const [failed, setFailed] = useState(false);
@@ -107,7 +107,7 @@ export function Viewer({
   index: number | null;
   onIndex: (index: number) => void;
   onClose: () => void;
-  words: ItemWords;
+  words: CardWords;
 }) {
   const open = index !== null;
   const last = useRef(0);

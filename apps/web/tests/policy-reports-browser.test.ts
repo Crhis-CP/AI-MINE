@@ -1,5 +1,5 @@
 // The laws' weekly and monthly reports and the version history in a browser, on synthetic answers: filters are part of
-// the address, a correction is said once, an old edition leads to the current one, and more is read below what is there.
+// the address, a correction is said once, an old edition leads to the current one, and what is left of a long one comes by itself, below what is there.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -23,6 +23,8 @@ const second = structuredClone(report.groups[0]!);
 second.documents = second.documents.map((document) => ({ ...document, policy: { ...document.policy, id: "policy-second", title: "第二页的合成文书" } }));
 
 const calls: string[] = [];
+/** What tells one state of the reports from the next. */
+let state = "";
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
   calls.push(req.url!);
@@ -38,7 +40,7 @@ const api = createServer((req, res) => {
         ...report,
         edition,
         correction_of: edition === 1 ? null : report.correction_of,
-        content_version: `report-${edition}`,
+        content_version: `report-${edition}${state}`,
         ...(cursor ? { groups: [second] } : { next_cursor: "next" }),
       });
     },
@@ -79,34 +81,78 @@ test("law reports keep their filters in the address, say a correction once and r
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto(`${web.origin}/policies/reports?kind=weekly`, { waitUntil: "networkidle" });
-  await page.getByLabel("国家与组织", { exact: true }).selectOption("CN");
-  await page.getByLabel("经营主题", { exact: true }).selectOption("mineral_rights");
-  await page.getByRole("button", { name: "筛选", exact: true }).click();
+  // A choice counts at once.
+  await page.getByLabel("地区", { exact: true }).selectOption("CN");
+  await expect(page).toHaveURL(/jurisdiction=CN/);
+  await page.getByLabel("主题", { exact: true }).selectOption("mineral_rights");
   await expect(page).toHaveURL(/jurisdiction=CN.*theme=mineral_rights|theme=mineral_rights.*jurisdiction=CN/);
-  await page.getByRole("link", { name: report.title, exact: true }).click();
+  await page.getByRole("link", { name: report.title }).click();
   await expect(page).toHaveURL(/\/policies\/reports\/report-fixture\?.*jurisdiction=CN/);
-  await expect(page.locator("[data-report-correction]")).toHaveText("更正说明 · 本期有 1 份文书因来源撤回或公开资格变化已移除。");
+  await expect(page.locator("[data-report-correction]")).toHaveText("更正说明本期有 1 份文件已经移除：来源撤回了，或者不能再公开。");
   await expect(page.locator("[data-report-earlier]")).toHaveCount(0);
   await expect(page.getByText(/第\s*2\s*版/)).toHaveCount(0);
 
-  await expect(page.getByText("第二页的合成文书")).toHaveCount(0);
-  await page.getByRole("button", { name: /^继续/ }).click();
   await expect(page.getByText("第二页的合成文书").first()).toBeVisible();
   await expect(page.getByText(report.groups[0]!.documents[0]!.policy.title).first()).toBeVisible();
 
   await page.goto(`${web.origin}/policies/reports/${report.id}?jurisdiction=CN&theme=mineral_rights&edition=1`);
   await expect(page.locator("[data-report-earlier]")).toContainText("这是本期较早的一版。");
   await expect(page.locator("[data-report-correction]")).toHaveCount(0);
-  await page.getByRole("link", { name: "查看本期当前内容", exact: true }).click();
+  await page.getByRole("link", { name: "看本期现在的内容", exact: true }).click();
   await expect(page).not.toHaveURL(/edition=/);
   await expect(page).toHaveURL(/theme=mineral_rights/);
   assert.ok(calls.some((call) => call.includes("edition=1") && call.includes("jurisdiction=CN")));
 
   await page.goto(`${web.origin}/policies/${history.policy_id}/history`, { waitUntil: "networkidle" });
   await expect(page.getByRole("link", { name: "合成正式版本一" })).toBeVisible();
-  await page.getByRole("button", { name: "继续查看版本记录", exact: true }).click();
   await expect(page.getByRole("link", { name: "更早的合成版本" })).toBeVisible();
   await expect(page.getByRole("link", { name: "合成正式版本一" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "继续查看版本记录", exact: true })).toHaveCount(0);
+  assert.equal(calls.filter((call) => call.includes("/history") && call.includes("cursor=next")).length, 1, "what is left is asked for once");
   assert.deepEqual([errors, blocked], [[], []]);
+});
+
+test("a long report that changes while it is read stands as it is until there is as much of the new", { timeout: 60_000 }, async (t) => {
+  state = "";
+  const context = await browser.newContext({ viewport: { width: 390, height: 500 }, locale: "zh-CN" });
+  t.after(() => {
+    state = "";
+    return context.close();
+  });
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.goto(`${web.origin}/policies/reports/${report.id}`, { waitUntil: "networkidle" });
+  const later = page.getByRole("heading", { name: "第二页的合成文书" });
+  await later.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 200));
+  const before = (await later.boundingBox())!.y;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const next = /\/api\/site\/policies\/reports\/[^?]+\?.*cursor=next/;
+  await page.route(next, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  state = "-new";
+  const asked = page.waitForRequest(next);
+  await page.clock.fastForward("05:01");
+  await asked;
+  await expect(later).toBeInViewport();
+  assert.ok(Math.abs((await later.boundingBox())!.y - before) < 1, "nothing is cut off under the reader");
+  const answered = page.waitForResponse(next);
+  release();
+  await (await answered).finished();
+  await page.clock.runFor(1000);
+  await expect(later).toBeInViewport();
+  assert.ok(Math.abs((await later.boundingBox())!.y - before) < 1, "and nothing moves as the new comes");
+  // Something in what stands may have been taken down: where the new cannot be read to its end, the old goes all the same.
+  await page.unroute(next);
+  await page.route(next, (route) => route.abort());
+  state = "-newer";
+  await page.clock.fastForward("05:01");
+  await expect(later).toHaveCount(0);
+  await expect(page.getByText(report.groups[0]!.documents[0]!.policy.title).first()).toBeVisible();
+  await page.unroute(next);
+  await page.clock.fastForward("01:00");
+  await expect(later).toHaveCount(1);
 });

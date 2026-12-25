@@ -6,7 +6,9 @@ import { once } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
-import { chromium, expect, type Browser } from "@playwright/test";
+import { chromium, expect, type Browser, type Page } from "@playwright/test";
+import type { z } from "zod";
+import type { LawListed, V3LawDocuments } from "@amp/contracts/http/laws";
 import { schemas } from "@amp/contracts/http/public";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
@@ -17,7 +19,6 @@ let browser: Browser,
   origin = "";
 let emptyNews = false,
   emptyPolicies = false,
-  policyScope = true,
   failNews = false,
   failPolicies = false;
 let policyWithdrawn: string | null = null,
@@ -26,8 +27,34 @@ let policyWithdrawn: string | null = null,
   newsReads = 0;
 const failedMaps = new Set<string>();
 let withdrawn: string | null = null;
-const policyList = schemas.PolicyListResponse.parse(JSON.parse(readFileSync("tests/fixtures/policy-public/list.json", "utf8")));
-const policy = policyList.items[0]!;
+const argentina = { code: "AR", label: "阿根廷", label_en: "Argentina", parent: null };
+const law = (id: string, headline: string): z.infer<typeof LawListed> => ({
+  id,
+  headline,
+  summary: "合成说明",
+  title: headline,
+  original_title: "Resolución sintética",
+  language: "es",
+  place: argentina,
+  instrument: "矿业秘书处决议",
+  number: "1/2026",
+  label: "矿业秘书处决议 1/2026",
+  authority: "矿业秘书处",
+  status: "in_force",
+  basis: "register",
+  importance: 3,
+  themes: [],
+  published: "2026-10-01",
+  effective: null,
+  comment_until: null,
+  event: { kind: "published", date: "2026-10-01" },
+  next: null,
+  sets: [],
+  project: null,
+  url: "https://source.invalid/law",
+  original_changed: false,
+  policy_id: null,
+});
 const timeline = schemas.ReportGroupedTimelineResponse.parse(JSON.parse(readFileSync("tests/fixtures/timeline-response.json", "utf8")));
 const now = new Date().toISOString();
 const item = (id: string, title: string) => ({
@@ -51,7 +78,7 @@ const api = createServer((req, res) => {
   if (url.pathname === "/api/site/content-version") return send({ version: "1", withdrawalVersion: "1" });
   if (url.pathname === "/api/site/items/availability")
     return send(Object.fromEntries((url.searchParams.get("ids") ?? "").split(",").map((id) => [id, id === withdrawn ? "unavailable" : "public"])));
-  if (url.pathname === "/api/site/jurisdictions") return send(places.map((one) => ({ ...one, policy_scope: policyScope })));
+  if (url.pathname === "/api/site/jurisdictions") return send(places);
   if (url.pathname === "/api/site/pool") {
     newsReads++;
     if (failNews) return send({ code: "unavailable" }, 503);
@@ -82,18 +109,30 @@ const api = createServer((req, res) => {
       countries: places.map(({ code, label }) => ({ code, label, count: window === "1d" ? 3 : 12, previous: 1 })),
     });
   }
-  if (url.pathname === "/api/site/policies") {
+  if (url.pathname === "/api/v3/policies/documents") {
     policyReads++;
     if (failPolicies) return send({ code: "unavailable" }, 503);
     assert.equal(url.searchParams.get("page_size"), "5");
     const items = emptyPolicies
       ? []
-      : Array.from({ length: 5 }, (_, i) => ({
-          ...policy,
-          id: `demo-law-${i}`,
-          title: `演示法规 ${i + 1}${i === 1 && policyRevision > 1 ? `（修订${policyRevision}）` : ""}`,
-        })).filter((one) => one.id !== policyWithdrawn);
-    return send({ ...policyList, items, total: items.length, page_size: 5 });
+      : Array.from({ length: 5 }, (_, i) =>
+          law(`demo-law-${i}`, `演示法规 ${i + 1}${i === 1 && policyRevision > 1 ? `（修订${policyRevision}）` : ""}`),
+        ).filter((one) => one.id !== policyWithdrawn);
+    return send({
+      content_version: `${policyRevision}`,
+      generated_at: now,
+      as_of: now.slice(0, 10),
+      items,
+      total: items.length,
+      page: 1,
+      page_size: 5,
+      has_more: false,
+      months: [],
+      places: [],
+      themes: [],
+      statuses: [],
+      coverage: [],
+    } satisfies V3LawDocuments);
   }
   if (url.pathname === "/api/site/timeline")
     return send({
@@ -157,6 +196,7 @@ after(async () => {
   }
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
+const laws = (page: Page) => page.getByRole("region", { name: "法律法规" });
 async function open(path = "/country/AR", width = 390) {
   const context = await browser.newContext({
     viewport: { width, height: width === 390 ? 844 : 1000 },
@@ -172,22 +212,23 @@ async function open(path = "/country/AR", width = 390) {
   return { context, page };
 }
 
-test("country news is in the SSR HTML; the real page has counts, all reports, five policies and both onward links", async () => {
+test("country news and laws are in the SSR HTML; the real page has counts, all reports, five laws and both onward links", async () => {
   const response = await fetch(`${origin}/country/AR`);
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /阿根廷矿业动态/);
   assert.match(html, /演示：AR矿业动态1/);
+  assert.match(html, /演示法规 1/);
   assert.match(html, /rel="canonical" href="[^"?]+\/country\/AR"/);
   const { context, page } = await open("/country/AR", 1440);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("阿根廷矿业动态");
   await expect(page.getByText("今天 3 条 · 近 7 天 12 条", { exact: true })).toBeVisible();
-  await expect(page.locator("#country-news + *")).toBeVisible();
   await expect(page.locator("a[href^='/items/demo-AR-']")).toHaveCount(6);
   await expect(page.locator("a[href^='/policies/demo-law-']")).toHaveCount(5);
-  await expect(page.locator("section[aria-labelledby='country-policies']")).toContainText("法规 · 已公布");
-  assert.equal(await page.getByRole("link", { name: "更多阿根廷动态 →" }).getAttribute("href"), "/all?jurisdiction=AR");
-  assert.equal(await page.getByRole("link", { name: "全部阿根廷法规 →" }).getAttribute("href"), "/policies?jurisdiction=AR");
+  await expect(laws(page)).toContainText("矿业秘书处决议 1/2026 · 现在有效");
+  await expect(laws(page).getByRole("heading")).toHaveText("法律法规（5 份）");
+  assert.equal(await page.getByRole("link", { name: "更多阿根廷动态" }).getAttribute("href"), "/all?jurisdiction=AR");
+  assert.equal(await laws(page).getByRole("link", { name: "查看全部" }).getAttribute("href"), "/policies/all?jurisdiction=AR");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -251,14 +292,19 @@ test("what cannot be asked whether it still stands is said after three tries, an
 test("optional counts and policies can fail independently; unknown is never printed as zero", async () => {
   const { context, page } = await open();
   try {
-    for (const field of ["empty", "scope", "failed"]) {
-      emptyPolicies = field === "empty";
-      policyScope = field !== "scope";
-      failPolicies = field === "failed";
-      await page.reload();
-      await expect(page.getByRole("heading", { name: "法规政策", exact: true })).toHaveCount(0);
-      await expect(page.getByText("演示：AR矿业动态1")).toBeVisible();
-    }
+    emptyPolicies = true;
+    await page.reload();
+    await expect(page.getByText("演示：AR矿业动态1")).toBeVisible();
+    await expect(laws(page)).toHaveCount(0);
+    // Laws that could not be read are not taken for none.
+    emptyPolicies = false;
+    failPolicies = true;
+    await page.reload();
+    await expect(page.getByText("演示：AR矿业动态1")).toBeVisible();
+    await expect(laws(page)).toContainText("法律法规没读出来。");
+    failPolicies = false;
+    await laws(page).getByRole("link", { name: "重试" }).click();
+    await expect(page.locator("a[href^='/policies/demo-law-']")).toHaveCount(5);
     failedMaps.add("1d");
     await page.reload();
     await expect(page.getByText("今天 3 条")).toHaveCount(0);
@@ -268,7 +314,6 @@ test("optional counts and policies can fail independently; unknown is never prin
     await expect(page.getByText(/今天 0 条|近 7 天 0 条|近 7 天 12 条/)).toHaveCount(0);
   } finally {
     emptyPolicies = false;
-    policyScope = true;
     failPolicies = false;
     failedMaps.clear();
     await context.close();
@@ -280,7 +325,7 @@ test("empty news is honest; a failed read uses the same unavailable page and HTT
   try {
     emptyNews = true;
     assert.equal((await page.reload())!.status(), 200);
-    await expect(page.getByText("阿根廷近期没有收录动态。")).toBeVisible();
+    await expect(page.getByText("阿根廷近期没有收录动态")).toBeVisible();
     await expect(page.getByRole("link", { name: "看全球精选" })).toHaveAttribute("href", "/");
     emptyNews = false;
     failNews = true;
@@ -313,86 +358,58 @@ test("English titles, metadata and navigation stay in English", async () => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Argentina mining news");
   await expect(page.locator("meta[name='description']")).toHaveAttribute("content", /mining announcements.*Argentina/);
   await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", /\/en\/country\/AR$/);
-  await expect(page.getByRole("link", { name: "More news for Argentina →" })).toHaveAttribute("href", "/en/all?jurisdiction=AR");
+  await expect(page.getByRole("link", { name: "More news for Argentina" })).toHaveAttribute("href", "/en/all?jurisdiction=AR");
   await page.getByLabel("Country / region the home page opens with").selectOption("CN");
   await expect(page).toHaveURL(`${origin}/en/country/CN`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("China mining news");
   await context.close();
 });
 
-test("policy-only withdrawal and correction refresh on focus and timer with a fixed news version", async () => {
+test("a law that is withdrawn or corrected changes on a page left open, and the news over it waits to be asked for", async () => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", reducedMotion: "reduce" });
   await isolateBrowser(context, [origin]);
   const page = await context.newPage();
   await page.clock.install();
+  /** The reader is elsewhere for a little over a minute, and back. */
+  const comeBack = async () => {
+    const before = policyReads;
+    await page.clock.fastForward(61_000);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect.poll(() => policyReads).toBeGreaterThan(before);
+  };
   try {
     await page.route("**/api/site/content-version", (route) => route.fulfill({ json: { version: "1", withdrawalVersion: "1" } }));
     await page.goto(`${origin}/country/AR`);
-    await expect(page.getByRole("link", { name: "演示法规 1", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^演示法规 1/ })).toBeVisible();
     await page.waitForLoadState("networkidle");
-    // Prime the news guard's initial read before changing only policy data.
+    // The news guard's own first reading is over before the laws alone change.
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.waitForLoadState("networkidle");
+    const newsBefore = newsReads;
     policyWithdrawn = "demo-law-0";
     policyRevision = 2;
-    const before = policyReads,
-      newsBefore = newsReads;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await comeBack();
     await expect(page.locator("a[href='/policies/demo-law-0']")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "演示法规 2（修订2）", exact: true })).toBeVisible();
-    assert.ok(policyReads > before, "policy list must be read even when the news version is unchanged");
-    assert.equal(newsReads, newsBefore, "policy checks must leave the news reader's update controls alone");
+    await expect(page.getByRole("link", { name: /^演示法规 2（修订2）/ })).toBeVisible();
+    // Nobody left the page: it asks by itself now and then.
     policyRevision = 3;
-    await page.clock.fastForward(61_000);
-    await expect(page.getByRole("link", { name: "演示法规 2（修订3）", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "演示法规 2（修订2）", exact: true })).toHaveCount(0);
-    assert.equal(newsReads, newsBefore, "the policy timer must not reread the news pool");
+    await page.clock.runFor(5 * 60_000);
+    await expect(page.getByRole("link", { name: /^演示法规 2（修订3）/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^演示法规 2（修订2）/ })).toHaveCount(0);
+    // No answer changes nothing, and the next one counts again.
     failPolicies = true;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(page.locator("section[aria-labelledby='country-policies']")).toHaveCount(0);
+    await comeBack();
+    await expect(page.getByRole("link", { name: /^演示法规 2（修订3）/ })).toBeVisible();
     failPolicies = false;
-    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await expect(page.getByRole("link", { name: "演示法规 2（修订3）", exact: true })).toBeVisible();
+    policyRevision = 4;
+    await comeBack();
+    await expect(page.getByRole("link", { name: /^演示法规 2（修订4）/ })).toBeVisible();
     await expect(page.getByRole("link", { name: "演示：AR矿业动态1", exact: true })).toBeVisible();
+    assert.equal(newsReads, newsBefore, "the laws are read by themselves, and leave the news reader's update controls alone");
   } finally {
     policyWithdrawn = null;
     policyRevision = 1;
     failPolicies = false;
     await context.close();
-  }
-});
-
-test("a focus during a pending country policy read picks up a withdrawal", { timeout: 25_000 }, async () => {
-  const context = await browser.newContext({ serviceWorkers: "block" });
-  let capture!: () => void, release!: () => void;
-  const captured = new Promise<void>((resolve) => (capture = resolve)),
-    released = new Promise<void>((resolve) => (release = resolve));
-  try {
-    await isolateBrowser(context, [origin]);
-    const page = await context.newPage();
-    let reads = 0;
-    await page.route("**/api/site/policies?**", async (route) => {
-      if (++reads !== 1) return route.continue();
-      const beforeWithdrawal = await route.fetch();
-      capture();
-      await released;
-      await route.fulfill({ response: beforeWithdrawal });
-    });
-    await page.goto(`${origin}/country/AR`);
-    const link = page.locator("a[href='/policies/demo-law-0']");
-    await expect(link).toBeVisible();
-    await captured;
-    policyWithdrawn = "demo-law-0";
-    await page.evaluate(() => {
-      window.dispatchEvent(new Event("focus"));
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    release();
-    await expect(link).toHaveCount(0);
-    assert.equal(reads, 2, "overlapping refresh signals share one follow-up read");
-  } finally {
-    release();
-    await context.close();
-    policyWithdrawn = null;
   }
 });

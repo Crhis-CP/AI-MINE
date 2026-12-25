@@ -18,8 +18,20 @@ import { hidesTabBar, TABS, TRACKING, tabIsActive } from "./nav.ts";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { Wordmark } from "./Wordmark.tsx";
 
-/** The phone's search button: opens the search layer; without scripts, 全部动态 at its search address (`to`). */
-export function SearchButton({ to = "/all?search=1", locale, words }: { to?: string; locale: Locale; words: Words }) {
+/** The phone's search button: opens the search layer; without scripts, 全部动态 at its search address (`to`). A page may give it words and a look of its own. */
+export function SearchButton({
+  to = "/all?search=1",
+  locale,
+  words,
+  className = "flex size-11 shrink-0 items-center justify-center rounded-full press text-ink-3 hover:bg-bg-sunk hover:text-ink",
+  children,
+}: {
+  to?: string;
+  locale: Locale;
+  words: Words;
+  className?: string;
+  children?: ReactNode;
+}) {
   const openSearch = useOpenSearch();
   return (
     <Link
@@ -30,10 +42,11 @@ export function SearchButton({ to = "/all?search=1", locale, words }: { to?: str
           openSearch("", event.currentTarget);
         }
       }}
-      aria-label={words.search}
-      className="flex size-11 shrink-0 items-center justify-center rounded-full press text-ink-3 hover:bg-bg-sunk hover:text-ink"
+      aria-label={children ? undefined : words.search}
+      className={className}
     >
       <Icon name="search" size={19} />
+      {children}
     </Link>
   );
 }

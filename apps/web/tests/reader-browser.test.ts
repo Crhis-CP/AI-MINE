@@ -735,7 +735,7 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await expect(savedRow).toHaveCount(0);
   phase = "theme navigation";
   await page.goto(`${origin}/more`);
-  await page.getByRole("radio", { name: "跟随系统" }).filter({ visible: true }).click();
+  await page.getByRole("group", { name: "外观" }).getByText("跟随系统").click();
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.emulateMedia({ colorScheme: "light" });
@@ -744,12 +744,13 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await other.goto(`${origin}/more`);
   await other.evaluate(() => localStorage.setItem("amp-theme", "dark"));
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByLabel("字体", { exact: true }).selectOption("browser");
+  const font = (on: Page, name: string) => on.getByRole("group", { name: "字体" }).getByText(name, { exact: true });
+  await font(page, "浏览器默认").click();
   await expect(other.locator("html")).toHaveAttribute("data-font", "browser");
   await page.reload();
-  await expect(page.getByLabel("字体", { exact: true })).toHaveValue("browser");
+  await expect(page.getByRole("radio", { name: "浏览器默认" })).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-font", "browser");
-  await other.getByLabel("字体", { exact: true }).selectOption("system");
+  await font(other, "默认").click();
   await expect(page.locator("html")).toHaveAttribute("data-font", "system");
   phase = "theme close other";
   await other.close();
@@ -1443,6 +1444,23 @@ test("the header's search keeps what is being typed when the scripts start and w
   }
 });
 
+test("the way to the search on a page that is not there leads to the field this screen has", { timeout: 30000 }, async () => {
+  for (const width of [1280, 390]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, locale: "zh-CN", reducedMotion: "reduce" });
+    try {
+      await isolateBrowser(context, [origin]);
+      const page = await context.newPage();
+      assert.equal((await page.goto(`${origin}/nope`))!.status(), 404);
+      await awake(page);
+      await page.getByRole("main").getByRole("link", { name: "搜索资讯与法规" }).click();
+      await expect(width > 960 ? page.locator("#header-search") : page.getByRole("dialog").getByRole("searchbox")).toBeFocused();
+      await expect(page).toHaveURL(`${origin}/nope`);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test("phone search takes what was typed while it was on its way, and says when it cannot come", { timeout: 30000 }, async () => {
   withdrawn = false;
   added = false;
@@ -2045,7 +2063,7 @@ test("report reading groups preserve filters, source links, unread members and r
       await expect(page.getByText("Original fixture-c", { exact: true })).toBeVisible();
       await page.goto(`${origin}/topics/report-topic?q=铜&jurisdiction=AR&selected=true`);
       await page.getByRole("button", { name: "另有 1 家信源报道", exact: true }).click();
-      await expect(page.getByRole("link", { name: "新到的矿业动态", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: /^新到的矿业动态/ })).toBeVisible();
       const topicCall = new URL(
         calls
           .slice(start)

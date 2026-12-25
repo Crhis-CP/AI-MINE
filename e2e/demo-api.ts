@@ -79,14 +79,15 @@ function send(res: ServerResponse, status: number, body: unknown) {
 /**
  * A v3 list read (the rewritten home page and 全部动态): the query is checked by the contract the real API uses, so a
  * request the real API refuses is refused here too, in the same problem shape. A retired category reads as its
- * successor, as on the real API. The demo has no topic lists and never issues a cursor, so both are refused.
+ * successor, as on the real API. The demo never issues a cursor, so one is refused, as is a topic there is none of; a
+ * topic's list is the whole of the demo's, as its page is.
  */
 function sendV3<Q extends z.ZodType>(res: ServerResponse, params: URLSearchParams, query: Q, answer: (q: z.output<Q>) => unknown) {
   const problem = (message: string) => send(res, 400, { code: "invalid_request", message, request_id: "demo" });
   const parsed = query.safeParse(Object.fromEntries(params));
   if (!parsed.success) return problem("查询条件不符合接口契约");
   const q = parsed.data as z.output<Q> & { category?: string; topic?: string; cursor?: string };
-  if (q.topic) return problem("演示接口没有主题列表");
+  if (q.topic && !demoTopic(q.topic)) return problem("没有这个主题");
   if (q.cursor) return problem("游标无效");
   return send(res, 200, answer(q.category ? { ...q, category: canonicalCategoryFilter(q.category) ?? q.category } : q));
 }

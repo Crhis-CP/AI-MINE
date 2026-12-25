@@ -11,7 +11,7 @@ import { beijingDate } from "@amp/contracts/time";
 import { readerPageHeaders } from "../../shared/api.server.ts";
 import { placeOf } from "../lib/tracking-progress.ts";
 import { type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
-import { PhoneBar } from "../item/tools.tsx";
+import { PhoneBar } from "../parts/back-bar.tsx";
 import { BackButton } from "../parts/back.tsx";
 import { MoreSheet, shareWords } from "../parts/share.tsx";
 import { readSite } from "../lib/api.server.ts";

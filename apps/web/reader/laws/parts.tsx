@@ -37,21 +37,6 @@ export function PageTitle({ parts, lang }: { parts: string[]; lang?: string }) {
   );
 }
 
-/** Small facts in a row: whose it is, when, on what basis. Empty ones are left out. */
-export function Facts({ facts, className = "" }: { facts: Array<ReactNode | null | false>; className?: string }) {
-  const shown = facts.filter(Boolean);
-  return (
-    <ul className={`ev-facts text-[13px] leading-5 text-ink-4 ${className}`}>
-      {shown.map((fact, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: the facts of one document never move.
-        <li key={i} className="num">
-          {fact}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** A link within a line of text, with a finger's room around it however short it is. */
 export const INLINE_LINK =
   "relative font-semibold text-accent before:absolute before:-inset-y-3.5 before:left-1/2 before:w-[calc(100%+16px)] before:min-w-11 before:-translate-x-1/2 hover:text-accent-ink";
