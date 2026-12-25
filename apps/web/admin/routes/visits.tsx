@@ -3,7 +3,6 @@
 // read about, a glowing 30-day line, raised columns for page views, and ranked lists that fill in. Counts only; the
 // page never sees an address, a browser string or a visitor key. Every number drawn is also plain text on the page,
 // and everything stands still when the reader asks for reduced motion.
-import { apiFetch } from "../../shared/http.ts";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRevalidator } from "react-router";
 import { SITE } from "@amp/industry/site";
@@ -17,10 +16,7 @@ type Overview = z.infer<typeof privateSchemas.VisitOverview>;
 type Span = "week" | "month";
 export const meta = () => [{ title: `访问概况 · ${SITE.name} 后台` }];
 export async function loader({ request }: LoaderFunctionArgs) {
-  const path = "/api/admin/visits";
-  return privateSchemas.VisitOverview.parse(
-    await adminGet(request, path, (url, init) => apiFetch(path, { baseUrl: new URL(url).origin, headers: init.headers, signal: init.signal, method: "GET" })),
-  );
+  return privateSchemas.VisitOverview.parse(await adminGet(request, "/api/admin/visits"));
 }
 
 const number = (value: number | null | undefined) => (value === null || value === undefined ? "—" : Math.round(value).toLocaleString("zh-CN"));

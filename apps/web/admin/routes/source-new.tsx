@@ -1,4 +1,3 @@
-import { apiFetch } from "../../shared/http.ts";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import { SITE } from "@amp/industry/site";
 import { useState } from "react";
@@ -275,12 +274,9 @@ export default function NewSource() {
                   );
                   return;
                 }
-                const apiBase = window.location.origin;
                 const r = await run("POST", "/api/admin/sources", input.data, {
                   label: "create",
                   revalidate: false,
-                  send: (_url, init) =>
-                    apiFetch("/api/admin/sources", { json: input.data, headers: init.headers, signal: init.signal, method: "POST", baseUrl: apiBase }),
                   parse: privateSchemas.SourceCreateResponse.parse,
                 });
                 if (!r) return;

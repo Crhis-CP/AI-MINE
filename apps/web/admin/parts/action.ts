@@ -3,7 +3,6 @@
 import { useCallback, useRef, useState } from "react";
 import { useRevalidator, useRouteLoaderData } from "react-router";
 import { toast } from "./toast.tsx";
-import { adminBody, type AdminSend } from "../lib/admin-response.ts";
 
 export interface AdminMe {
   name: string;
@@ -45,7 +44,6 @@ export function useAdminAction() {
         success?: string;
         label?: string;
         revalidate?: boolean;
-        send?: AdminSend;
         parse?: (value: unknown) => T;
         onConflict?: () => void;
       } = {},
@@ -56,18 +54,18 @@ export function useAdminAction() {
       keys.current.set(label, key);
       setPending(label);
       try {
-        const result = await (opts.send ?? fetch)(path, {
+        const res = await fetch(path, {
           method,
           credentials: "same-origin",
           headers: { "content-type": "application/json", "x-csrf-token": me.csrf, "idempotency-key": key },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-        const res = result;
         if (res.status === 401) {
           window.location.href = `/api/auth/login?return=${encodeURIComponent(window.location.pathname)}`;
           return null;
         }
-        const json = await adminBody(result, true);
+        const text = await res.text();
+        const json: unknown = text ? JSON.parse(text) : null;
         if (!res.ok) throw new AdminError(res.status, (json as { detail?: string } | null)?.detail ?? `请求失败（${res.status}）`);
         const value = opts.parse ? opts.parse(json) : (json ?? {});
         keys.current.delete(label);
@@ -77,7 +75,7 @@ export function useAdminAction() {
         return value as T;
       } catch (error) {
         const message = error instanceof AdminError ? error.message : "网络错误，请稍后再试";
-        toast(error instanceof AdminError && error.status === 409 ? `${message}` : message, "error");
+        toast(message, "error");
         if (error instanceof AdminError && error.status === 409 && opts.onConflict) {
           keys.current.delete(label);
           opts.onConflict();

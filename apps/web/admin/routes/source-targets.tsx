@@ -1,4 +1,3 @@
-import { apiFetch } from "../../shared/http.ts";
 import { SourceCoverage, type CoverageData } from "../parts/SourceCoverage.tsx";
 import { useAdminAction, useAdminMe } from "../parts/action.ts";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
@@ -6,34 +5,18 @@ import { SITE } from "@amp/industry/site";
 import { Form, Link, useNavigate, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs } from "react-router";
 import { adminGet } from "../lib/admin.server.ts";
-import { apiBaseFor } from "../../api-target.ts";
 import { AdminPage, Input, Pager, Select, Button } from "../parts/ui.tsx";
 import { SourceTargets } from "../parts/SourceTargets.tsx";
 import type { SourceTargetsData } from "../parts/SourceTargets.tsx";
 export async function loader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url),
     query = Object.fromEntries(["q", "country", "state", "page"].flatMap((key) => (url.searchParams.get(key) ? [[key, url.searchParams.get(key)!]] : [])));
-  const path = "/api/admin/source-targets",
-    apiBase = apiBaseFor();
   const targets = privateSchemas.SourceTargetsResponse.parse(
-    await adminGet<SourceTargetsData>(request, `${path}?${new URLSearchParams(query)}`, (_url, init) =>
-      apiFetch(path, {
-        params: {
-          query: { ...query, page: Number(query.page ?? 1), state: query.state as "unmatched" | "configured" | "observed" | "needs_address" | undefined },
-        },
-        headers: init.headers,
-        signal: init.signal,
-        method: "GET",
-        baseUrl: apiBase,
-      }),
-    ),
+    await adminGet<SourceTargetsData>(request, `/api/admin/source-targets?${new URLSearchParams(query)}`),
   );
   let coverage: CoverageData | null = null;
   try {
-    const path = "/api/admin/source-coverage";
-    coverage = privateSchemas.SourceCoverage.parse(
-      await adminGet(request, path, (_url, init) => apiFetch(path, { headers: init.headers, signal: init.signal, method: "GET", baseUrl: apiBase })),
-    );
+    coverage = privateSchemas.SourceCoverage.parse(await adminGet(request, "/api/admin/source-coverage"));
   } catch (error) {
     if (error instanceof Response && error.status === 302) throw error;
   }
@@ -44,15 +27,12 @@ export default function SourceTargetPage({ loaderData }: { loaderData: Awaited<R
   const me = useAdminMe(),
     { run, pending } = useAdminAction();
   const exportTargets = async () => {
-    const apiBase = window.location.origin;
     const result = await run(
       "POST",
       "/api/admin/source-targets/export",
       {},
       {
         revalidate: false,
-        send: (_url, init) =>
-          apiFetch("/api/admin/source-targets/export", { headers: init.headers, signal: init.signal, json: {}, method: "POST", baseUrl: apiBase }),
         parse: privateSchemas.SourceTargetExport.parse,
       },
     );

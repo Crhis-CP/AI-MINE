@@ -1,9 +1,8 @@
 // Server-side HTTP client for route loaders. The web process never touches the database;
 // SSR reads the api over loopback with keep-alive, one or two requests per page.
 import { data, redirect } from "react-router";
+import { apiBaseFor } from "../api-target.ts";
 import { READER_PAGE_MARK } from "./cache.server.ts";
-
-const API_BASE = process.env.API_BASE_URL || "http://127.0.0.1:3001";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -21,7 +20,7 @@ export async function apiGet<T>(
   path: string,
   init?: { signal?: AbortSignal; headers?: Record<string, string>; responseHeaders?: Headers; baseUrl?: string },
 ): Promise<T> {
-  const res = await fetch(`${init?.baseUrl ?? API_BASE}${path}`, {
+  const res = await fetch(`${init?.baseUrl ?? apiBaseFor()}${path}`, {
     headers: { accept: "application/json", "x-amp-ssr": "1", ...init?.headers },
     signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
   });

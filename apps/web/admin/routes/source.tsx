@@ -1,4 +1,3 @@
-import { apiFetch } from "../../shared/http.ts";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import type { z } from "zod";
 import { SITE } from "@amp/industry/site";
@@ -68,15 +67,7 @@ interface Preview {
 }
 
 export async function loader({ request, params }: Route.LoaderArgs) {
-  const response = await adminGet<Detail>(request, `/api/admin/sources/${encodeURIComponent(params.id)}`, (url, init) =>
-    apiFetch("/api/admin/sources/{id}", {
-      params: { path: { id: params.id } },
-      headers: init.headers,
-      signal: init.signal,
-      method: "GET",
-      baseUrl: new URL(String(url)).origin,
-    }),
-  );
+  const response = await adminGet<Detail>(request, `/api/admin/sources/${encodeURIComponent(params.id)}`);
   const previewInfo = await adminGet<{
     draft: { id: number } | null;
     previews: Array<{ id: number; draft_id: number | null; status: string; result: Preview | null; error: string | null }>;

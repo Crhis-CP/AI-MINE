@@ -1,6 +1,4 @@
-import { apiFetch } from "../../shared/http.ts";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
-import { apiBaseFor } from "../../api-target.ts";
 import { UsageProtection } from "../parts/UsageProtection.tsx";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
 import { SITE } from "@amp/industry/site";
@@ -50,8 +48,6 @@ interface Settings {
 }
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const path = "/api/admin/usage-protection",
-    apiBase = apiBaseFor();
   const [settings, update, runtime, monthly, protection, scopes] = await Promise.all([
     adminGet<Omit<Settings, "runtime" | "update" | "monthly" | "protection" | "scopes" | "countries">>(request, "/api/admin/settings").catch(() => null),
     adminGet<unknown>(request, "/api/admin/auto-update")
@@ -63,7 +59,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     adminGet<unknown>(request, "/api/admin/usage/reports")
       .then((value) => MonthlyUsageList.parse(value).items)
       .catch(() => null),
-    adminGet<unknown>(request, path, (_url, init) => apiFetch(path, { headers: init.headers, signal: init.signal, method: "GET", baseUrl: apiBase }))
+    adminGet<unknown>(request, "/api/admin/usage-protection")
       .then((value) => privateSchemas.UsageProtectionOverview.parse(value))
       .catch(() => null),
     adminGet<unknown>(request, "/api/admin/notify-target-scopes")
