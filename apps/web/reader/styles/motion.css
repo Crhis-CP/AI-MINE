@@ -513,6 +513,7 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
   animation-play-state: paused;
 }
 /* While the page turns from light to dark (9), and before it is up (lib/early.ts), nothing on it changes at a pace of its own. */
+/* biome-ignore lint/style/noDescendingSpecificity: the names drifting by have no transition to lose, and this comes after every other. */
 :is([data-turning], [data-settling]) *,
 :is([data-turning], [data-settling]) *::before,
 :is([data-turning], [data-settling]) *::after {

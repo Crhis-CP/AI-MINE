@@ -15,7 +15,6 @@ import { SiteInformation, SiteStats } from "@amp/contracts/http/public";
 import { beadUnit, count, hourColumns, sourceNames } from "../reader/about/hours.ts";
 import { aboutWords } from "../reader/about/words.ts";
 import { fill, wordsFor } from "../reader/i18n/locale.ts";
-import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { headOf } from "./head.ts";
 import { startWeb, type Web } from "./web-server.ts";

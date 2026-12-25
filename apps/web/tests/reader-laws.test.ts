@@ -991,28 +991,32 @@ test("what stands beside a page goes along with it and is back in its place at t
         async ([cards, button, row]) => {
           await Promise.allSettled(cards.getAnimations({ subtree: true }).map((moving) => moving.finished));
           await new Promise(requestAnimationFrame);
-          const [at, pressed, above] = [cards, button, row].map((el) => Math.round(el!.getBoundingClientRect().top));
-          return { y: Math.round(window.scrollY), page: document.documentElement.scrollHeight, cards: at!, button: pressed!, row: above! };
+          const [at, pressed, above] = [cards, button, row].map((el) => el!.getBoundingClientRect().top);
+          return { y: window.scrollY, page: document.documentElement.scrollHeight, cards: at!, button: pressed!, row: above! };
         },
         [cardsEl, button, row] as const,
       );
+    /** A page's height is rarely a whole number: less than one pixel is the same place. */
+    const same = (now: Record<string, number>, was: Record<string, number>, what: string) => {
+      for (const [name, value] of Object.entries(now)) assert.ok(Math.abs(value - was[name]!) < 1, `${path}: ${what}: ${name} ${was[name]} -> ${value}`);
+    };
     const cardsEl = (await cards.elementHandle())!;
     const first = await stand();
     const end = first.page - 900;
     assert.ok(end > 1000 && (await cardsEl.boundingBox())!.height > 900, `${path}: a long page, with more beside it than the window holds`);
     for (const stop of [end, end / 2, end / 2 + 200, 0]) await go(stop);
-    assert.deepEqual(await stand(), first, `${path}: back at the top`);
+    same(await stand(), first, "back at the top");
     // At the end of the page there is no room to open into but what the page makes.
     await go(end);
     const before = await stand();
     await button.click();
     const { page: longer, button: lower, ...rest } = await stand();
     assert.ok(longer > before.page && lower > before.button);
-    assert.deepEqual(rest, { y: before.y, cards: before.cards, row: before.row }, `${path}: opened`);
+    same(rest, before, "opened");
     await button.evaluate((el) => (el as HTMLElement).click());
-    assert.deepEqual(await stand(), before, `${path}: folded`);
+    same(await stand(), before, "folded");
     await go(0);
-    assert.deepEqual(await stand(), first, `${path}: back at the top, after the presses`);
+    same(await stand(), first, "back at the top, after the presses");
   }
 });
 
