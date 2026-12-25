@@ -70,7 +70,7 @@ const BODY_WORD = String.raw`(?:ministerios?|(?:sub)?secretarias?|direccion|admi
   /** “ex”“entonces”：改了名的机关。 */
   FORMER = String.raw`(?:(?:ex|entonces|actual|citad[ao]|referid[ao]|mencionad[ao])[\s-]+)*`,
   /** 两个机关中间写着 y、逗号的，是一起发的；写着 del 的，后面那个管着前面的。 */
-  TOGETHER = /(?:[,;./–-]|\b[ye])\s*(?:(?:por|del?|el|l[ao]s?)\s+)*$/u,
+  TOGETHER = new RegExp(String.raw`(?:[,;./–-]|\b[ye])\s*(?:(?:por|del?|el|l[ao]s?)\s+)*${FORMER}$`, "u"),
   UNDER = new RegExp(String.raw`(?:[(]|\bdel?\s+(?:l[ao]s?\s+)?${FORMER})$`, "u");
 /**
  * 一段西语里写着的机关，只给表里有的，不给管着它们的：“Secretaría de Minería y Ministerio de …”是两个，
@@ -163,8 +163,8 @@ function partyOf({ listed, times, since, acts, twin }: LawEntry, checked: string
     checked,
     title: chinese ? title : title.replace(/\s*\([^()]*\)\s*$/u, ""),
     called: chinese ? [plainName(title), ...titleNames(title)] : [],
-    // “国务院办公厅、中国政府网”是登它的网站。
-    issuers: chinese ? issuersIn(title, /网(?:、|$)/u.test(authority) ? [] : authority.split("、")) : [],
+    // “国务院办公厅、中国政府网”是登它的网站，“原文页面没有写明”也不是机关。
+    issuers: chinese ? issuersIn(title, /网(?:、|$)|没有写明/u.test(authority) ? [] : authority.split("、")) : [],
     identity: identityOf(known),
     published: times.published,
     since,
@@ -215,66 +215,76 @@ const once = (parties: Iterable<Party>) =>
     .sort(firstCome);
 
 const CODE = String.raw`[(]?\b[a-z]{2,6}-\d{4}-\d+-[^\s()]*[)]?`;
-/** 号的后面、机关的前面还会写的：日期、电子文号、同一串里别的号。 */
+/** 号的后面、机关的前面还会写的：日期、电子文号、公报、同一串里别的号。 */
 const BETWEEN = new RegExp(
-    String.raw`^(?:[\s,;…]+|[ye]\s+(?=\d|n)|n(?:ros?|°|º|os?)?\.?\s*(?=\d)|${CODE}|\d[\d.]*(?:\s*/\s*\d{2,4})?|(?:del?|de\s+fecha)\s+\d{1,2}\s*[°º]?\s+de\s+[a-z]+\s+(?:del?\s+)?\d{4}|(?:amb[ao]s|tod[ao]s)\b)*`,
+    String.raw`^(?:[\s,;…)]+|[ye]\s+(?=\d|n)|n(?:ros?|°|º|os?)?\.?\s*(?=\d)|${CODE}|[(]b\.?\s?o\.?[^()]*[)]|\d[\d.]*(?:\s*/\s*\d{2,4})?|(?:del?|de\s+fecha)\s+\d{1,2}\s*[°º]?\s+de\s+[a-z]+\s+(?:del?\s+)?\d{4}|(?:amb[ao]s|tod[ao]s)\b)*`,
     "u",
   ),
   /** “de la ex …”“, dictada por el …”“del registro de la …”“（…”，后面就是机关。 */
   WHOSE = new RegExp(
-    String.raw`^(?:(?:(?:dictad|emitid|aprobad|expedid)[ao]s?\s+)?por\s+(?:l[ao]s?|el)\s+|(?:del\s+registro\s+)?(?:de\s+l[ao]s?|del?)\s+|[(]\s*)${FORMER}`,
+    String.raw`^(?:(?:(?:dictad|emitid|emanad|suscript|aprobad|expedid|firmad)[ao]s?\s+)?(?:por\s+(?:l[ao]s?|el)|(?:del\s+registro\s+)?(?:de\s+l[ao]s?|del?))\s+|[(]\s*)${FORMER}`,
     "u",
   ),
   A_BODY = new RegExp(`^${BODY_WORD}`, "u"),
-  /** 大写开头的是名字，“AFIP”“S.E.”“Sindicatura General …”；公报、修订后的全文和“ESTA SECRETARÍA”不是别的机关。 */
-  NOT_A_NAME = /^(?:b\.?\s?o|t\.?\s?o|est[ae]|boletin|texto|anexo|expediente)\b/u,
-  KIND_WORDS = /^(?:resolucion|disposicion)(?:es)?(?:\s+general(?:es)?)?(?:\s+conjuntas?)?\s*/u;
+  /** 大写开头的是名字，“AFIP”“S.E.”“Sindicatura General …”；公报、修订后的全文、“Publicada en …”和“ESTA SECRETARÍA”不是别的机关。 */
+  NOT_A_NAME = /^(?:b\.?\s?o|t\.?\s?o|est[ae]|boletin|texto|anexo|expediente|publicad[ao]s?|modificad[ao]s?|prorrog[a-z]*)\b/u,
+  KIND_WORDS = /^(?:resolucion|disposicion)(?:es)?(?:\s+general(?:es)?)?(?:\s+conjuntas?)?\s*/u,
+  /** 话里提到的机关，不管写在哪里；“esta Secretaría”是它自己，“Registro de …”多半是一项制度。 */
+  MENTIONED = new RegExp(String.raw`(?<!\best[ae]\s+)\b(?!registro)${BODY_WORD}|${CODE}`, "u"),
+  /** 冒号、引号后面是新写的条文，“ARTÍCULO 2°.-”后面是下一条，说的都不是这个号。 */
+  ANOTHER_PART = /[:“"«]|\barticulo\s+\d+\s*[°º]?\s*\.?\s*[-–—]/u;
+/** 写着机关，没认出是哪个。 */
+const UNREAD: ReadonlySet<string> = new Set();
 /**
- * 引文里，这个号旁边写的是哪个机关，联合决议是哪几个。没写，或者写的是“本机关”，是 null：说的是它自己发过的。
- * 写了但认不出、只给了电子文号、引文里找不到这个号，是 undefined；程序没读懂后面的话、引文就停在这个号上的，也是。
+ * 引文里的这个号是哪个机关的，联合决议是哪几个。整句话没提哪个机关，或者写的是“本机关”，是 null：说的是它自己发过的。
+ * 认不出的，提到了机关、可是看不出和这个号是不是一起的，引文不全的（太长截短了，程序没读懂后面的话就停在这个号上），都是 UNREAD。
  */
-function issuersBeside({ quote, citation, clause }: LawCited): ReadonlySet<string> | null | undefined {
-  if (!quote) return undefined;
-  const folded = foldKeepingPositions(quote),
-    all = numbersIn(quote),
+function issuersOf({ quote, citation, clause }: LawCited): ReadonlySet<string> | null {
+  const folded = foldKeepingPositions(quote ?? ""),
+    all = numbersIn(quote ?? ""),
     joint = citationKey(citation)?.kind === "resolucion_conjunta";
-  const bodyAt = (at: number): ReadonlySet<string> | null | undefined => {
-    const whose = folded.slice(at).match(WHOSE);
+  const isOurs = ({ cited }: (typeof all)[number]) => sameDocument(citationLabel(cited), citation);
+  // 截短的引文，省略号后面就从这个号开始。
+  const [cut] = [...folded.matchAll(/…\s*,?\s*(?:[ye]\s+)?(?=(\d[\d.]*))/gu)].flatMap(({ index, 0: gap, 1: number }) =>
+    Number(number!.replace(/\./gu, "")) === Number(citationKey(citation)?.number) ? [index + gap.length] : [],
+  );
+  const at = cut ?? all.find(isOurs)?.to;
+  if (at === undefined) return UNREAD;
+  const end = folded.slice(at).search(ANOTHER_PART),
+    said = end < 0 ? folded : folded.slice(0, at + end),
+    numbers = all.filter(({ to }) => to <= said.length);
+
+  const skip = (from: number) => from + said.slice(from).match(BETWEEN)![0].length;
+  const bodyAt = (start: number): ReadonlySet<string> | null => {
+    const whose = said.slice(start).match(WHOSE);
     if (!whose) return null;
-    const from = at + whose[0].length,
-      first = bodyNamedFirst(folded.slice(from));
-    if (!first) return A_BODY.test(folded.slice(from)) || (/^\p{Lu}/u.test(quote.slice(from)) && !NOT_A_NAME.test(folded.slice(from))) ? undefined : null;
+    const from = start + whose[0].length,
+      name = said.slice(from),
+      first = bodyNamedFirst(name);
+    if (!first) return A_BODY.test(name) || (/^\p{Lu}/u.test(quote!.slice(from)) && !NOT_A_NAME.test(name)) ? UNREAD : null;
     // “de la Secretaría de Energía y la Secretaría de Minería”，到下一份文件的号为止。
-    const beside = joint ? bodiesIn(quote.slice(from, all.find((next) => next.from > from)?.from)) : [];
-    const bodies = new Set([first, ...beside].flatMap((one) => [...bodiesOf(one)]));
-    return bodies.size ? bodies : undefined;
+    const beside = joint ? bodiesIn(said.slice(from, numbers.find((next) => next.from > from)?.from)) : [];
+    return new Set([first, ...beside].flatMap((one) => [...bodiesOf(one)]));
   };
-  const named = all.find(({ cited }) => sameDocument(citationLabel(cited), citation));
-  let at: number;
-  if (named) {
-    // “Resolución de la Secretaría de Energía N° 5/2020”“Resolución SE N° 5/2020”；一串号里后面的几个，前面没有这些字。
-    const words = folded.slice(named.from, named.to),
+  /** 写在号后面的。“la Resolución N° 5/2020 y la Resolución N° 6/2021, ambas de la …”是前面几份一起的。 */
+  const after = (from: number) => {
+    const together = said.slice(from).match(/\b(?:amb[ao]s|tod[ao]s)\s+/u);
+    return bodyAt(skip(from)) ?? (together && bodyAt(skip(from + together.index! + together[0].length)));
+  };
+  /** 写在号前面的：“Resolución de la Secretaría de Energía N° 5/2020”“Resolución SE N° 5/2020”，一串号里后面几个也是。 */
+  const before = (i: number): ReadonlySet<string> | null => {
+    const { from, to } = numbers[i]!,
+      words = said.slice(from, to),
       kind = words.match(KIND_WORDS)?.[0].length ?? 0;
-    if (kind && words.slice(kind).replace(/(?:\bn(?:ros?|°|º|os?)?\.?\s*[°º]?\s*)?\d.*$/u, "")) return bodyAt(named.from + kind) ?? undefined;
-    at = named.to;
-  } else {
-    // 截短的引文，省略号后面就从这个号开始。
-    const cut = [...folded.matchAll(/…\s*,?\s*(?:[ye]\s+)?(?=(\d[\d.]*))/gu)].find(
-      (one) => Number(one[1]!.replace(/\./gu, "")) === Number(citationKey(citation)?.number),
-    );
-    if (!cut) return undefined;
-    at = cut.index + cut[0].length;
-  }
-  const behind = at + folded.slice(at).match(BETWEEN)![0].length,
-    beside = bodyAt(behind);
-  if (beside !== null) return beside;
-  // “la Resolución N° 5/2020 y la Resolución N° 6/2021, ambas de la Secretaría de …”
-  const together = folded.slice(at).match(/\b(?:amb[ao]s|tod[ao]s)\s+/u);
-  if (together) return bodyAt(at + together.index! + together[0].length);
-  if (new RegExp(CODE, "u").test(folded.slice(named?.from ?? at, behind)) || (clause === AS_WRITTEN && behind >= quote.length)) return undefined;
-  // 只有后面那一份写了机关，说不准是不是连这一份一起说的。
-  const next = all.find(({ from }) => from >= behind);
-  return next && issuersBeside({ quote: quote.slice(next.from), citation: citationLabel(next.cited), clause, target: null }) !== null ? undefined : null;
+    if (!kind) return i > 0 && skip(numbers[i - 1]!.to) >= from ? before(i - 1) : null;
+    return words.slice(kind).replace(/(?:\bn(?:ros?|°|º|os?)?\.?\s*[°º]?\s*)?\d.*$/u, "") ? (bodyAt(from + kind) ?? UNREAD) : null;
+  };
+  const beside = numbers.map((one, i) => ({ ours: isOurs(one), bodies: before(i) ?? after(one.to) })),
+    found = [...beside.flatMap(({ ours, bodies }) => (ours ? [bodies] : [])), cut === undefined ? null : after(cut)].filter((one) => one !== null);
+  if (found.length) return new Set(found.map((one) => [...one].sort().join())).size === 1 ? found[0]! : UNREAD;
+  const isMentioned = MENTIONED.test(said) || beside.some(({ bodies }) => bodies !== null),
+    isCutShort = said.slice(0, at).includes("…") || said.endsWith("…") || (clause === AS_WRITTEN && skip(at) >= said.length);
+  return isMentioned || isCutShort ? UNREAD : null;
 }
 
 /** 认得准就是这一份，还是只能说像。 */
@@ -307,13 +317,13 @@ function spanish(cited: LawCited, by: Party, near: readonly Party[]): Match[] {
     if (dated === null || (!law && !key?.year && isAfter(party, by))) return [];
     if (!key || !NUMBERED_APART.includes(key.kind)) return [{ party, sure: dated }];
     if (!party.bodies.size) return [];
-    const beside = issuersBeside(cited),
-      bodies = beside === null ? by.bodies : beside;
-    if (!bodies?.size) return [{ party, sure: false }];
+    const written = issuersOf(cited),
+      bodies = written ?? by.bodies;
+    if (!bodies.size) return [{ party, sure: false }];
     const shared = [...party.bodies].filter((body) => bodies.has(body)).length;
     // 联合发的，几个机关都对得上才算准；没写机关的，是这几个机关自己发过的。
     const sure =
-      dated && shared === party.bodies.size && (beside !== null || shared === bodies.size) && isGeneral(citation) === isGeneral(party.number ?? party.title);
+      dated && shared === party.bodies.size && (written !== null || shared === bodies.size) && isGeneral(citation) === isGeneral(party.number ?? party.title);
     return shared ? [{ party, sure }] : [];
   });
 }
@@ -429,8 +439,8 @@ export function relate(entries: readonly LawEntry[], checkedOn: (id: string) => 
       }
   }
   /** 底账收了的，后来在别处又收一遍，不算新来的。 */
-  const kept = new Set(parties.flatMap(({ checked, identity }) => (checked !== null && identity !== null ? [identity] : [])));
-  const isFresh = (checked: string, by: Party) => by.checked === null && !(by.identity !== null && kept.has(by.identity)) && isNews(checked, by);
+  const kept = parties.filter(({ checked }) => checked !== null);
+  const isFresh = (checked: string, by: Party) => by.checked === null && isNews(checked, by) && !kept.some((one) => isCopy(one, by));
   for (const [party, deeds] of done) {
     const ends: { by: Party; on: string | null }[] = [],
       amends: { by: Party; clauses: (string | null)[] }[] = [];

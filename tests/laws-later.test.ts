@@ -108,13 +108,25 @@ test("各机关的决议各排各的号：引文旁边写的是哪个机关，�
     ["Derógase la Resolución N° 5/2020 (B.O. 12/02/2020)", "sure", "no"],
     ["Deróganse las Resoluciones Nros. 4/2020 y 5/2020", "sure", "no"],
     ["Derógase la Resolución N° 5/2020 (RESOL-2020-5-APN-SM#MDP) de la SECRETARÍA DE MINERÍA", "sure", "no"],
+    ["Derógase la Resolución N° 5/2020 (Publicada en el Boletín Oficial el 12/02/2020)", "sure", "no"],
+    ["Derógase la Resolución N° 5/2020 (Prórroga)", "sure", "no"],
+    ["Sustitúyese el artículo 3° de la Resolución N° 5/2020 por el siguiente: “La SECRETARÍA DE ENERGÍA dictará las normas”", "amended", "no"],
     ["Derógase la Resolución N° 5/2020 de la SECRETARÍA DE ENERGÍA", "no", "sure"],
+    ["Derógase la Resolución N° 5/2020, emanada de la SECRETARÍA DE ENERGÍA", "no", "sure"],
+    ["Derógase la Resolución N° 5/2020, suscripta por la SECRETARÍA DE ENERGÍA", "no", "sure"],
+    ["Derógase la Resolución N° 5/2020 (B.O. 12/02/2020) de la SECRETARÍA DE ENERGÍA", "no", "sure"],
     ["Derógase la Resolución N° 5 de fecha 15 de enero de 2020 de la entonces SECRETARÍA DE ENERGÍA", "no", "sure"],
     ["Derógase la Resolución N° 5 del 15 de enero de 2020 del registro de la ex-SECRETARÍA DE ENERGÍA", "no", "sure"],
     ["Derógase la Resolución de la SECRETARÍA DE ENERGÍA N° 5/2020", "no", "sure"],
+    ["Deróganse las Resoluciones de la SECRETARÍA DE ENERGÍA Nros. 3/2020, 4/2020 y 5/2020", "no", "sure"],
     ["Deróganse las Resoluciones Nros. 5/2020 y 6/2021 de la SECRETARÍA DE ENERGÍA", "no", "sure"],
     ["Deróganse las Resoluciones Nros. 4/2020, 5/2020 y 6/2021, todas de la SECRETARÍA DE ENERGÍA", "no", "sure"],
     ["Deróganse la Resolución N° 5/2020 y la Resolución N° 6/2021, ambas de la SECRETARÍA DE ENERGÍA", "no", "sure"],
+    [
+      "Deróganse las Resoluciones Nros. 4/2020 (RESOL-2020-4-APN-SE#MDP) y 5/2020 (RESOL-2020-5-APN-SE#MDP), ambas de fecha 3 de marzo de 2020 de la SECRETARÍA DE ENERGÍA",
+      "no",
+      "sure",
+    ],
     [
       "Déjanse sin efecto las resoluciones 5 del 24 de octubre de 2020 de la entonces Secretaría de Minería del ex Ministerio de Producción y Trabajo (RESOL-2020-5-APN-SM#MPYT) y 15 del 27 de abril de 2020 de la Secretaría de Energía",
       "sure",
@@ -123,7 +135,7 @@ test("各机关的决议各排各的号：引文旁边写的是哪个机关，�
     // 名字接着写下去，就是另一个机关。
     ["Derógase la Resolución N° 5/2020 de la SECRETARÍA DE MINERÍA E HIDROCARBUROS", "no", "no"],
     ["Derógase la Resolución N° 5/2020, dictada por el MINISTERIO DE ECONOMÍA", "no", "no"],
-    // 只有缩写、电子文号、表里没有的机关，或者只有后面那一份写了机关。
+    // 只有缩写、电子文号、表里没有的机关。
     ["Derógase la Resolución SE N° 5/2020", "maybe", "maybe"],
     ["Derógase la Resolución N° 5/2020 (S.E.)", "maybe", "maybe"],
     ["Derógase la Resolución N° 5/2020 (SECRETARÍA DE ENERGÍA)", "maybe", "maybe"],
@@ -132,12 +144,57 @@ test("各机关的决议各排各的号：引文旁边写的是哪个机关，�
     ["Derógase la Resolución N° 5/2020 de la AFIP", "maybe", "maybe"],
     ["Derógase la Resolución N° 5/2020 de la GENDARMERÍA NACIONAL", "maybe", "maybe"],
     ["Derógase la Resolución N° 5/2020 de la Sindicatura General de la Nación", "maybe", "maybe"],
+    ["Derógase la Resolución N° 5/2020 del Secretario de Energía", "maybe", "maybe"],
+    ["Deróganse las Resoluciones SE Nros. 4/2020 y 5/2020", "maybe", "maybe"],
+    // 话里提到了别的机关，看不出是不是说这一份的。
     ["Deróganse la Resolución N° 5/2020 y la Resolución N° 6/2021 de la SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
+    ["Deróganse la Resolución N° 4/2020 de la SECRETARÍA DE ENERGÍA y la Resolución N° 5/2020", "maybe", "maybe"],
+    ["Deróganse las siguientes normas de la SECRETARÍA DE ENERGÍA: Resolución N° 4/2020; Resolución N° 5/2020", "maybe", "maybe"],
+    ["Deróganse, en el ámbito de la SECRETARÍA DE ENERGÍA, las Resoluciones Nros. 4/2020 y 5/2020", "maybe", "maybe"],
+    ["Derógase la Resolución N° 5/2020 y sus modificatorias, dictadas por la SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
+    ["Deróganse la Resolución N° 5/2020 de la SECRETARÍA DE MINERÍA y la Resolución N° 5/2020 de la SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
+    // 引文太长，截掉的那一段里可能写着。
+    [
+      "Deróganse las siguientes normas de la ex ADMINISTRACIÓN FEDERAL DE INGRESOS PÚBLICOS: a) Resolución N° 3 de fecha 3 de marzo de 2020; b) Resolución N° 4 de fecha 3 de marzo de 2020; c) Resolución N° 5 de fecha 3 de marzo de 2020",
+      "maybe",
+      "maybe",
+    ],
+    [
+      `Deróganse las Resoluciones Nros. ${[5, 6, 7, 8, 9, 10].map((n) => `${n} de fecha 3 de marzo de 2020`).join(", ")} y 11 de fecha 3 de marzo de 2020 de la SECRETARÍA DE ENERGÍA`,
+      "maybe",
+      "maybe",
+    ],
     // 别的年份、别的种类，是别的文件。
     ["Derógase la Resolución N° 5/2020", "no", "no", "Resolución 5/2021"],
     ["Derógase la Resolución N° 5/2020", "no", "no", "Disposición 5/2020"],
   ] as const)
     assert.deepEqual(whose(said, number), [mining, energy], `${said} | ${number ?? ""}`);
+});
+
+test("机关写在一句话的哪个位置都一样：真是它的不漏掉，不是它的不安上去", () => {
+  const written = [(n: number) => `${n}/2020`, (n: number) => `${n} de fecha 3 de marzo de 2020`, (n: number) => `${n}/2020 (B.O. 12/03/2020)`],
+    coded = (n: number) => `${n} (RESOL-2020-${n}-APN-SX#MX)`;
+  const sentences = (whose: string, a: string, b: string) => [
+    `Deróganse las Resoluciones Nros. ${a} y ${b} de la ${whose}`,
+    `Deróganse las Resoluciones Nros. ${a} y ${b}, ambas de fecha 3 de marzo de 2020 de la ${whose}`,
+    `Deróganse las Resoluciones de la ${whose} Nros. ${a} y ${b}`,
+    `Deróganse la Resolución N° ${a} y la Resolución N° ${b}, ambas de la ${whose}`,
+    `Deróganse las siguientes normas de la ${whose}: a) Resolución N° ${a}; b) Resolución N° ${b}`,
+    `Deróganse, en el ámbito de la ${whose}, la Resolución N° ${a} y la Resolución N° ${b}`,
+  ];
+  for (const [whose, authority] of [
+    ["SECRETARÍA DE ENERGÍA del MINISTERIO DE ECONOMÍA", SE],
+    ["ex SECRETARÍA DE MINERÍA", SM],
+    ["SECRETARÍA DE AMBIENTE Y DESARROLLO SUSTENTABLE", null],
+  ] as const)
+    for (const said of [...written, coded].flatMap((number) => sentences(whose, number(5), number(6)))) {
+      const pages = [5, 6].flatMap((n) => [SM, SE].map((one) => made(`${one}${n}`, { authority: one, number: `Resolución ${n}/2020` })));
+      const { later } = known([
+        made("new", { number: "Resolución 77/2026", published: "2026-12-01", effective: "2026-12-02", acts: resolves(said) }),
+        ...pages,
+      ]);
+      for (const { listed } of pages) assert.notEqual(doneTo(later.get(listed.id)), listed.authority === authority ? "no" : "sure", `${said} | ${listed.id}`);
+    }
 });
 
 test("机关名没有中文、整串还是西语的：管着它的部不算发布机关；几个机关一起发的，没写机关的号说不准是谁的", () => {
@@ -175,6 +232,7 @@ test("联合决议要几个机关都对得上才算准；税务局的“一般�
   for (const [said, done] of [
     ["Derógase la Resolución Conjunta N° 5/2020 de la SECRETARÍA DE ENERGÍA y la SECRETARÍA DE MINERÍA", "sure"],
     ["Derógase la Resolución Conjunta N° 5/2020 de la SECRETARÍA DE MINERÍA y de la SECRETARÍA DE ENERGÍA, ambas del MINISTERIO DE ECONOMÍA", "sure"],
+    ["Derógase la Resolución Conjunta N° 5/2020 de la ex SECRETARÍA DE MINERÍA y de la entonces SECRETARÍA DE ENERGÍA", "sure"],
     // 只对上一个，或者没写是谁的：不当成事实，也不说它有效。
     ["Derógase la Resolución Conjunta N° 5/2020 de la SECRETARÍA DE ENERGÍA", "maybe"],
     ["Derógase la Resolución Conjunta N° 5/2020", "maybe"],
@@ -267,6 +325,9 @@ test("同一份文件两处各收了一遍：不会自己废止自己，被它�
   const [kept, again_] = [issued("kept", { acts: [] }), issued("again", { published: "2026-10-15", since: "2026-10-16" })];
   assert.deepEqual([...inAnyOrder([register, kept, again_], { ...checked, kept: "2026-08-01" }).fresh], []);
   assert.deepEqual([...inAnyOrder([register, again_], checked).fresh], [["register", new Set(["again"])]]);
+  // 转载的那份没印文号，也一样。
+  const bare = issued("bare", { number: null, published: "2026-06-20", since: "2026-09-01" });
+  assert.deepEqual([...inAnyOrder([register, kept, bare], { ...checked, kept: "2026-08-01" }).fresh], []);
 });
 
 test("长得像的不是同一份：废止、修改算在真正写了它的那一份头上，收进来的先后不影响", () => {
@@ -446,10 +507,14 @@ test("中文文件按文号和名字认：文号不同的不是；光凭名字�
     "自然资源部关于发布修改《关于加强示例矿山管理的通知》的决定",
   ])
     assert.equal(cites("《关于加强示例矿山管理的通知》同时废止。", notice({ title, authority: "自然资源部" })), "no", title);
-  // 两份都登在中国政府网上，不等于是同一个机关发的。
-  const SITE = "中国政府网",
-    untitled = notice({ title: "关于加强示例矿山管理的通知", authority: `应急管理部、${SITE}` });
-  assert.equal(doneTo(known([by("《关于加强示例矿山管理的通知》同时废止。", `自然资源部、${SITE}`), untitled]).later.get("old")), "maybe");
+  // 两份都登在中国政府网上，或者都没写明是谁发的，不等于是同一个机关发的。
+  for (const [one, other] of [
+    ["自然资源部、中国政府网", "应急管理部、中国政府网"],
+    ["原文页面没有写明", "原文页面没有写明"],
+  ]) {
+    const untitled = notice({ title: "关于加强示例矿山管理的通知", authority: other! });
+    assert.equal(doneTo(known([by("《关于加强示例矿山管理的通知》同时废止。", one!), untitled]).later.get("old")), "maybe", other!);
+  }
   // 登它的网站不是发它的机关，标题“关于”前面写着的才是。
   assert.equal(
     cites("《关于加强示例矿山管理的通知》同时废止。", notice({ title: "自然资源部关于加强示例矿山管理的通知", authority: "示例地质调查局" })),
@@ -574,6 +639,11 @@ test("草案和正式文件靠名字对上：阶段字样、国名不算名字�
     "关于印发《示例矿山安全管理办法》（矿安〔2026〕9号）的通知",
     "关于发布《示例矿山安全管理办法》行业标准的公告",
     "关于印发《示例矿山安全管理办法》《示例矿山检查办法》两个规范性文件的通知",
+    "关于修订印发《示例矿山检查办法》和《示例矿山安全管理办法》的通知",
+    "关于修订印发《示例矿山安全管理办法》等2个文件的通知",
+    "关于修订印发《示例矿山安全管理办法》的通知（矿安〔2026〕9号）",
+    "关于修订发布《示例矿山安全管理办法》的公告（2026年第9号）",
+    "关于修改公布《示例矿山安全管理办法》的命令",
     "示例矿山安全监察局印发《示例矿山安全管理办法》",
   ])
     assert.equal(ruleNames(title, false).includes("示例矿山安全管理办法"), true, title);
