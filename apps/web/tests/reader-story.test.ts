@@ -570,7 +570,7 @@ test("pressed again while it opens, a card turns round from the height it has, a
   await page.goto(`${web.origin}/story/full-story`);
   await page.waitForFunction(() => !("settling" in document.documentElement.dataset));
   const seen = await page.locator("#event-storyline").evaluate(async (card) => {
-    const [steps, reports] = [...card.querySelectorAll<HTMLElement>("[role=tab]")];
+    const [steps, reports] = [...card.querySelectorAll<HTMLElement>("[role=group] button[aria-pressed]")];
     const next = () => new Promise(requestAnimationFrame);
     const moving = () => card.getAnimations({ subtree: true }).filter((one) => one.id === "room");
     const height = () => card.getBoundingClientRect().height;

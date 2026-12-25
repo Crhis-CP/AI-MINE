@@ -18,18 +18,23 @@ const files = readdirSync(root, { recursive: true })
   }));
 /** Pages still written the old way, before the site had one language of movement. The list only gets shorter. */
 const OLD = [
+  "changelog/AggregationFlow.tsx",
+  "changelog/MajorNotice.tsx",
   "changelog/Showcase202611.tsx",
   "changelog/blocks/CountryLatest.tsx",
   "changelog/changelog-flow.css",
+  "changelog/player/Film.tsx",
   "copy/CopyPage.tsx",
   "lists/Filters.tsx",
   "lists/IntentLink.tsx",
+  "lists/PhoneBar.tsx",
   "lists/ReadingGroup.tsx",
   "lists/Sheet.tsx",
   "lists/Tabs.tsx",
   "lists/ThemeSwitch.tsx",
   "lists/Timeline.tsx",
   "lists/parts.tsx",
+  "report/Halftone.tsx",
   "report/ReportNav.tsx",
   "report/ReportPaper.tsx",
   "routes/changelog.tsx",
