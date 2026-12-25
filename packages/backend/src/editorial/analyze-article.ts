@@ -36,31 +36,10 @@ import { analysisFingerprintOf, analysisVersionOf } from "./analysis-versions.ts
 import { type AnalyzeInputArticle, analysisInputIdentity, loadAnalyzeInput } from "./input.ts";
 import { currentPrefilter } from "./prompts.ts";
 
-/**
- * Runs the steps on the material as it is (or reuses their receipts) without writing business results.
- * `stages: "selection"` stops after the scores (SelectBench).
- */
-export async function runAnalysis(a: AnalyzeInputArticle, opts: StepOpts & { stages?: "selection" | "all" } = {}): Promise<AnalysisRun> {
-  checkAnalysisRunning();
-  opts = { ...opts, layout: layoutOf(opts) };
-  if (awaitsMaterial(a)) return { prefilter: null, scores: null, writing: null, structure: null };
-  const prefilter = await runSelectionPrefilter(a, opts);
-  return finishAnalysis(a, prefilter, opts);
-}
-
-async function finishAnalysis(
-  a: AnalyzeInputArticle,
-  prefilter: NonNullable<AnalysisRun["prefilter"]>,
-  opts: StepOpts & { stages?: "selection" | "all" },
-): Promise<AnalysisRun> {
+/** The steps after the prefilter, on the material as it is (or their receipts), without writing business results. */
+async function finishAnalysis(a: AnalyzeInputArticle, prefilter: NonNullable<AnalysisRun["prefilter"]>, opts: StepOpts): Promise<AnalysisRun> {
   // UNKNOWN goes on like PASS; BLOCK stops here.
   if (prefilter.label === "BLOCK") return { prefilter, scores: null, writing: null, structure: null };
-  // A title cannot support a paid score, fact extraction or invented summary. A later material revision resumes.
-  if (awaitsMaterial(a)) return { prefilter, scores: null, writing: null, structure: null };
-  if (opts.stages === "selection") {
-    const scores = await runSelectionScores(a, opts);
-    return { prefilter, scores, writing: null, structure: null };
-  }
   // The structure step needs nothing from the scores: it runs beside them.
   const structure = runStructure(a, opts).then(
     (value) => ({ value }),
@@ -121,7 +100,7 @@ const isCompleteJudgement = (output: unknown) => !!output && typeof output === "
  * Analyses the current revision and commits the judgement. A result computed for an older revision
  * is kept for traceability but never overwrites a newer input (stale = true).
  */
-export async function analyzeArticle(articleId: string, opts: StepOpts = {}, afterScope?: () => Promise<unknown>): Promise<AnalyzeResult | null> {
+export async function analyzeArticle(articleId: string, opts: StepOpts = {}): Promise<AnalyzeResult | null> {
   const runtimeControl = await runtimeControlSnapshot("news", ["processing"]);
   // One layout for every step of this run, and for the versions it records.
   const layout = layoutOf(opts),
@@ -153,6 +132,7 @@ export async function analyzeArticle(articleId: string, opts: StepOpts = {}, aft
           }),
   };
   try {
+    // A title cannot support a paid score, fact extraction or invented summary. A later material revision resumes.
     const prefilter = awaitsMaterial(input) ? null : await runSelectionPrefilter(input, opts);
     if (prefilter) {
       // Commit scope separately: a later score/writing failure cannot erase confirmed admission.
@@ -179,10 +159,9 @@ export async function analyzeArticle(articleId: string, opts: StepOpts = {}, aft
         }
         await completeReceipt(tx, prefilter.receiptId);
       });
-      // The caller may publish now on the committed scope (a Chinese original need not wait for the writing).
-      await afterScope?.();
     }
-    const run = prefilter ? await finishAnalysis(input, prefilter, opts) : await runAnalysis(input, opts);
+    if (!prefilter) checkAnalysisRunning();
+    const run = prefilter ? await finishAnalysis(input, prefilter, opts) : { prefilter, scores: null, writing: null, structure: null };
     const out = normalizeAnalysis(run);
     const receiptIds = [
       ...(run.prefilter ? [run.prefilter.receiptId] : []),

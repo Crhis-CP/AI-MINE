@@ -11,7 +11,7 @@ import { stopBoss, shutdownSignal } from "@amp/backend/jobs/queue";
 import { normalizeAnalysis, runSelectionPrefilter, runSelectionScores } from "@amp/backend/editorial/analyze";
 import { buildScoreInput } from "@amp/backend/editorial/analysis-requests";
 import { PROMPT_VERSIONS } from "@amp/backend/editorial/analysis-versions";
-import { analyzeArticle, runAnalysis } from "@amp/backend/editorial/analyze-article";
+import { analyzeArticle } from "@amp/backend/editorial/analyze-article";
 import { prepareEvaluationInput } from "@amp/backend/editorial/evaluation-input";
 import { firstInputImage, loadAnalyzeInput } from "../packages/backend/src/editorial/input.ts";
 import { withXArticle } from "../packages/backend/src/lib/text.ts";
@@ -125,7 +125,7 @@ test("ordinary missing bodies still wait before payment; optional post never fil
   assert.equal(Object.hasOwn(input, "xPost"), false);
   assert.equal(Object.hasOwn(translateInputOf(input), "mainText"), false);
   const start = requests.length;
-  assert.equal(normalizeAnalysis(await runAnalysis(input)).relevance, "unknown");
+  assert.equal((await analyzeArticle(id))!.output!.relevance, "unknown");
   assert.equal(requests.length, start);
   assert.equal(evaluationInputFingerprint(input), evaluationInputFingerprint({ ...input, xPost: null }));
   assert.equal(prefilterUser(input), prefilterUser({ ...input, xPost: null }));
@@ -148,7 +148,6 @@ test("closed admission blocks empty/link cached requests and evaluations but pre
     await assert.rejects(prepareEvaluationInput(input), /准入/);
     await assert.rejects(runSelectionPrefilter(input), /准入/);
     await assert.rejects(runSelectionScores(input), /准入/);
-    assert.equal(normalizeAnalysis(await runAnalysis(input, { stages: "selection" })).relevance, "unknown");
     score = 20;
     const low = await material("gate-short-low", post("铜矿投产。"));
     assert.equal((await analyzeArticle(low))!.output!.relevance, "unknown");
@@ -301,8 +300,8 @@ test("all model consumers distinguish quoted authors and acquired long text; ver
     current: () => loadAnalyzeInput(id),
     articles: [acquired],
   });
-  const selection = await runAnalysis(acquired, { stages: "selection", newsPermit });
-  assert.equal(selection.writing, null);
-  assert.equal(selection.structure, null);
-  assert.equal(normalizeAnalysis(selection).relevance, "pass", "selection-only evaluation retains its prior score-only normalization");
+  const prefilter = await runSelectionPrefilter(acquired, { newsPermit });
+  const scores = await runSelectionScores(acquired, { newsPermit });
+  const selection = normalizeAnalysis({ prefilter, scores, writing: null, structure: null });
+  assert.equal(selection.relevance, "pass", "selection-only evaluation retains its prior score-only normalization");
 });
