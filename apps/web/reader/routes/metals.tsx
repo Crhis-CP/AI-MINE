@@ -122,7 +122,7 @@ function NoteText({ note, words }: { note: Note; words: MetalWords }) {
   );
 }
 
-const TONE = { up: "bg-hot text-white dark:text-[#141310]", down: "bg-ok text-white dark:text-[#141310]", flat: "bg-bg-sunk text-ink-3" } as const;
+const TONE = { up: "bg-hot text-white dark:text-bg", down: "bg-ok text-white dark:text-bg", flat: "bg-bg-sunk text-ink-3" } as const;
 
 /**
  * How far the price moved from the period it is compared with: red up, green down, with an arrow and a word for

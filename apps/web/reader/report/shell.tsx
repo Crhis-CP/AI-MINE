@@ -294,7 +294,7 @@ function Row({ id, issue: { key, title }, kind, on }: { id: string; issue: Repor
       {on && <Glide id={id} className="inset-0 rounded-tile bg-accent-soft" />}
       <span className={`relative z-[1] flex shrink-0 flex-col items-center ${kind === "weekly" ? "w-12" : "w-8"}`}>
         <span className={`num text-[17px] font-bold leading-[22px] ${on ? "text-accent" : "text-ink"}`}>{big}</span>
-        {small && <span className="num whitespace-nowrap text-[13px] leading-[18px] text-ink-4">{small}</span>}
+        {small && <span className="num whitespace-nowrap text-[13px] leading-[18px] text-ink-3">{small}</span>}
       </span>
       <span
         lang={title ? contentLang : undefined}
