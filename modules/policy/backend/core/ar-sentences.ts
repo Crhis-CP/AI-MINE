@@ -161,7 +161,7 @@ function sentencesOf(text: string, bare: string, from: number): Sentence[] {
   return out;
 }
 
-export type Reading = {
+type Reading = {
   /** Lower case, without accents, every character where it was; line breaks stay. */
   folded: string;
   /** The same without what stands in quotation marks. */

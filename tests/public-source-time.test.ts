@@ -160,7 +160,7 @@ test("server time repair fills existing metadata without re-scoring, changing co
 });
 
 test("model inputs keep a date-only source day without an invented clock or private parsing context", async () => {
-  const { loadAnalyzeInput, buildMaterial } = await import("../packages/backend/src/editorial/input.ts");
+  const { loadAnalyzeInput } = await import("../packages/backend/src/editorial/input.ts");
   const { buildScoreInput } = await import("../packages/backend/src/editorial/analysis-requests.ts");
   const { renderContext, translateInputOf, buildArticlePrompt } = await import("../packages/backend/src/editorial/writing.ts");
   const day = beijingDate(new Date());
@@ -168,7 +168,7 @@ test("model inputs keep a date-only source day without an invented clock or priv
   const input = (await loadAnalyzeInput(f.articleId))!;
   assert.equal(input.sourceTime!.local_date, day);
   assert.equal(input.sourceTime!.utc, null);
-  for (const rendered of [buildMaterial(input), buildScoreInput(input), renderContext(input)]) {
+  for (const rendered of [buildScoreInput(input), renderContext(input)]) {
     assert.ok(rendered.includes(day));
     assert.ok(!rendered.includes("PRIVATE_DATE_CONFIGURATION"));
     assert.ok(!rendered.includes("00:00"));

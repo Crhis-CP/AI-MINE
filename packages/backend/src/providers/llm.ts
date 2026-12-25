@@ -128,7 +128,7 @@ export function extractJson(text: string): unknown {
 }
 
 /** Models sometimes emit raw newlines or tabs inside JSON strings (multi-line posts); escape only those. */
-export function escapeControlCharsInStrings(json: string): string {
+function escapeControlCharsInStrings(json: string): string {
   let out = "";
   let inString = false;
   let escaped = false;
@@ -148,7 +148,7 @@ export function escapeControlCharsInStrings(json: string): string {
 }
 
 /** The max_tokens a chat request asks for: the caller's (1500 by default, at least 512 but for a probe), plus room for reasoning on a -think model. */
-export const outputAllowance = (modelKey: string, maxTokens: number | undefined, probe = false) =>
+const outputAllowance = (modelKey: string, maxTokens: number | undefined, probe = false) =>
   Math.max(maxTokens ?? 1500, probe ? 16 : 512) + (modelKey.endsWith("-think") ? 4000 : 0);
 
 const TEMPERATURE = 0.2;

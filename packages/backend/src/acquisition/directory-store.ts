@@ -12,7 +12,7 @@ import type { SourceRow, Candidate } from "../sources/types.ts";
 import type { DirectoryProfile } from "../sources/directory-profile.ts";
 import type { DirectoryPage, DirectoryEntry, DirectoryFailureEvidence } from "../sources/directory-page.ts";
 
-export type DirectoryScan = {
+type DirectoryScan = {
   id: string;
   source_id: string;
   contract_hash: string;

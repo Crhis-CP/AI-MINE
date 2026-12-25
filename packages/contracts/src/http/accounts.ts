@@ -9,7 +9,7 @@ export const AccountLoginName = z
   .min(3)
   .max(254)
   .regex(/^[a-z0-9._+@-]+$/);
-export const AccountPassword = z.string().min(12).max(128);
+const AccountPassword = z.string().min(12).max(128);
 export const AccountRecord = z.strictObject({
   id,
   login_name: z.string().nullable(),

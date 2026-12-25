@@ -7,7 +7,7 @@ import { config } from "../config.ts";
 import { SITE } from "@amp/site";
 import { h, nameMark, renderPng, SITE_HOST, type Node } from "./og.ts";
 
-export interface ArticlePoster {
+interface ArticlePoster {
   url: string;
   title: string;
   summary: string | null;

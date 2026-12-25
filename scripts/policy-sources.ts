@@ -26,7 +26,7 @@ class PolicySourceUsageError extends Error {}
 const sourceId = (entry: PolicySource) => `policy-${entry.id.toLowerCase()}`;
 type SavedSource = Parameters<typeof previewSource>[0] & { enabled: boolean; updated_at: Date };
 type Config = SavedSource["config"];
-export type PolicySourceSelection = { country?: string; ids?: string[]; limit?: number; dryRun?: boolean; overManual?: boolean };
+type PolicySourceSelection = { country?: string; ids?: string[]; limit?: number; dryRun?: boolean; overManual?: boolean };
 
 export function selectPolicySources(entries: readonly PolicySource[], options: PolicySourceSelection) {
   if (Boolean(options.country) === Boolean(options.ids?.length)) throw new PolicySourceUsageError("请选择一个国家，或者明确指定信源编号");

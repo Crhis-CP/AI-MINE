@@ -25,7 +25,7 @@ export const V1_CACHE_CONTROL = {
 export const RSS_CACHE_CONTROL = "public, max-age=0, s-maxage=0, must-revalidate";
 export const NO_STORE = "no-store";
 
-export interface RedirectRule {
+interface RedirectRule {
   match: "exact" | "regex" | "prefix";
   path: string;
   status: 301 | 302 | 307 | 308 | 404 | 410;
@@ -37,7 +37,7 @@ export interface RedirectRule {
 }
 
 /** Redirects. Locations are always relative, so they stay right behind any proxy. */
-export const REDIRECTS: RedirectRule[] = [
+const REDIRECTS: RedirectRule[] = [
   {
     match: "regex",
     path: "^/(all|about|agent|changelog|feedback|starred|more|privacy|terms)/+$",
@@ -56,7 +56,7 @@ export const REDIRECTS: RedirectRule[] = [
   { match: "prefix", path: "/sources", status: 302, location: "/admin/sources*", why: "admin bookmarks" },
 ];
 
-export interface RedirectDecision {
+interface RedirectDecision {
   status: number;
   location: string | null;
   headers: Record<string, string>;
@@ -101,7 +101,7 @@ export const OAUTH_PROBE_PATHS = [
  * the api (a reverse proxy in front may also route them straight to it). Patterns are anchored so page
  * paths such as /feedback never fall into /feed.
  */
-export const API_OWNED_PATTERNS: RegExp[] = [
+const API_OWNED_PATTERNS: RegExp[] = [
   /^\/api\//,
   /^\/feed(\.xml|\/.*)?$/,
   /^\/(rss|rss\.xml|atom\.xml)$/,

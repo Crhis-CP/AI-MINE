@@ -37,7 +37,7 @@ import type { ReadingGroupQuery, ReadingRow } from "./report-group-reading.ts";
 import { publicationTextMatches, reportSearchTextMatches, searchPartScore, searchTitleScore } from "./read-predicates.ts";
 import { searchTerms } from "./search.ts";
 
-export interface GroupReportsQuery {
+interface GroupReportsQuery {
   factPublicId: string;
   channel: ChannelKey;
   category: CategoryFilterKey | null;
@@ -48,7 +48,7 @@ export interface GroupReportsQuery {
   revision: string | null;
 }
 
-export type GroupReportsResult = { kind: "ok"; body: GroupReportsResponse } | { kind: "not_found" } | { kind: "changed" };
+type GroupReportsResult = { kind: "ok"; body: GroupReportsResponse } | { kind: "not_found" } | { kind: "changed" };
 
 export async function loadGroupReports(q: GroupReportsQuery, now = new Date()): Promise<GroupReportsResult> {
   const [fact] = await sql<{ id: number }[]>`SELECT id FROM facts WHERE public_id = ${q.factPublicId}`;
@@ -120,7 +120,7 @@ export async function loadGroupReports(q: GroupReportsQuery, now = new Date()): 
   };
 }
 
-export interface DevelopmentsQuery {
+interface DevelopmentsQuery {
   scope?: "all" | "selected";
   storyPublicId: string;
   channel: ChannelKey;
@@ -132,7 +132,7 @@ export interface DevelopmentsQuery {
   revision: string | null;
 }
 
-export type DevelopmentsResult = { kind: "ok"; body: DevelopmentsResponse } | { kind: "not_found" } | { kind: "changed" };
+type DevelopmentsResult = { kind: "ok"; body: DevelopmentsResponse } | { kind: "not_found" } | { kind: "changed" };
 
 /**
  * The developments of a story's reading group: its facts with a selected report under the parent

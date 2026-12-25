@@ -31,7 +31,7 @@ export const ASIDE = String.raw`(?:\s*,\s*(?:que\s+(?:es|reviste|tiene)\s+(?:de\
 
 const NO_VERB = String.raw`(?:para|otra|cualquiera|primera|tercera|fuera|obra|minera|manera|hora|compra|cantera|cartera|carretera|frontera|madera|ladera|[a-z]*tura)\b`;
 /** A verb as these texts have it: “será”, “tendrán”, “rige”, “se dicta”, “no implica”. */
-export const VERB = String.raw`(?:(?:solo|solamente|unicamente|recien|asimismo|tambien|igualmente)\s+)*(?:(?:no|se)\s+[a-z]+|(?!${NO_VERB})[a-z]+ran?\b|(?:rigen?|surten?|tienen?|es|son|quedan?|entran?|comienzan?|empiezan?|caducan?|vencen?|expiran?|finalizan?|mantienen?|continuan?|pierden?|cesan?|dependen?|requieren?|subsisten?|perduran?|dejan?|agotan?)\b)`;
+const VERB = String.raw`(?:(?:solo|solamente|unicamente|recien|asimismo|tambien|igualmente)\s+)*(?:(?:no|se)\s+[a-z]+|(?!${NO_VERB})[a-z]+ran?\b|(?:rigen?|surten?|tienen?|es|son|quedan?|entran?|comienzan?|empiezan?|caducan?|vencen?|expiran?|finalizan?|mantienen?|continuan?|pierden?|cesan?|dependen?|requieren?|subsisten?|perduran?|dejan?|agotan?)\b)`;
 
 /** What has days of its own without being law: a certificate, a contract, the term for a filing. */
 const THINGS =

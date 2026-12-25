@@ -6,16 +6,16 @@ import { requireOwner, actorOf, type AdminPrincipal } from "../identity/access.t
 import { audit } from "../identity/audit.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 
-export class SiteInformationConflict extends Error {
+class SiteInformationConflict extends Error {
   readonly code = "conflict";
   constructor() {
     super("网站资料已被其他操作修改，请刷新后核对；你的输入已保留。");
   }
 }
-export class SiteInformationInputError extends Error {
+class SiteInformationInputError extends Error {
   readonly statusCode = 400;
 }
-export function defaultSiteInformation() {
+function defaultSiteInformation() {
   return SiteInformation.parse({
     revision: 0,
     updatedAt: null,

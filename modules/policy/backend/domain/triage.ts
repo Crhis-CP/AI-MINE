@@ -76,7 +76,7 @@ const line = (max: number) =>
     .min(1)
     .max(max)
     .refine((value) => !value.includes("\0") && !value.includes("�") && value.isWellFormed());
-export const TriageReply = z
+const TriageReply = z
   .object({
     verdict: z.enum(TRIAGE_VERDICTS),
     importance: z.number().int().min(1).max(5).nullable(),
@@ -91,9 +91,8 @@ export const TriageReply = z
     if (mining !== (value.importance !== null)) ctx.addIssue({ code: "custom", message: "importance only for mining instruments" });
     if (mining !== (value.summary_zh !== null)) ctx.addIssue({ code: "custom", message: "summary only for mining instruments" });
   });
-export type TriageReply = z.infer<typeof TriageReply>;
-export type TriagePart = { ref: string; text: string };
-export type TriageDocument = {
+type TriagePart = { ref: string; text: string };
+type TriageDocument = {
   jurisdiction: string | null;
   authority: string | null;
   documentType: string | null;
@@ -166,7 +165,7 @@ export function checkTriage(value: unknown, parts: TriagePart[], recipe: string)
 }
 
 /** The answer bought under the current recipe: decides whether a new answer is bought. */
-export async function readPolicyTriage(revisionId: string, db: Db = sql): Promise<TriageResult | null> {
+async function readPolicyTriage(revisionId: string, db: Db = sql): Promise<TriageResult | null> {
   const [row] = await db<{ result: TriageResult }[]>`SELECT result FROM policy.triage_results WHERE revision_id=${revisionId} AND recipe=${triageRecipe()}`;
   return row?.result ?? null;
 }
@@ -204,7 +203,7 @@ export async function policyTriageEvidence(revisionId: string): Promise<ModelEvi
 }
 
 type Proof = NonNullable<Awaited<ReturnType<typeof readPolicyResponse>>>;
-export type PolicyTriageStatus =
+type PolicyTriageStatus =
   | "triaged"
   | "paused"
   | "waiting_control"
@@ -215,7 +214,7 @@ export type PolicyTriageStatus =
   | "invalid_receipt_proof"
   | "no_original"
   | "not_needed";
-export type PolicyTriageRun = { status: PolicyTriageStatus; triage: TriageResult | null; requestsAttempted: number };
+type PolicyTriageRun = { status: PolicyTriageStatus; triage: TriageResult | null; requestsAttempted: number };
 
 /** An explicit worker invocation: at most one paid request; a stored answer or a recovered paid response costs nothing. */
 export async function runPolicyTriage(expressionId: string, options: { root: AbortSignal }): Promise<PolicyTriageRun> {

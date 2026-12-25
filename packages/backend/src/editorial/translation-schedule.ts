@@ -29,7 +29,7 @@ export function translationJobOptions(articleId: string) {
  * minute apart across the hour, never more than two in any 60 minutes). An item the worker refuses is not asked again
  * each minute.
  */
-export const DEMAND_TRANSLATION_SLOT_SECONDS = 3600;
+const DEMAND_TRANSLATION_SLOT_SECONDS = 3600;
 
 /**
  * Queue options for a translation a reader asked for by opening the item (TASK-0769): at the selected priority, at

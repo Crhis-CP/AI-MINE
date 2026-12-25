@@ -12,7 +12,7 @@
 // message can ask a person to look. Pure.
 import { CN_SCALES, type Currency, currencyOf, precision, readingsOf, SCALES, sourceNumbers, supports, WORD_LANGUAGES } from "./figures.ts";
 
-export interface FigureCopyText {
+interface FigureCopyText {
   titleZh: string;
   summaryZh: string;
   reasonZh: string | null;

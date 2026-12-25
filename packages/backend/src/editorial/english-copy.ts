@@ -36,7 +36,7 @@ const SummaryOnly = z.object({ summary: english(1500) });
  * - denied: the current source permission does not allow sending it to a model;
  * - rejected: the model's answer was unusable or refused; its receipt is kept as failed, the page keeps the Chinese copy.
  */
-export type EnglishCopyOutcome = "ready" | "written" | "not_needed" | "stale" | "denied" | "rejected";
+type EnglishCopyOutcome = "ready" | "written" | "not_needed" | "stale" | "denied" | "rejected";
 
 const identity = (candidate: EnglishCopyCandidate | null) =>
   candidate ? { revision: candidate.revision, sourceId: candidate.sourceId, hash: candidate.input.hash } : null;

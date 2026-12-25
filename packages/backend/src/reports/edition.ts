@@ -25,7 +25,7 @@ function groupBy<T>(rows: T[], key: (row: T) => string) {
   for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row]);
   return groups;
 }
-export function reportEntry(row: ReportInputRow): ReportEntry {
+function reportEntry(row: ReportInputRow): ReportEntry {
   return {
     itemId: row.id,
     publicationRevision: row.revision,

@@ -54,7 +54,7 @@ export function postContentIdentity(value: XPostData | null | undefined) {
 }
 
 export type PostArticle = { title?: string | null; text?: string } | null;
-export function postArticleBlock(article: PostArticle): string {
+function postArticleBlock(article: PostArticle): string {
   return article?.text ? [article.title ? `# ${article.title}` : "", article.text].filter(Boolean).join("\n\n") : "";
 }
 export function withStoredPostArticle(text: string | null, article: PostArticle): string | null {

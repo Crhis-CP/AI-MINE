@@ -24,8 +24,8 @@ type Row = {
   automatic_excluded: boolean;
   instrument_gate_hold: unknown;
 };
-export type RegateSample = { policyId: string; sourceId: string; title: string; kind: string; reason: string; detail: string };
-export type RegateReport = {
+type RegateSample = { policyId: string; sourceId: string; title: string; kind: string; reason: string; detail: string };
+type RegateReport = {
   mode: "dry-run" | "apply" | "restore";
   documents: number;
   passing: number;
@@ -50,7 +50,7 @@ const bump = (map: Record<string, number>, key: string) => {
 };
 
 /** The gate's answer for one stored document (newest edition, the issuing body and kind its page prints, cached text). */
-export async function gateStoredDocument(row: Pick<Row, "card" | "source_language" | "native_revision_id">) {
+async function gateStoredDocument(row: Pick<Row, "card" | "source_language" | "native_revision_id">) {
   const document = await archivedPolicyDocument(row.native_revision_id);
   return classifyInstrument({
     title: row.card?.original_title ?? "",
@@ -148,7 +148,7 @@ export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply"
   return report;
 }
 
-export type TriageShadowSample = {
+type TriageShadowSample = {
   policyId: string | null;
   sourceId: string;
   title: string;
@@ -158,7 +158,7 @@ export type TriageShadowSample = {
   keyword: string;
   reason: string;
 };
-export type TriageShadowReport = {
+type TriageShadowReport = {
   /** Current revisions with a stored answer, and revisions still waiting in the triage stage. */
   triaged: number;
   waiting: number;

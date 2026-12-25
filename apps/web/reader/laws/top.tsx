@@ -34,7 +34,7 @@ export function useNarrowed(list: LawList): { filters: LawFilters; pending: bool
 }
 
 /** What a list can be narrowed to, with how many there are of each. */
-export interface Choices {
+interface Choices {
   places: ReadonlyArray<z.infer<typeof LawPlaceCount>>;
   themes?: ReadonlyArray<z.infer<typeof LawThemeCount>>;
   statuses?: ReadonlyArray<{ status: LawStatus; count: number }>;

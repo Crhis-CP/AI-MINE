@@ -22,7 +22,7 @@ import { DIGEST_PROMPT_VERSION } from "../editorial/prompt-versions.ts";
 
 const SYSTEM = promptText("story-digest");
 /** A story gets its first digest once this many public reports tell it (TASK-0765). */
-export const MIN_DIGEST_REPORTS = 2;
+const MIN_DIGEST_REPORTS = 2;
 
 /** Numbers in a value, compared as quantities ("2.10" and "2.1" are the same figure). */
 function figures(text: string): number[] {

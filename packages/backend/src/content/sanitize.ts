@@ -168,7 +168,7 @@ const BLOCK_TAGS = new Set(["p", "h2", "h3", "h4", "h5", "ul", "ol", "li", "bloc
  * containers turned into <p> (nested divs) no longer leave nested or empty paragraphs behind. Empty
  * paragraphs are dropped and loose top-level text is wrapped in its own paragraph.
  */
-export function normalizeBlocks(html: string): string {
+function normalizeBlocks(html: string): string {
   const $ = cheerio.load(html, null, false);
   $("p").each((_, el) => {
     const p = $(el);

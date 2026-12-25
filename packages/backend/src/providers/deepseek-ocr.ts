@@ -27,7 +27,7 @@ export type RecognitionMode = "text_recognition" | "rich_layout_recognition";
  * Why a file will not be recognised, however often it is sent. A time-out, and a refusal in words not known here
  * (`not_accepted`), say so only after several tries.
  */
-export type RecognitionRefusal = "protected" | "unreadable" | "too_many_pages" | "too_large" | "timeout" | "not_accepted";
+type RecognitionRefusal = "protected" | "unreadable" | "too_many_pages" | "too_large" | "timeout" | "not_accepted";
 export class RecognitionRefused extends ProviderRejectedError {
   readonly refusal: RecognitionRefusal;
   constructor(message: string, status: number, refusal: RecognitionRefusal) {
@@ -54,7 +54,7 @@ const Answer = z
     usage: z.object({ input_tokens: z.number().int().nonnegative() }).nullish(),
   })
   .refine((answer) => answer.pages.length === answer.page_count && answer.pages.every((page, i) => page.index === i));
-export type RecognitionAnswer = {
+type RecognitionAnswer = {
   /** Only a page that ended with "stop" is whole. */
   pages: { index: number; text: string; finish_reason: string }[];
   /** Zero when the words were taken out of the file and no page of it was looked at; null when the provider does not say. */

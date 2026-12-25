@@ -10,7 +10,7 @@ import { POLICY_INSTRUMENTS, type PolicyDraftShown, type PolicyInstrumentLanguag
 
 export const INSTRUMENT_GATE_RECIPE = `instrument-gate-2/${POLICY_INSTRUMENTS.version}`;
 
-export type InstrumentGateInput = {
+type InstrumentGateInput = {
   title: string;
   number: string | null;
   /** The issuing body as captured (for gazettes this is often the gazette itself, so the title and text are read too). */
@@ -23,7 +23,7 @@ export type InstrumentGateInput = {
   /** The country it is made in (“AR”): drafts are taken in for some countries only. */
   jurisdiction?: string | null;
 };
-export type InstrumentGateReason =
+type InstrumentGateReason =
   | "instrument"
   | "upcoming"
   | "not_final"
@@ -174,7 +174,7 @@ const showsDraft = (article: string, { draft, attached, shows, does_otherwise }:
   !re(does_otherwise).test(article) && (re(attached).test(article) || (re(shows).test(article) && re(draft).test(article)));
 
 /** Whether the instrument concerns mining: a mining issuer, a mining word in the title, or enough of them in the text. */
-export function miningRelevance(input: Pick<InstrumentGateInput, "title" | "issuer" | "text">, language: PolicyInstrumentLanguage) {
+function miningRelevance(input: Pick<InstrumentGateInput, "title" | "issuer" | "text">, language: PolicyInstrumentLanguage) {
   const vocab = POLICY_INSTRUMENTS;
   const clean = (value: string) => {
     let text = language === "zh" ? value : foldText(value);

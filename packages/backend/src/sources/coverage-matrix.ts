@@ -53,7 +53,7 @@ function validAddress(value: string) {
   }
 }
 /** Deterministic catalogue views. Entries are research leads; cells never certify legal or runtime coverage. */
-export function buildSourceCoverage({ snapshot, runtime, supplemental }: Snapshot) {
+function buildSourceCoverage({ snapshot, runtime, supplemental }: Snapshot) {
   const targets = new Map(snapshot.items.map((t) => [t.id, t]));
   const entry = (id: string): Entry => {
     const target = targets.get(id)!;

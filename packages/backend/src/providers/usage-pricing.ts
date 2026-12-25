@@ -26,7 +26,7 @@ export const rateYuan = (value: string) => {
   return `${n / 100000000n}.${String(n % 100000000n).padStart(8, "0")}`;
 };
 export const centsText = (micros: bigint) => `${micros / MICRO}.${String(micros % MICRO).padStart(6, "0")}`;
-export const ceilDivide = (a: bigint, b: bigint) => (a + b - 1n) / b;
+const ceilDivide = (a: bigint, b: bigint) => (a + b - 1n) / b;
 export type UsageBounds = { input_tokens: number; output_tokens: number; images?: number };
 export type Price = z.infer<typeof UsagePrice>;
 export const usagePriceId = (service: string, model: string, configurationHash: string | null) => sha256(stableJson([service, model, configurationHash]));

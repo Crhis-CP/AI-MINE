@@ -31,7 +31,7 @@ export type PermitIssuerIdentity = Readonly<{ id: string; key: KeyObject; root: 
 export const rejectPermit = (reason: Failure) => ({ ok: false as const, reason });
 export const permitMessage = ({ signature: _signature, ...body }: SignedProcessingPermit) => stableJson(body);
 
-export function inputMismatch(expected: Pick<Request, "source_id" | "lane" | "binding">, actual: z.infer<typeof CurrentInput>): Failure | null {
+function inputMismatch(expected: Pick<Request, "source_id" | "lane" | "binding">, actual: z.infer<typeof CurrentInput>): Failure | null {
   if (expected.source_id !== actual.source_id) return "source_mismatch";
   if (expected.lane !== actual.lane) return "lane_mismatch";
   const a = expected.binding,

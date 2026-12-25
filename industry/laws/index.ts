@@ -17,14 +17,7 @@ import cnMineSafety from "./cn-mine-safety.json" with { type: "json" };
 import cnMiningRights from "./cn-mining-rights.json" with { type: "json" };
 import cnReporting from "./cn-reporting.json" with { type: "json" };
 
-export type LawTheme =
-  | "investment_company"
-  | "mineral_rights"
-  | "land_construction"
-  | "safety_environment"
-  | "labour_community"
-  | "tax_finance"
-  | "trade_transport";
+type LawTheme = "investment_company" | "mineral_rights" | "land_construction" | "safety_environment" | "labour_community" | "tax_finance" | "trade_transport";
 
 /** 一套规定里的一条：编号固定不变，名字给读者看。 */
 export interface LawRule {
@@ -70,7 +63,7 @@ export interface LawChange {
   in?: string;
 }
 
-export interface LawDuty {
+interface LawDuty {
   who: string;
   modality: "must" | "may" | "must_not" | "exempt";
   action: string;
@@ -82,7 +75,7 @@ export interface LawDuty {
   in?: string;
 }
 
-export interface LawDay {
+interface LawDay {
   /** 某一天，或每年的“月-日”。 */
   day?: string;
   every?: string;

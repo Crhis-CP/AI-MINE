@@ -70,7 +70,7 @@ const ZH = {
   toReports: "去看法规周报与月报",
 };
 
-export type LawReportWords = typeof ZH;
+type LawReportWords = typeof ZH;
 
 const EN: LawReportWords = {
   reports: "Policy weekly and monthly summaries",

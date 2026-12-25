@@ -3,7 +3,7 @@ import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/perm
 import { sql, type Tx } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
 
-export type CrawlProof = {
+type CrawlProof = {
   sourceId: string;
   lane: "news" | "policy";
   permissionVersion: number;

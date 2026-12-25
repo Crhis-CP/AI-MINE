@@ -6,7 +6,7 @@ import { addDays, beijingDate, beijingMidnight, isoWeekLabel, isoWeekRange, isVa
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 
 export type PolicyReportKind = "weekly" | "monthly";
-export type PolicyReportMemberLabel = "period_change" | "source_date_unknown" | "backfill" | "interpretation_update";
+type PolicyReportMemberLabel = "period_change" | "source_date_unknown" | "backfill" | "interpretation_update";
 export interface PublicPolicyReportVersion {
   editionId: string;
   originalRevisionKey: string;
@@ -18,8 +18,8 @@ export interface PublicPolicyReportVersion {
   preferredSourceLanguage: string | null;
   attributions: z.infer<typeof PolicyReport>["attributions"];
 }
-export type PolicyReportCoverage = z.infer<typeof PolicyReport>["coverage"];
-export type PolicyReportMember = { editionId: string; label: PolicyReportMemberLabel; availableByCutoff: boolean; position: number };
+type PolicyReportCoverage = z.infer<typeof PolicyReport>["coverage"];
+type PolicyReportMember = { editionId: string; label: PolicyReportMemberLabel; availableByCutoff: boolean; position: number };
 export interface PolicyReportDraft {
   kind: PolicyReportKind;
   periodKey: string;

@@ -107,7 +107,7 @@ export const UNDERSTAND_FLOOR = SELECTION.understandFloor;
 const SCORE_CALL: Record<string, { temperature: number; maxTokens: number; timeoutMs: number }> = {
   "glm-5.3-flash-selection": { temperature: 1, maxTokens: 65_536, timeoutMs: 180_000 },
 };
-export const scoreCall = (model: string) => SCORE_CALL[model] ?? { temperature: 0.2, maxTokens: 1024, timeoutMs: 120_000 };
+const scoreCall = (model: string) => SCORE_CALL[model] ?? { temperature: 0.2, maxTokens: 1024, timeoutMs: 120_000 };
 
 /** The score rules of the rule set configured when this module loaded; requests are built from scoreSystem(). */
 export const SCORE_SYSTEM = scoreSystem();
@@ -129,14 +129,14 @@ export const layoutOf = (opts: { layout?: AnalysisPromptLayout }) => opts.layout
 
 // ── Step outputs ──────────────────────────────────────────────────────────────────────────
 
-export const PrefilterSchema = z.object({
+const PrefilterSchema = z.object({
   label: z.preprocess(normalizedUppercase, z.enum(["PASS", "BLOCK", "UNKNOWN"])),
   reason: z.string().max(200).catch(""),
 });
 /** The prefilter's call parameters. */
-export const PREFILTER_CALL = { temperature: 0, maxTokens: 512 } as const;
+const PREFILTER_CALL = { temperature: 0, maxTokens: 512 } as const;
 /** The prefilter's label as the site takes it: a BLOCK without material to back it counts as UNKNOWN (which goes on). */
-export const prefilterLabel = (a: AnalyzeInputArticle, answered: z.infer<typeof PrefilterSchema>["label"]) =>
+const prefilterLabel = (a: AnalyzeInputArticle, answered: z.infer<typeof PrefilterSchema>["label"]) =>
   answered === "BLOCK" && missingEvidence(a) ? "UNKNOWN" : answered;
 
 const FactSchema = z
@@ -172,7 +172,7 @@ export const StructureSchema = z.object({
     .catch([]),
 });
 
-export const UnderstandSchema = z.object({
+const UnderstandSchema = z.object({
   itemType: z.enum(ITEM_TYPES),
   authorRole: z.enum(["principal", "observer", "relayer"]).catch("relayer"),
   tags: z.array(z.string()).max(12).catch([]),
@@ -181,7 +181,7 @@ export const UnderstandSchema = z.object({
   summaryZh: z.string().trim().min(1).max(4000),
 });
 
-export const SummarizeSchema = z.object({ titleZh: z.string(), summaryZh: z.string(), bodyZh: z.string() });
+const SummarizeSchema = z.object({ titleZh: z.string(), summaryZh: z.string(), bodyZh: z.string() });
 
 export interface AnalysisRun {
   /** Null means no prefilter request was made; it is not an UNKNOWN model answer. */
@@ -236,7 +236,7 @@ export interface AnalysisRun {
   } | null;
 }
 
-export const isContentFilter = (error: unknown) =>
+const isContentFilter = (error: unknown) =>
   error instanceof ModelContentFiltered || (error instanceof ProviderRejectedError && !error.retryable && /contentFilter|"1301"/.test(error.message));
 
 /** Only a title or a feed summary, and a page to fetch: the article is judged on the page. */
@@ -454,10 +454,10 @@ export async function runStructure(a: AnalyzeInputArticle, opts: StepOpts): Prom
 }
 
 /** The content understanding's output allowance (max_tokens): the most a request of it can be billed for output. */
-export const UNDERSTAND_MAX_TOKENS = 16_384;
+const UNDERSTAND_MAX_TOKENS = 16_384;
 
 /** The content understanding's call parameters. */
-export const UNDERSTAND_CALL = { temperature: 0.2, maxTokens: UNDERSTAND_MAX_TOKENS, timeoutMs: 180_000 } as const;
+const UNDERSTAND_CALL = { temperature: 0.2, maxTokens: UNDERSTAND_MAX_TOKENS, timeoutMs: 180_000 } as const;
 
 /** The content understanding; null when the model's content filter declines the material. */
 export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Promise<AnalysisRun["writing"]> {
@@ -633,7 +633,7 @@ async function mayStorePostTranslation(a: AnalyzeInputArticle) {
 }
 
 /** The title/summary step's call parameters. */
-export const SUMMARIZE_CALL = { temperature: 0.2, maxTokens: 2048 } as const;
+const SUMMARIZE_CALL = { temperature: 0.2, maxTokens: 2048 } as const;
 
 /** The title/summary prompt for the items the content understanding does not write. */
 export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Promise<NonNullable<AnalysisRun["writing"]>> {

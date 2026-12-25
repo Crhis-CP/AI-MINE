@@ -17,7 +17,7 @@ import { candidateFromReply, originalReadingCandidates } from "./fulltext-candid
 import { fulltextCheckpoints, withCurrentPolicyRun, type FulltextRun } from "./fulltext-store.ts";
 import type { PolicyPart } from "./processing-plan.ts";
 
-export type PolicyResponseProof = NonNullable<Awaited<ReturnType<typeof readPolicyResponse>>>;
+type PolicyResponseProof = NonNullable<Awaited<ReturnType<typeof readPolicyResponse>>>;
 type Artifact = { kind: string; id: string; version: string; content_hash: string };
 type Checkpoint = { partId: string; sourceHash: string; candidate: unknown; receiptId: number; attemptId: string };
 
@@ -40,7 +40,7 @@ export function requestedSource(request: { manifest?: unknown }, sourceHash: str
 }
 
 /** One stored checkpoint is backed by the actual paid reply it names (directly or through translation memory). */
-export function checkpointProven(
+function checkpointProven(
   point: Pick<Checkpoint, "partId" | "sourceHash" | "candidate">,
   proof: Pick<PolicyResponseProof, "purpose" | "request" | "response">,
   recipeHash: string,

@@ -48,7 +48,7 @@ interface BaseMaterialResult {
   revised: boolean;
   backfill: boolean;
 }
-export type MaterialResult = MaterialUpdateResult;
+type MaterialResult = MaterialUpdateResult;
 
 /** Called in the actual news hot_signal → editorial update transaction; records intent, never queues work. */
 export type SourceEditorialResumeMarker = (sourceId: string, db: Db) => Promise<number>;
@@ -295,7 +295,7 @@ export async function updateMaterialPresentation(
 }
 
 /** Stored material references only; policy owns its processing and never changes the news state. */
-export interface PolicyMaterialReference {
+interface PolicyMaterialReference {
   materialId: string;
   sourceId: string;
   materialRevision: number;
@@ -431,7 +431,7 @@ export async function prefilterAuditMaterialCopies(articleIds: string[], db: Db)
     SELECT id,title,excerpt,body_text,discovered_at FROM articles WHERE id=ANY(${articleIds}::text[])`;
 }
 
-export interface CollectionDetail {
+interface CollectionDetail {
   identity_key: string;
   title: string;
   published_at: Date | null;

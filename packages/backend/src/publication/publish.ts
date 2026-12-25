@@ -166,7 +166,7 @@ export interface V1ItemPayload {
   attribution: { name: string; url: string };
 }
 
-export interface PublishOptions {
+interface PublishOptions {
   now?: Date;
   /** Historical import: the item was already public, so it is released at its discovery time. */
   releasedAt?: Date | null;
@@ -315,7 +315,7 @@ export async function prepareTranslation(articleId: string): Promise<number | nu
  * The address part of a material identity ("url:…" or "x:…"), which every source that reports the same address shares;
  * null for identities that do not name an address. Material identities are per source (content/materials.ts).
  */
-export function addressIdentity(identityKey: string | null | undefined): string | null {
+function addressIdentity(identityKey: string | null | undefined): string | null {
   const key = (identityKey ?? "").replace(/^source:[^:]*:(?=(?:url|x):)/, "");
   return /^(?:url|x):/.test(key) ? key : null;
 }
@@ -332,7 +332,7 @@ const addressOf = () => sql`regexp_replace(a.identity_key, '^source:[^:]*:(?=(ur
  * no writer), which must not admit a body read later. A score or a Chinese title also proves it, whatever the format. The SQL in
  * hasCompleteJudgement and withdrawUnjudgedPublications reads the same.
  */
-export function completeJudgement(row: { score?: unknown; title_zh?: string | null; output: unknown } | undefined): boolean {
+function completeJudgement(row: { score?: unknown; title_zh?: string | null; output: unknown } | undefined): boolean {
   if (!row) return false;
   if ((row.score !== null && row.score !== undefined) || row.title_zh?.trim()) return true;
   const output = row.output;

@@ -12,7 +12,7 @@ export const markSourceEditorialResume: SourceEditorialResumeMarker = async (sou
   return changed.count;
 };
 
-export interface MaterialGroupingState {
+interface MaterialGroupingState {
   id: string;
   revision: number;
   source_date_version: number;
@@ -188,4 +188,4 @@ export const manualProcessingExclusions: ManualProcessingExclusionsReader = asyn
 };
 
 /** Same-transaction IDs with current manual content/revision or visibility controls; no private contents leave this port. */
-export type ManualProcessingExclusionsReader = (articleIds: string[], db: Db) => Promise<string[]>;
+type ManualProcessingExclusionsReader = (articleIds: string[], db: Db) => Promise<string[]>;

@@ -5,7 +5,7 @@ import { readSourceDateContext } from "../sources/store.ts";
 import { createPermitIssuer } from "../sources/permissions.ts";
 import { createPermitVerifier, type PermitPorts } from "./permissions.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-export type FallbackTarget = { modelKey: string; configurationHash: string };
+type FallbackTarget = { modelKey: string; configurationHash: string };
 export type FallbackPermitPort = {
   sourceIds: readonly string[];
   inputFingerprint: string;

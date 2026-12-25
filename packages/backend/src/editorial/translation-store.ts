@@ -22,7 +22,7 @@ import {
   type TranslationCheckpoint,
 } from "./translation-readiness.ts";
 
-export interface TranslationSession {
+interface TranslationSession {
   runtimeControl?: RuntimeControlSnapshot;
   body: CurrentBody & { body_html: string };
   recipe: string;

@@ -7,7 +7,7 @@ export class AccountPermissionDenied extends Error {
     super("当前账号没有权限完成此操作。");
   }
 }
-export type AccountAccess = {
+type AccountAccess = {
   user_id: number;
   role: "owner" | "admin";
   models_manage: boolean;

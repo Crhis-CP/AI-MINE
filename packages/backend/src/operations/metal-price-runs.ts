@@ -5,7 +5,7 @@
 import { sql } from "../db.ts";
 
 /** One period of a source's entry. */
-export interface MetalPricePeriodRecord {
+interface MetalPricePeriodRecord {
   period: string;
   version: string;
   inserted: number;
@@ -30,7 +30,7 @@ export interface MetalPriceSourceRecord {
   note?: string;
 }
 
-export interface MetalPriceSourceRuns {
+interface MetalPriceSourceRuns {
   firstSeenAt: Date;
   lastOkAt: Date | null;
   /** Its entry in the latest run (scheduled or manual) that has it; one that returned no period and did not fail stands for the latest earlier one that did. */
@@ -39,7 +39,7 @@ export interface MetalPriceSourceRuns {
   held: string[];
 }
 
-export interface MetalPriceRuns {
+interface MetalPriceRuns {
   /** The latest run, whatever its status: a failed one has an error and no record. */
   latest: { at: Date; status: string; error: string | null; record: Record<string, MetalPriceSourceRecord> | null } | null;
   lastOkRunAt: Date | null;

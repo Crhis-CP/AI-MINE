@@ -21,7 +21,7 @@ import { SITE } from "@amp/industry/site";
 /** Explicit source request preference; it does not declare the returned content language. */
 export const languageHeaders = (language: string | undefined): Record<string, string> => (language ? { "accept-language": language } : {});
 
-export type EgressRoute = "egress" | "direct";
+type EgressRoute = "egress" | "direct";
 
 let proxyAgent: ProxyAgent | null = null;
 let directAgent: Agent | null = null;

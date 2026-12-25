@@ -43,19 +43,19 @@ export type DocumentTold = {
   /** Whether it changes or ends other documents. */
   amends: boolean;
 };
-export type InterpretationInput = {
+type InterpretationInput = {
   plan: PolicyFulltextPlan;
   fulltext: PolicyFulltextValidation;
   recipeVersion: string;
   jurisdiction: string;
   document: DocumentTold;
 };
-export type StageCaller = (stage: InterpretationStage) => Promise<unknown>;
+type StageCaller = (stage: InterpretationStage) => Promise<unknown>;
 export type InterpretationOutput = Awaited<ReturnType<typeof executePolicyInterpretation>>;
 export class InterpretationCapacityError extends Error {}
 
 /** Bytes of provision text per call; the rest of a stage is what is known, what is told already, and the claims. */
-export const INTERPRET_CHUNK_BYTES = 16_000;
+const INTERPRET_CHUNK_BYTES = 16_000;
 /** What one reply may take: the longest lists some thirty statements with their quotes, and a slow model writes three minutes at it. */
 export const INTERPRETATION_MAX_TOKENS = 8_000;
 export const INTERPRETATION_TIMEOUT_MS = 200_000;

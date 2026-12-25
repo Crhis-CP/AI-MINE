@@ -33,7 +33,7 @@ import {
 } from "../packages/backend/src/accuracy/exam.ts";
 
 /** The line every yes/no measure is held to: the one-sided 95% upper bound of its error (selection handbook section 5). */
-export const ERROR_TARGET = 0.02;
+const ERROR_TARGET = 0.02;
 
 const MEASURES = { E1: "E1 预筛误杀", E2: "E2 全部混入", E3: "E3 精选错选", E4: "E4 精选漏选" } as const;
 type MeasureKey = keyof typeof MEASURES;
@@ -96,7 +96,7 @@ function judgeFiles<T extends { judge: string }>(dir: string, stem: string, sche
     });
 }
 
-export interface WeeklyReading {
+interface WeeklyReading {
   month: string;
   weeks: string[];
   measures: Array<{ measure: MeasureKey; reading: YesNoReading }>;
@@ -154,7 +154,7 @@ export function readWeekly(evalDir: string): WeeklyReading[] {
     }));
 }
 
-export interface PartitionSetReading {
+interface PartitionSetReading {
   set: string;
   batch: string;
   title: string;
@@ -165,7 +165,7 @@ export interface PartitionSetReading {
 }
 
 /** A candidate grouping named on the command line: `<set>/<batch>:<name>=<file>`. */
-export interface Candidate {
+interface Candidate {
   set: string;
   batch: string;
   name: string;
@@ -234,7 +234,7 @@ function readPartitionSet(dir: string, meta: SetFile, candidates: readonly Candi
   };
 }
 
-export interface FactSetReading {
+interface FactSetReading {
   set: string;
   batch: string;
   title: string;
@@ -271,7 +271,7 @@ function readFactSet(dir: string, meta: SetFile, candidates: readonly Candidate[
   };
 }
 
-export interface SetReadings {
+interface SetReadings {
   partitions: PartitionSetReading[];
   facts: FactSetReading[];
   /** Sets of a kind this command has no reading for yet. */

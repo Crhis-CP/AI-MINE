@@ -2,15 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  CHINA_SUBDIVISIONS,
-  COUNTRIES,
-  COUNTRY_COUNT_IS_CAP,
-  JURISDICTIONS,
-  NEWS_COUNTRIES,
-  ORGANIZATIONS,
-  POLICY_JURISDICTIONS,
-} from "@amp/industry/jurisdictions";
+import { CHINA_SUBDIVISIONS, COUNTRIES, JURISDICTIONS, NEWS_COUNTRIES, POLICY_JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { compatibleGeographyRecipes, GEOGRAPHY_DICTIONARY } from "../packages/backend/src/editorial/geography.ts";
 
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
@@ -18,9 +10,8 @@ const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 test("36 policy objects, 18 + 1 news countries, and the subdivisions of China and Argentina", () => {
   assert.equal(new Set(ids(JURISDICTIONS)).size, 57);
   assert.equal(COUNTRIES.length, 34);
-  assert.deepEqual(ids(ORGANIZATIONS), ["EU", "UN", "OECD"]);
+  assert.deepEqual(ids(JURISDICTIONS.filter((row) => row.kind === "organization")), ["EU", "UN", "OECD"]);
   assert.equal(POLICY_JURISDICTIONS.length, 36);
-  assert.equal(COUNTRY_COUNT_IS_CAP, false);
   // Brazil joined the news line only (Owner 2026-11-05), outside the 36 policy objects.
   assert.equal(NEWS_COUNTRIES.length, 19);
   assert.ok(ids(NEWS_COUNTRIES).includes("BR") && !ids(POLICY_JURISDICTIONS).includes("BR"));

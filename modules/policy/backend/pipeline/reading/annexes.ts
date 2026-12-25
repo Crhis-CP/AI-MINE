@@ -27,7 +27,7 @@ export type Annex = {
    */
   enacted?: true;
 };
-export type SpokenAnnexes = {
+type SpokenAnnexes = {
   own: Annex[];
   /** Keys of those whose text stands in the body itself, under a heading of their own. */
   inBody: string[];
@@ -585,7 +585,7 @@ export function spokenAnnexes(blocks: readonly AnnexBlock[], language: string): 
 }
 
 /** The number a link, a file name or a heading gives an annex: "2. 申请表", "附件2申请表.docx", "Anexo - 1"; null without one. */
-export function annexKey(words: string): string | null {
+function annexKey(words: string): string | null {
   const text = words.normalize("NFKC").trim(),
     zh = new RegExp(`附\\s*([件表录图])\\s*(${ZH_NUMERAL})`, "u").exec(text);
   if (zh) return kindKey(zh[1]!, keyOf(zh[2]!));
@@ -712,7 +712,7 @@ export const quoted = (annexes: readonly { name: string }[]) =>
     .slice(0, 3)
     .map(({ name }) => `“${name}”`)
     .join("") + (annexes.length > 3 ? `等 ${annexes.length} 份附件` : "");
-export type PlacedAnnexes = {
+type PlacedAnnexes = {
   /** The document's annexes whose text does not stand in the body itself. */
   wanted: readonly Annex[];
   /** Which of them each file is, by what the file or its link says. */

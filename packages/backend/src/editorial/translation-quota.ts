@@ -9,7 +9,7 @@ import { modelService } from "../providers/model-fallback-admission.ts";
 import { modelFor } from "../providers/capabilities.ts";
 
 /** Background translation may use up to this share of each window (hour, day); the rest is kept for core steps. */
-export const BACKGROUND_QUOTA_SHARE = 0.75;
+const BACKGROUND_QUOTA_SHARE = 0.75;
 /** How long a held translation waits before it judges again. */
 export const QUOTA_RECHECK_MS = 20 * 60_000;
 

@@ -2,7 +2,7 @@
 // reads one out of the words, and only when the words are nothing but a date (TASK-1043). "2027年第一季度", "12月",
 // "预计1月中旬" and "不早于3月1日" name no day a reader can be told to expect, so they stay words.
 
-export interface MilestoneDay {
+interface MilestoneDay {
   /** The day, or the first day of a span ("1月10日至15日"). */
   start: string;
   /** The last day of a span. */

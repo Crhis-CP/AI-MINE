@@ -85,7 +85,7 @@ async function finishAnalysis(
   }
 }
 
-export interface AnalyzeResult {
+interface AnalyzeResult {
   analysisId: number | null;
   stale: boolean;
   /** The article page is to be fetched first; nothing was committed. */

@@ -54,7 +54,7 @@ export const MINERAL_TAGS = [
 ] as const;
 
 /** 国家与地区标签：法规线 36 个对象里的 33 国（资讯线 18 国在前），另加巴西（铁矿石第二大产国、淡水河谷所在国）；数量不是上限。 */
-export const COUNTRY_TAGS = [
+const COUNTRY_TAGS = [
   "中国",
   "美国",
   "澳大利亚",

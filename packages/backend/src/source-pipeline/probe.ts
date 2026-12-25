@@ -11,7 +11,7 @@ import { assertSupportedConfig } from "../sources/config-keys.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import type { SourceRow } from "../sources/types.ts";
 
-export interface ProbeCandidate {
+interface ProbeCandidate {
   id: string;
   url: string;
   name: string;
@@ -21,15 +21,15 @@ export interface ProbeCandidate {
   kind?: Attempt["kind"];
 }
 export type Attempt = { origin: string; kind: "rss" | "web_list" | "json_list"; config: Record<string, unknown> };
-export interface PreviewItem {
+interface PreviewItem {
   title: string;
   url: string;
   publishedAt: string | null;
   excerpt?: string;
 }
-export type PreviewResult = { count: number; items: PreviewItem[]; status?: string; retryAt?: string };
+type PreviewResult = { count: number; items: PreviewItem[]; status?: string; retryAt?: string };
 export type Preview = (draft: { id: string; kind: Attempt["kind"]; config: Record<string, unknown> }) => Promise<PreviewResult>;
-export interface ProbeMetrics {
+interface ProbeMetrics {
   count: number;
   valid: number;
   sameSite: number;
@@ -52,7 +52,7 @@ const sameSite = (url: string, site: string) => {
   }
 };
 
-export function rssAttempt(origin: string, feedUrl: string, entry: string, language: string | null, atom = false): Attempt {
+function rssAttempt(origin: string, feedUrl: string, entry: string, language: string | null, atom = false): Attempt {
   const lang = language ?? "en";
   return {
     origin,
@@ -237,7 +237,7 @@ export function judgePreview(result: PreviewResult, entryUrl: string, now = Date
 }
 
 /** Adds the mining filter to a general source: only mining items are stored, so nothing else is ever judged. */
-export function withMiningFilter(config: Record<string, unknown>): Record<string, unknown> {
+function withMiningFilter(config: Record<string, unknown>): Record<string, unknown> {
   const noise = (config.ingestNoiseFilter ?? {}) as Record<string, unknown>;
   return { ...config, ingestNoiseFilter: { ...noise, requireAnyLexicon: "mining" } };
 }

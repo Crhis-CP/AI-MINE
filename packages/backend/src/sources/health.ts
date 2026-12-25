@@ -5,10 +5,10 @@ import { presentationRefreshTimes } from "../identity/audit.ts";
 import { runtimeControlSnapshot } from "../operations/lane-controls.ts";
 import { sourceCollectionEnabled } from "../config.ts";
 
-export const SOURCE_USE_NAMES = { editorial: "编辑内容", hot_signal: "热度信号" };
+const SOURCE_USE_NAMES = { editorial: "编辑内容", hot_signal: "热度信号" };
 const often = (failures: number, tries: number) => failures >= 5 && failures / tries >= 0.1;
 
-export interface SourceHealthRow {
+interface SourceHealthRow {
   id: string;
   name: string;
   participation_mode: string;
@@ -30,12 +30,12 @@ export interface SourceHealthRow {
   presentation_failures: Array<{ url: string; reason: string }>;
   waiting: { observed_at: Date; reason: string; retry_at: string | null } | null;
 }
-export interface QuietSource extends SourceHealthRow {
+interface QuietSource extends SourceHealthRow {
   evidence_days: number;
   median_gap_days: number | null;
   quiet_days: number | null;
 }
-export function rhythmMultiple(row: QuietSource) {
+function rhythmMultiple(row: QuietSource) {
   return row.evidence_days >= 4 && row.median_gap_days && row.quiet_days !== null ? row.quiet_days / row.median_gap_days : null;
 }
 export function rhythmText(row: QuietSource) {

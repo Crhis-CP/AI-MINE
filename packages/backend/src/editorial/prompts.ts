@@ -25,7 +25,7 @@ function raw(name: string): string {
 }
 
 /** Includes read from another file: `{ a: "b" }` renders b.md wherever a template says {{> a}}. */
-export type PromptSwap = Readonly<Record<string, string>>;
+type PromptSwap = Readonly<Record<string, string>>;
 
 /** The file with its includes expanded, and the names of every file it read. */
 function expand(name: string, seen: string[] = [], swap: PromptSwap = {}): { text: string; used: string[] } {

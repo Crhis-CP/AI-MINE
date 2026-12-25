@@ -79,7 +79,6 @@ export const MINING_CATEGORY_LABELS = Object.fromEntries(MINING_CATEGORIES.map((
   (typeof MINING_CATEGORIES)[number]["key"],
   string
 >;
-export const MINING_REPORT_SECTIONS = [...new Set(MINING_CATEGORIES.map((c) => c.section))];
 export const MINING_CATEGORY_GUIDE = [
   "按本条新增可证事实的核心动作唯一归类；只是会议、讲话、访谈、观点或人事、没有新事实动作的归 events_opinion；仍无法稳定判断时返回 null。不要按发布方、热度、评分内容类型或标签数组位置猜类。",
   ...MINING_CATEGORIES.map((c) => `- ${c.key}（${c.label}）：${c.guide}`),
@@ -115,7 +114,7 @@ const RENAMED_CATEGORY_TAGS: Readonly<Record<string, string>> = {
 const RETIRED_CATEGORY_TAGS: readonly string[] = ["企业与项目", "企业项目"];
 
 /** The old names (full and short) that publication replaces or drops. */
-export const OLD_CATEGORY_TAGS: readonly string[] = [...Object.keys(RENAMED_CATEGORY_TAGS), ...RETIRED_CATEGORY_TAGS];
+const OLD_CATEGORY_TAGS: readonly string[] = [...Object.keys(RENAMED_CATEGORY_TAGS), ...RETIRED_CATEGORY_TAGS];
 
 /** Tags with the old category names replaced by the current ones, without duplicates. */
 export function renameCategoryTags(tags: readonly string[]): string[] {
@@ -128,9 +127,4 @@ const CATEGORY_NAMES = new Set<string>([...MINING_CATEGORIES.map((c) => c.label)
 export function categoryLedTags(category: unknown, tags: readonly string[]): string[] {
   const label = MINING_CATEGORIES.find((c) => c.key === category)?.label;
   return [...new Set([...(label ? [label] : []), ...tags.filter((t) => !CATEGORY_NAMES.has(t))])];
-}
-
-/** Only the three category-based report sections; domestic/overseas require country evidence. */
-export function miningReportSection(category: unknown) {
-  return MINING_CATEGORIES.find((c) => c.key === category)?.section ?? null;
 }

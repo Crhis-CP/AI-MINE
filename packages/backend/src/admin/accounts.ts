@@ -19,10 +19,10 @@ import { accountCommand } from "./account-commands.ts";
 import { accountNotice } from "./account-notices.ts";
 
 const INVALID = "账号或密码不正确，请检查后重试。";
-export class AccountInputError extends Error {
+class AccountInputError extends Error {
   readonly statusCode = 400;
 }
-export class AccountStateConflict extends Error {
+class AccountStateConflict extends Error {
   readonly code = "conflict";
   constructor() {
     super("账号已存在，或当前状态不允许此操作，请刷新后重试。");

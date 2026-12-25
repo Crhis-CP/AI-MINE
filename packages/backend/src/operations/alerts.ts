@@ -36,7 +36,7 @@ const clip = (text: string) => [...text].slice(0, 200).join("");
 /** hot.rank is every 5 minutes. Four missed runs is late; this is not a window to stretch. */
 const HOT_LATE_MS = 20 * 60_000;
 
-export interface DueReport {
+interface DueReport {
   kind: ReportKind;
   key: string;
   label: string;
@@ -539,8 +539,8 @@ const PROVIDERS: Record<string, { name: string; stops: string; where: string }> 
   dajiala: { name: "极致了（Dajiala）", stops: "公众号新文章收不到", where: "极致了后台" },
 };
 export const providerName = (service: string) => PROVIDERS[service]?.name ?? service;
-export const providerStops = (service: string) => PROVIDERS[service]?.stops ?? "相关功能停了";
-export const providerConsole = (service: string) => PROVIDERS[service]?.where ?? `${service} 后台`;
+const providerStops = (service: string) => PROVIDERS[service]?.stops ?? "相关功能停了";
+const providerConsole = (service: string) => PROVIDERS[service]?.where ?? `${service} 后台`;
 
 /** Paid services that refuse us (no balance, a dead key), and services the request meter stopped for an hour or a day. */
 async function providerFindings(observeCheck?: (key: string) => void, now = Date.now()): Promise<Finding[]> {
@@ -644,7 +644,7 @@ function findingFingerprint(f: Finding) {
 }
 
 /** One finding as the ops.alerts run record keeps it for the admin overview: plain words, no detail or error text. */
-export interface CheckedFinding {
+interface CheckedFinding {
   key: string;
   level: Level;
   title: string;

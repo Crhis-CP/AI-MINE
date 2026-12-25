@@ -3,7 +3,7 @@ import { z } from "zod";
 /** Only the already approved Cochilco listing and original daily PDFs may pass this service. */
 export const COCHILCO_ORIGIN = "https://www.cochilco.cl";
 export const COCHILCO_LIST_PATH = "/web/la-rueda-diaria/";
-export const PRICE_RELAY_VERSION = "amp-cochilco-v1";
+const PRICE_RELAY_VERSION = "amp-cochilco-v1";
 export const PRICE_RELAY_MAX_AGE_SECONDS = 90;
 export const PRICE_RELAY_HEADERS = {
   issuedAt: "x-amp-relay-issued-at",

@@ -3,7 +3,7 @@
 // as long each time, a day at most, so one that fails for good is reported now and then, not every minute. Kept in this
 // process only: a new release tries every item again.
 
-export interface FailingItems {
+interface FailingItems {
   /** Whether to leave the item alone for now. */
   resting(id: string): boolean;
   failed(id: string): void;

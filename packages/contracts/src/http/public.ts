@@ -5,7 +5,6 @@ export { SiteInformation, OfficialMetalLink } from "./site-information.ts";
 import { z } from "zod";
 import { postMediaSourceSet, postMediaUrl } from "./media.ts";
 import { SourceTimeProjection } from "../time-assertion.ts";
-import { isValidDate } from "../time.ts";
 import { CATEGORY_FILTER_KEYS, CATEGORY_KEYS, CHANNEL_KEYS } from "../taxonomy.ts";
 import { Problem, ProblemResponse, V3Problem } from "./common.ts";
 import { policySchemas, policyRoutes } from "./policy.ts";
@@ -92,7 +91,7 @@ export const MediaView = z.strictObject({
   poster: postMediaUrl.nullable(),
   srcSet: postMediaSourceSet.optional(),
 });
-export const XPostQuotedView = z.strictObject({
+const XPostQuotedView = z.strictObject({
   authorName: z.string(),
   handle: z.string(),
   text: z.string(),
@@ -143,7 +142,7 @@ export const SiteFilters = z.strictObject({
   scope: z.enum(["all", "selected"]).optional(),
 });
 /** Strict evidence shapes for fully migrated consumers; existing responses accept optional evidence without guessing legacy times. */
-export const SourceDatedItemTime = SourceTimeProjection.extend({ firstPublicAt: z.iso.datetime({ offset: true }).nullable() });
+const SourceDatedItemTime = SourceTimeProjection.extend({ firstPublicAt: z.iso.datetime({ offset: true }).nullable() });
 const FeedItemSummaryCore = z.strictObject({
   id: z.string(),
   title: z.string(),
@@ -184,7 +183,7 @@ export const StoryDigestFields = z.strictObject({
   keyChanges: z.array(StoryKeyChange).max(4).optional(),
   next: z.array(StoryNextMilestone).max(3).optional(),
 });
-export const SavedItems = z.strictObject({ items: z.array(FeedItemSummary), unavailableIds: z.array(z.string()) });
+const SavedItems = z.strictObject({ items: z.array(FeedItemSummary), unavailableIds: z.array(z.string()) });
 export const TopicSummary = z.strictObject({
   /** A company's mark: the first character of its name. */
   brand: z.strictObject({ src: z.null(), monogram: z.string().min(1), raster: z.literal(false) }).optional(),
@@ -269,10 +268,6 @@ const TimelineCardCore = z.strictObject({
   item: FeedItemSummary,
   group: GroupInfo.nullable(),
 });
-export const SourceDatedTimelineCard = TimelineCardCore.extend({
-  day: z.string().refine(isValidDate, "Invalid source calendar day"),
-  item: SourceDatedFeedItemSummary,
-});
 export const TimelineCard = TimelineCardCore;
 
 export const HotStripEntry = z.strictObject({
@@ -293,7 +288,6 @@ const TimelineResponseCore = z.strictObject({
   dayCounts: z.record(z.string(), z.number()),
   generatedAt: z.iso.datetime({ offset: true }),
 });
-export const SourceDatedTimelineResponse = TimelineResponseCore.extend({ cards: z.array(SourceDatedTimelineCard) });
 export const TimelineResponse = TimelineResponseCore;
 
 export const TimelineQuery = PoolQuery.pick({ channel: true, category: true, tag: true, topic: true, jurisdiction: true }).extend({
@@ -302,10 +296,9 @@ export const TimelineQuery = PoolQuery.pick({ channel: true, category: true, tag
 });
 
 /** Explicit reader capability: omitted requests retain their existing strict shape and pagination. */
-export const ReportGroupReading = z.literal("reports-v1");
+const ReportGroupReading = z.literal("reports-v1");
 export const ReportGroupedPoolQuery = PoolQuery.extend({ readingGroups: ReportGroupReading.optional() });
 export const ReportGroupedTimelineQuery = TimelineQuery.extend({ readingGroups: ReportGroupReading.optional() });
-export const ReportGroupedItemQuery = z.object({ readingGroups: ReportGroupReading.optional() });
 
 /** A reading group is not a fact or story; only currently public members leave the projection. */
 export const ReportGroupInfo = z
@@ -332,7 +325,7 @@ export const StoryProgress = z.strictObject({
   /** Confirmed historical background reports shown on the story page. */
   backgroundCount: z.int().nonnegative(),
 });
-export const StoryProgressFields = z.strictObject({ storyProgress: StoryProgress.nullable().optional() });
+const StoryProgressFields = z.strictObject({ storyProgress: StoryProgress.nullable().optional() });
 export const ReportGroupedTimelineCard = TimelineCardCore.extend(ReportGroupDetailFields.shape).extend(StoryProgressFields.shape);
 export const ReportGroupedTimelineResponse = TimelineResponseCore.extend({ cards: z.array(ReportGroupedTimelineCard) });
 export const ReportGroupedPoolResponse = PoolResponseCore.extend({ cards: z.array(ReportGroupedTimelineCard).optional() });
@@ -538,7 +531,7 @@ export const FeedbackSubmissionFields = z.strictObject({
   pageUrl: z.string().max(2048).nullish(),
 });
 
-export const FeedbackIdempotencyHeaders = z.looseObject({ "idempotency-key": z.uuid() });
+const FeedbackIdempotencyHeaders = z.looseObject({ "idempotency-key": z.uuid() });
 export const StoryFollowupsResponse = z.strictObject({
   items: z.array(
     z.strictObject({

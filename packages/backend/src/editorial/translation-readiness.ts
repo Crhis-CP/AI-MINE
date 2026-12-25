@@ -6,7 +6,7 @@ import type { AnyNode, Element } from "domhandler";
 import { z } from "zod";
 
 export const TRANSLATION_MANIFEST_FORMAT = "strict-text-context-v2";
-export const TRANSLATION_SEGMENT_BYTES = 4000;
+const TRANSLATION_SEGMENT_BYTES = 4000;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const URL_TEXT = /\b(?:https?|ftp):\/\/[^\s<>"']+|\bwww\.[^\s<>"']+/giu;
 const BLOCK = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "figcaption", "td", "th", "dt", "dd", "caption"]);
@@ -387,7 +387,7 @@ const StoredManifest = z.strictObject({
  * accepted only so existing callers keep compiling; it is not compared. The stored recipe must still agree with the
  * recipe its own manifest records.
  */
-export interface TranslationReadIdentity {
+interface TranslationReadIdentity {
   revision: number;
   /** Ignored: visibility no longer depends on the translation prompt (TASK-0711). */
   recipe?: string;

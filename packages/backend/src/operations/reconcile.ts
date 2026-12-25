@@ -20,8 +20,8 @@ import { sourceHealth } from "../sources/health.ts";
  * Why a source brought nothing in seven days, in the order the reasons are tried. "quiet" is said only of a source whose
  * usual rhythm is known and not exceeded; without enough history to know the rhythm the cause is "unknown", not assumed.
  */
-export const SILENCE_REASONS = ["failing", "waiting", "unstable", "overdue", "unknown", "quiet"] as const;
-export type SilenceReason = (typeof SILENCE_REASONS)[number];
+const SILENCE_REASONS = ["failing", "waiting", "unstable", "overdue", "unknown", "quiet"] as const;
+type SilenceReason = (typeof SILENCE_REASONS)[number];
 const REASON_ZH: Record<SilenceReason, string> = {
   failing: "连续抓取失败",
   waiting: "被源站限流或在等待",
@@ -56,7 +56,7 @@ export interface Reconciliation {
 export const JUDGEMENT_STEPS = ["prefilter_article", "score_article", "understand_article"] as const;
 
 /** Items are late when they reach readers more than this after the source published (the Owner's two days). */
-export const FRESH_MS = 48 * 3600_000;
+const FRESH_MS = 48 * 3600_000;
 
 export interface Freshness {
   /** First and last Beijing day of the week. */
@@ -269,7 +269,7 @@ const HISTORY_SETTING = "reconcile.daily";
 const HISTORY_DAYS = 30;
 
 /** A day as kept in the history: its numbers, and whether the message about them went out. */
-export type StoredDay = Reconciliation & { sent: boolean };
+type StoredDay = Reconciliation & { sent: boolean };
 
 /** The stored days, oldest first, for the admin overview (TASK-0775); an unreadable or missing history is empty. */
 export async function reconcileHistory(): Promise<StoredDay[]> {

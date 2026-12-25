@@ -33,14 +33,14 @@ export interface SitemapEntry {
   priority?: number;
 }
 /** A verified directory committed a changed material; an installed module owns its next processing step. */
-export interface MaterialDiscovered {
+interface MaterialDiscovered {
   lane: JobLane;
   sourceId: string;
   materialId: string;
   directoryHash: string;
 }
 /** A receipt whose unknown outcome was just released (automatically or by an operator), inside the release transaction. */
-export interface ReleasedReceipt {
+interface ReleasedReceipt {
   purpose: string;
   subject: string | null;
   request: unknown;

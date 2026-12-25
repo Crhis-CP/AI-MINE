@@ -7,7 +7,7 @@ import { audit } from "../identity/audit.ts";
 import { actorOf, type AdminPrincipal, requireOwner, currentCapability } from "../identity/access.ts";
 import { usageLock, usageConfiguration, usageEvent, usageBreakerRecord, readUsageProtection } from "../providers/usage-protection.ts";
 
-export type UsageOwnerGuard = (principal: AdminPrincipal, db: Db) => Promise<void>;
+type UsageOwnerGuard = (principal: AdminPrincipal, db: Db) => Promise<void>;
 const deny: UsageOwnerGuard = requireOwner;
 const conflict = () => {
   throw Object.assign(new Error("用量配置或熔断状态已变化，请刷新后操作"), { code: "conflict" });

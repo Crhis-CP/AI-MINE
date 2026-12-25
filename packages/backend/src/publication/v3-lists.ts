@@ -22,7 +22,7 @@ type ListItem = z.infer<typeof V3ListItem>;
 type ListCard = z.infer<typeof V3ListCard>;
 
 /** The list filters a v3 list request names, as the site reads take them (same checks as /api/site parseFilters). */
-export interface V3ListFilters {
+interface V3ListFilters {
   channel: "all";
   category: CategoryFilterKey | null;
   tag: string | null;
@@ -75,7 +75,7 @@ export async function v3ListFilters(q: FilterInput): Promise<V3ListFilters> {
   };
 }
 /** True when a list request names no filter at all: the "featured started" answer goes with it. */
-export const unfiltered = (f: V3ListFilters) =>
+const unfiltered = (f: V3ListFilters) =>
   !f.category && !f.tag && !f.topic && !f.jurisdiction && !f.source && !f.mineral && !f.on && !f.from && !f.to && f.selected === undefined && !f.scope;
 
 const score = (value: number | null) => (value === null ? null : Math.round(value * 10) / 10);
@@ -86,13 +86,13 @@ type AiLabel = ListItem["ai_label"];
  * The AI label of each listed report, as the item card reads it (v3Item): AI assisted and revised by a person when a
  * current manual copy of its material carries a label or a body. One read for the whole list.
  */
-export async function v3AiLabels(ids: readonly string[]): Promise<(id: string) => AiLabel> {
+async function v3AiLabels(ids: readonly string[]): Promise<(id: string) => AiLabel> {
   const edited = await humanRevisedIds(ids);
   return (id) => (edited.has(id) ? "ai_assisted_human_edited" : "ai_generated");
 }
 
 /** A site feed card's report as a v3 list item: the same values, renamed. */
-export function v3ListItem(item: FeedItemSummary, ai_label: AiLabel): ListItem {
+function v3ListItem(item: FeedItemSummary, ai_label: AiLabel): ListItem {
   const x = item.x ?? null;
   return {
     id: item.id,

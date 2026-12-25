@@ -5,7 +5,7 @@ import { capabilities as declaredCapabilities, modelSources } from "./capabiliti
 import { environmentModelMetadata } from "./model-presets.ts";
 
 /** Canonical identity only; no credential, connection-test or Owner-quality assertion. */
-export type ModelConfigurationIdentity = { key: string; service: string | null; requestedModel: string | null; configuration_hash: string | null };
+type ModelConfigurationIdentity = { key: string; service: string | null; requestedModel: string | null; configuration_hash: string | null };
 
 export async function modelConfigurationIdentity(key: string, db: Db = sql): Promise<ModelConfigurationIdentity> {
   if (db === sql) return sql.begin((tx) => modelConfigurationIdentity(key, tx));

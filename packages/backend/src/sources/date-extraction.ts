@@ -304,7 +304,7 @@ export function midnightClock(time: Pick<TimeAssertion, "precision" | "local_tim
 }
 
 /** Fewer clock readings than this, or readings all on one day, never make a placeholder: one real midnight stays real. */
-export const PLACEHOLDER_CLOCK_READINGS = 3;
+const PLACEHOLDER_CLOCK_READINGS = 3;
 
 /**
  * A source whose every clock reading is the same midnight, over several days, prints a date with a fixed

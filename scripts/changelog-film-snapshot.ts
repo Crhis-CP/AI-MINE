@@ -41,7 +41,7 @@ interface HotAnswer {
   entries: unknown[];
 }
 
-export interface SnapshotOptions {
+interface SnapshotOptions {
   countries: readonly string[];
   metals: readonly string[];
   points: number;

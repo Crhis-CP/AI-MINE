@@ -13,7 +13,7 @@ import { buildScoreInput } from "@amp/backend/editorial/analysis-requests";
 import { PROMPT_VERSIONS } from "@amp/backend/editorial/analysis-versions";
 import { analyzeArticle, runAnalysis } from "@amp/backend/editorial/analyze-article";
 import { prepareEvaluationInput } from "@amp/backend/editorial/evaluation-input";
-import { buildMaterial, firstInputImage, loadAnalyzeInput } from "../packages/backend/src/editorial/input.ts";
+import { firstInputImage, loadAnalyzeInput } from "../packages/backend/src/editorial/input.ts";
 import { withXArticle } from "../packages/backend/src/lib/text.ts";
 import { evaluationInputFingerprint } from "../packages/backend/src/editorial/evaluation-input.ts";
 import { geographyMaterial } from "../packages/backend/src/editorial/geography.ts";
@@ -267,13 +267,7 @@ test("all model consumers distinguish quoted authors and acquired long text; ver
   };
   const id = await material("quoted", { ...post("铜矿项目进展。"), quoted }),
     input = (await loadAnalyzeInput(id))!;
-  for (const rendered of [
-    buildMaterial(input),
-    prefilterUser(input),
-    understandUser(input),
-    buildScoreInput(input),
-    JSON.stringify(geographyMaterial(input).segments),
-  ]) {
+  for (const rendered of [prefilterUser(input), understandUser(input), buildScoreInput(input), JSON.stringify(geographyMaterial(input).segments)]) {
     assert.match(rendered, /quoted/);
     assert.match(rendered, /Argentina/);
   }

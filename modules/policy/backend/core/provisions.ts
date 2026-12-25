@@ -26,7 +26,7 @@ export type Provision = {
   text: string;
   hash: string;
 };
-export type ProvisionSplit = { numbering: ProvisionNumbering | null; provisions: Provision[]; preamble: string };
+type ProvisionSplit = { numbering: ProvisionNumbering | null; provisions: Provision[]; preamble: string };
 
 const ZH_DIGITS: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const ZH_UNITS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 };
@@ -313,7 +313,7 @@ const CJK_PUNCT = "\\p{Script=Han}，。；：、“”（）《》";
 // The space after a 第X条/第X章 marker separates the number from the text and stays.
 const layoutSpace = new RegExp(`(?<![第之]\\s*${ZH_NUM}\\s*[条章节编]?)(?<=[${CJK_PUNCT}])\\s+(?=[${CJK_PUNCT}])`, "gu");
 /** Whitespace from HTML blocks and PDF text items: spaces between two CJK characters are layout, not text. */
-export function normalizeProvisionText(value: string) {
+function normalizeProvisionText(value: string) {
   return value
     .replace(/\r\n?/g, "\n")
     .split("\n")
@@ -509,7 +509,7 @@ export type DiffSpan = { op: "equal" | "insert" | "delete"; text: string };
 const CJK = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}";
 const tokenPattern = new RegExp(`[${CJK}]|(?:(?![${CJK}])[\\p{L}\\p{N}\\p{M}])+|\\s+|[^\\s\\p{L}\\p{N}]`, "gu");
 /** CJK characters one by one; Latin words, numbers, whitespace runs and punctuation each as one token. */
-export function diffTokens(value: string) {
+function diffTokens(value: string) {
   return value.match(tokenPattern) ?? [];
 }
 
@@ -671,8 +671,8 @@ export function textSimilarity(a: string, b: string) {
   return total ? (2 * shared) / total : 0;
 }
 
-export type ProvisionChange = "added" | "modified" | "removed" | "unchanged";
-export type ProvisionComparisonEntry = {
+type ProvisionChange = "added" | "modified" | "removed" | "unchanged";
+type ProvisionComparisonEntry = {
   change: ProvisionChange;
   from: Provision | null;
   to: Provision | null;
@@ -684,7 +684,7 @@ export type ProvisionComparisonEntry = {
 export type ProvisionComparison = { entries: ProvisionComparisonEntry[]; counts: Record<ProvisionChange, number> };
 
 /** Pairs below this similarity are a removal plus an addition, not one modified provision (half for the same number). */
-export const MODIFIED_THRESHOLD = 0.45;
+const MODIFIED_THRESHOLD = 0.45;
 export const provisionBody = (p: Pick<Provision, "heading" | "text">) => `${p.heading ? `${p.heading}\n` : ""}${p.text}`;
 
 /** Longest common subsequence of identical provisions: the anchors. Monotonic by construction. */

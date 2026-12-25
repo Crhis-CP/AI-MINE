@@ -128,7 +128,7 @@ async function availability(ids: string[], machine = false): Promise<Map<string,
   return out;
 }
 /** Directory/feed metadata only: citation summaries and full report prose stay in the detail read. */
-export async function reportIndexRows(kind: ReportKind, limit: number) {
+async function reportIndexRows(kind: ReportKind, limit: number) {
   return (await readReportIndex(kind, limit)).rows;
 }
 

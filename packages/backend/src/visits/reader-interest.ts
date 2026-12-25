@@ -16,7 +16,7 @@ import { sql } from "../db.ts";
 import { readerInterestFacts } from "../publication/detail.ts";
 import { listTopics } from "../publication/topics.ts";
 
-export const TOP_ITEMS = 50;
+const TOP_ITEMS = 50;
 /** How long after Beijing midnight a day counts as complete (the api flushes every 10 s). */
 const SETTLE_MS = 15 * 60_000;
 /** Days the hourly job looks back for one not yet recorded (older ones are the backfill's). */
@@ -42,7 +42,7 @@ const LIST_ROUTES = new Set([
 ]);
 type Dimension = "category" | "mineral" | "company" | "country" | "page";
 
-export interface InterestDay {
+interface InterestDay {
   day: string;
   itemViews: number;
   classifiedViews: number;

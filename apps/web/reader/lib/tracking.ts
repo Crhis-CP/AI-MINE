@@ -94,7 +94,7 @@ export const useTracking = (): Tracking => useSyncExternalStore(subscribeTrackin
 const NOTHING: Tracking = { marks: {}, visit: null, check: null };
 
 /** What is saved to see where it goes. An article is only kept to be read. */
-export type TrackedType = Exclude<LocalStarredItem["type"], "item">;
+type TrackedType = Exclude<LocalStarredItem["type"], "item">;
 export type TrackedRef = LocalStarredItem & { type: TrackedType };
 export const tracksOf = (refs: readonly LocalStarredItem[]) => refs.filter((ref): ref is TrackedRef => ref.type !== "item");
 export const trackedRefs = (): TrackedRef[] => tracksOf(getStarred());

@@ -19,7 +19,7 @@ import { savedItems } from "../publication/availability.ts";
 import { readerInterestOverview } from "./reader-interest.ts";
 import { deviceClass, isBot, isPrefetch, monthOf, readerPage, referrerHost, visitorDevice, visitorKey, visitorNetwork, type VisitDevice } from "./rules.ts";
 
-export const FLUSH_MS = 10_000;
+const FLUSH_MS = 10_000;
 /** Distinct visitors held between two writes; beyond it a view still counts, its visitor does not. */
 const MAX_IDENTITIES = 20_000;
 /** Distinct content addresses per day before further ones are kept under their route pattern only. */
@@ -66,7 +66,7 @@ const saltCache = new Map<string, Buffer>();
 /** Process-lifetime diagnostics: page views lost to a failed write, and failed writes. */
 export const visitWriteStats = { droppedViews: 0, failedWrites: 0 };
 
-export interface VisitHit {
+interface VisitHit {
   path: string;
   referrer?: string | null;
   address: string;

@@ -31,7 +31,7 @@ import { SITE } from "@amp/industry/site";
 import { listedFact, type LineReport, storyLine, developmentTitle, readStoryReportLines } from "./story-lines.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export type StoryLookup = { kind: "found"; storyId: number; publicId: string } | { kind: "merged"; target: string } | { kind: "not_found" };
+type StoryLookup = { kind: "found"; storyId: number; publicId: string } | { kind: "merged"; target: string } | { kind: "not_found" };
 
 export async function resolveStory(publicId: string): Promise<StoryLookup> {
   if (!UUID.test(publicId)) return { kind: "not_found" };

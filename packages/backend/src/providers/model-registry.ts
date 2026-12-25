@@ -7,7 +7,7 @@ import { openModelSecret, type SealedModelSecret } from "./model-vault.ts";
 export const modelConfigurationHash = (config: z.infer<typeof ModelConnectionConfig>) =>
   sha256(stableJson([config.interface, config.endpoint, config.model, config.vision, config.json_mode]));
 export type ConnectionConfig = z.infer<typeof ModelConnectionConfig>;
-export type ConnectionRow = {
+type ConnectionRow = {
   id: string;
   revision: number;
   config: ConnectionConfig;

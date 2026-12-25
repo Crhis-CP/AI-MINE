@@ -355,11 +355,11 @@ export async function publicItemMetadata(id: string, db: Db = sql) {
   return meta ?? null;
 }
 
-export interface ReaderInterestFacet {
+interface ReaderInterestFacet {
   key: string;
   label: string;
 }
-export interface ReaderInterestFacts {
+interface ReaderInterestFacts {
   id: string;
   title: string;
   category: PublicApiCategoryKey | null;

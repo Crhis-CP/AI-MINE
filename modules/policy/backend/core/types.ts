@@ -9,7 +9,7 @@ const url = z.url().refine((value) => {
   return parsed.protocol === "https:" && !parsed.username && !parsed.password;
 });
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
-export const PolicyIdentity = z.strictObject({
+const PolicyIdentity = z.strictObject({
   jurisdiction: text,
   authority: text,
   documentType: text.nullable(),
@@ -17,7 +17,7 @@ export const PolicyIdentity = z.strictObject({
   officialUrl: url,
   officialEquivalence: z.strictObject({ urls: z.array(url).min(2).max(16), evidenceUrl: url, locator: text }).optional(),
 });
-export const OriginalResource = z
+const OriginalResource = z
   .strictObject({
     url,
     mediaType: text.nullable(),

@@ -23,7 +23,7 @@ const LEGACY_NOTICES = new Map([
 
 export const readerProcessingNotice = (notice: string) => LEGACY_NOTICES.get(notice) ?? notice;
 
-export function readerPolicyGaps(policy: Pick<Policy, "gaps" | "attachment_inventory">): string[] {
+function readerPolicyGaps(policy: Pick<Policy, "gaps" | "attachment_inventory">): string[] {
   return [
     ...new Set(
       policy.gaps
@@ -132,7 +132,7 @@ export function readerCard<T extends PolicyCard>(card: T): T {
 
 /** The label the projection writes for this site's own archive copies; readers are told what it is, not how it was made. */
 const ARCHIVE_COPY = /^本站取得修订 (\d+)（法定版本标签未核实）$/;
-export const readerVersionLabel = (label: string) => label.replace(ARCHIVE_COPY, "本站存档第 $1 版");
+const readerVersionLabel = (label: string) => label.replace(ARCHIVE_COPY, "本站存档第 $1 版");
 
 /** A detail as readers see it: card fields and evidence titles cleaned, archive labels and gaps in reader words. */
 export function readerPolicy(policy: Policy): Policy {

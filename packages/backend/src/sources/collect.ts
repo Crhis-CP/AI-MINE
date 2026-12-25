@@ -37,7 +37,7 @@ import { beijingDate } from "@amp/contracts/time";
 import { collectPolicyDirectory, DirectoryRoundFailed } from "../acquisition/directory-runtime.ts";
 import { directoryContract } from "./directory-profile.ts";
 
-export interface CollectResult {
+interface CollectResult {
   sourceId: string;
   status: "ok" | "failed" | "skipped" | "deferred";
   retryAt?: string;
@@ -80,7 +80,7 @@ export function noiseFiltered(c: Candidate, source: SourceRow): boolean {
  * entry is observed as its date alone and anchored like any date-only source, never at that midnight's clock.
  * One midnight among real times is left as stated.
  */
-export function readListingDays<C extends Candidate>(candidates: C[], source: Pick<SourceRow, "lane" | "kind" | "config">): C[] {
+function readListingDays<C extends Candidate>(candidates: C[], source: Pick<SourceRow, "lane" | "kind" | "config">): C[] {
   if (source.lane !== "news") return candidates;
   const times = candidates.map((c) => (c.sourceDateObservation ? previewSourceDate(c.sourceDateObservation) : null));
   if (!placeholderClock(times)) return candidates;

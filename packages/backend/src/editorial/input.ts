@@ -5,9 +5,8 @@ import { narrativeText } from "./narrative.ts";
 import type { XPostData } from "../content/bodies.ts";
 import type { TimeAssertion } from "@amp/contracts/time-assertion";
 import { materialSourceTime } from "../content/date-evidence.ts";
-import { modelSourceDateLabel } from "./source-time.ts";
 import { sql, type Db } from "../db.ts";
-import { collapseWhitespace, truncate, withXArticle } from "../lib/text.ts";
+import { withXArticle } from "../lib/text.ts";
 import { produceImage } from "../media/images.ts";
 import type { ContentPart } from "../providers/llm.ts";
 
@@ -119,40 +118,6 @@ export async function loadAnalyzeInput(articleId: string, db: Db = sql): Promise
     },
     translationZh: row.translation_zh,
   };
-}
-
-const KIND_LABEL: Record<string, string> = {
-  rss: "RSS",
-  web_list: "网页",
-  json_list: "网页接口",
-  mp_account: "微信公众号",
-  external: "外部上报",
-};
-
-/** The material as the structure step reads it (source facts, text, link). */
-export function buildMaterial(a: AnalyzeInputArticle): string {
-  const lines: string[] = [];
-  lines.push("<source>");
-  lines.push(`名称：${a.source.name}`);
-  lines.push(`类型：${KIND_LABEL[a.source.kind] ?? a.source.kind}；分级：${a.source.tier}；一手来源：${a.source.firstParty ? "是" : "否"}`);
-  lines.push("</source>");
-  lines.push("<material>");
-  lines.push(`原文时间：${modelSourceDateLabel(a)}`);
-  if (a.author) lines.push(`作者：${a.author}`);
-  if (a.xPost) {
-    lines.push(`作者：${a.xPost.authorName} (@${a.xPost.handle})`);
-    lines.push(`帖子：\n${truncate(a.xPost.text, 60000)}`);
-    if (a.xPost.quoted?.text) lines.push(`引用的帖子（@${a.xPost.quoted.handle}）：\n${truncate(a.xPost.quoted.text, 60000)}`);
-    if (a.translationZh) lines.push(`帖子中文译文：\n${truncate(a.translationZh, 4000)}`);
-  } else {
-    lines.push(`标题：${collapseWhitespace(a.title)}`);
-    const body = a.bodyText ?? a.excerpt ?? "";
-    lines.push(body ? `正文：\n${truncate(body, 7000)}` : "正文：（无）");
-    if (a.translationZh && !a.bodyText) lines.push(`正文中文译文：\n${truncate(a.translationZh, 5000)}`);
-  }
-  lines.push(`原文链接：${a.url}`);
-  lines.push("</material>");
-  return lines.join("\n");
 }
 
 /**

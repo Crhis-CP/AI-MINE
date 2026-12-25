@@ -94,7 +94,7 @@ export function cochilcoPeriod(registry: MetalPriceRegistry, day: string, url: s
 }
 
 /** The daily reports the list page names, by day. Throws when a link is off the source's hosts or a day is listed twice. */
-export function cochilcoListed(source: Pick<MetalPriceRegistry["sources"][number], "hosts">, html: string): Map<string, string> {
+function cochilcoListed(source: Pick<MetalPriceRegistry["sources"][number], "hosts">, html: string): Map<string, string> {
   const $ = load(html);
   const found = new Map<string, string>();
   for (const link of $("a.wpfd-file-link[href]").toArray()) {

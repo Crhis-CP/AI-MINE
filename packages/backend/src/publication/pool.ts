@@ -32,7 +32,7 @@ import { withSearchCapacity, searchTerms } from "./search.ts";
 
 export const POOL_PAGE_SIZE = 20;
 /** A lean read (the home page's country block): the newest few items, without source facets (TASK-0714). */
-export const LEAN_POOL_SIZE = 5;
+const LEAN_POOL_SIZE = 5;
 
 /** Unfiltered-by-search totals only set the page count; they are reused for 30 seconds per filter. */
 const countCache = new Map<string, { at: number; n: number }>();

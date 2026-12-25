@@ -31,12 +31,12 @@ export interface Answered {
   /** Every reading of it: one, or three where the first was wrong. Empty when nobody had to be asked. */
   readings: Reading[];
 }
-export interface Tally {
+interface Tally {
   right: number;
   wrong: string[];
   untold: string[];
 }
-export interface Controls {
+interface Controls {
   /** Questions asked of a page whose answer had been changed, and those the invigilator did not mark wrong. */
   altered: { asked: number; missed: string[] };
   /** Questions asked of another document's page, and those answered right all the same. */
@@ -62,7 +62,7 @@ export interface Sitting {
   verdict: Verdict;
   rounds: Round[];
 }
-export interface SittingOptions {
+interface SittingOptions {
   /** Only these documents: a spot check, or a look at one of them. */
   documents?: readonly string[];
   /** Fewer or more rounds than the paper's line asks for. */

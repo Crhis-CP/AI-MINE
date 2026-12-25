@@ -27,7 +27,7 @@ import { changesView, datesView, documentsView, ruleSetsView, ruleSetView } from
 /** 对读者公开的那份；Owner 点头以前是空的。 */
 const PUBLIC_REGISTER: Register = LAW_REGISTER_PUBLIC ? LAW_REGISTER : { sets: [], documents: [], coverage: [] };
 /** 测试和告警给定“现在”；测试还能给定底账。 */
-export interface LawOptions {
+interface LawOptions {
   now?: Date;
   register?: Register;
 }

@@ -12,7 +12,7 @@ import { applyPublicHeaders, QueryError, sendJsonWithEtag, sendProblem, strictQu
 
 type Handler = (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
 
-export function intParam(value: string | undefined, name: string, min: number, max: number, fallback: number): number {
+function intParam(value: string | undefined, name: string, min: number, max: number, fallback: number): number {
   if (value === undefined) return fallback;
   if (!/^\d+$/.test(value)) throw new QueryError(`${name} must be an integer from ${min} to ${max}.`);
   const n = Number(value);
@@ -20,7 +20,7 @@ export function intParam(value: string | undefined, name: string, min: number, m
   return n;
 }
 
-export function enumParam<T extends string>(value: string | undefined, name: string, allowed: readonly T[], fallback: T): T {
+function enumParam<T extends string>(value: string | undefined, name: string, allowed: readonly T[], fallback: T): T {
   if (value === undefined) return fallback;
   if (!(allowed as readonly string[]).includes(value)) {
     throw new QueryError(allowed.length === 2 ? `${name} must be '${allowed[0]}' or '${allowed[1]}'.` : `${name} must be one of: ${allowed.join(", ")}.`);

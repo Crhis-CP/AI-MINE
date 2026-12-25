@@ -4,7 +4,7 @@ import { prepareNewsFallback } from "../providers/news-fallback.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
 
-export type ReportFallbackEntry = { itemId: string; sourceId: string; title: string; summary: string; category?: string | null };
+type ReportFallbackEntry = { itemId: string; sourceId: string; title: string; summary: string; category?: string | null };
 /** Only the entries actually sent to the model. An old projection must not be relabelled with today's article revision. */
 export async function reportFallbackInput(entries: ReportFallbackEntry[]) {
   const ids = entries.map((e) => e.itemId);

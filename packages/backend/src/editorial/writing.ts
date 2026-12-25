@@ -46,7 +46,7 @@ const capBody = (s: string, budget?: number) => bodyWithin(s, budget);
 
 // ── Text helpers ─────────────────────────────────────────────────────────────────────────────
 
-export function clampText(s: string, maxChars: number): string {
+function clampText(s: string, maxChars: number): string {
   const codepoints = Array.from(s);
   return codepoints.length <= maxChars ? s : codepoints.slice(0, maxChars).join("") + "…";
 }
@@ -58,7 +58,7 @@ export function looksZh(s: string): boolean {
   return true;
 }
 
-export function isShortTweet(text: string): boolean {
+function isShortTweet(text: string): boolean {
   return !!text && text.length < ((text.match(/[一-鿿]/g) ?? []).length > text.length * 0.3 ? 100 : 500);
 }
 
@@ -160,7 +160,7 @@ export const understandUser = (a: AnalyzeInputArticle) =>
 const lexiconName = (id: string) => IDENTITY_LEXICON.find((e) => e.id === id)?.name ?? null;
 
 /** Known companies the texts name, by the pack's identity lexicon (each text on its own). */
-export function matchEntityIds(texts: Array<string | null | undefined>): string[] {
+function matchEntityIds(texts: Array<string | null | undefined>): string[] {
   const list = texts.filter((t): t is string => typeof t === "string" && t.trim().length > 0);
   return IDENTITY_LEXICON.filter((e) => e.patterns.some((p) => list.some((t) => p.test(t)))).map((e) => e.id);
 }
@@ -181,7 +181,7 @@ function publisherEntityId(url?: string): string | null {
   return PUBLISHER_DOMAINS.find((e) => e.domains.some((d) => host === d || host.endsWith(`.${d}`)))?.entityId ?? null;
 }
 
-export interface TranslateInput {
+interface TranslateInput {
   title: string;
   text: string;
   sourceKind: string;
@@ -221,7 +221,7 @@ function identityContext(input: TranslateInput) {
   return { allowed: [...allowed].sort(), publisher, owner };
 }
 
-export function identityPrompt(input: TranslateInput): string {
+function identityPrompt(input: TranslateInput): string {
   const ctx = identityContext(input);
   const facts: string[] = [];
   if (ctx.publisher) facts.push(`文档发布域主体=${lexiconName(ctx.publisher) ?? ctx.publisher}`);
@@ -307,7 +307,7 @@ export const buildLongTweetPrompt = (input: TranslateInput) => postPrompt(input,
 const ECHO_LINE = /^(来源[:：]|【已核验身份上下文】|这些事实只用于防止|原始标题[:：]|【时间锚点】)/;
 
 /** The answer without prompt lines repeated at its end. */
-export function stripEcho(text: string): string {
+function stripEcho(text: string): string {
   const lines = text.split("\n");
   while (lines.length && (lines[lines.length - 1]!.trim() === "" || ECHO_LINE.test(lines[lines.length - 1]!.trim()))) lines.pop();
   return lines.join("\n").trim();

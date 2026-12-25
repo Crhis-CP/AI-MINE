@@ -17,7 +17,7 @@ export const SESSION_DAYS = 30;
 /** One that nobody used for this long is over before that. */
 const IDLE_DAYS = 7;
 /** Register this callback in the Feishu open platform when Feishu sign-in is used. */
-export const CALLBACK_URL = `${config.siteUrl}/api/auth/callback`;
+const CALLBACK_URL = `${config.siteUrl}/api/auth/callback`;
 
 /** Feishu sign-in is offered only when its app is configured. */
 export function feishuLoginConfigured(): boolean {

@@ -13,7 +13,7 @@ export interface Register {
 export const LAW_REGISTER: Register = { sets: LAW_SETS, documents: LAW_DOCUMENTS, coverage: LAW_COVERAGE };
 
 /** “原来”从哪来：前一份文件写的、单独找到的旧条文，或者没有。 */
-export interface Before {
+interface Before {
   state: "earlier" | "none" | "same" | "unknown";
   text: string | null;
   step: Step | null;
@@ -53,7 +53,7 @@ export interface RegisterIndex {
   changed: ReadonlySet<string>;
 }
 
-export const startOf = (document: LawDocument) => document.dates.effective ?? document.dates.published;
+const startOf = (document: LawDocument) => document.dates.effective ?? document.dates.published;
 
 const indexes = new WeakMap<Register, RegisterIndex>();
 export function indexRegister(register: Register): RegisterIndex {

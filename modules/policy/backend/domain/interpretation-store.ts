@@ -4,7 +4,7 @@ import { settlePolicyResponse } from "@amp/backend/providers/receipts";
 import { withCurrentPolicyRun, type FulltextRun } from "./fulltext-store.ts";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 
-export type InterpretationRun = { id: string; fulltext: FulltextRun; recipeVersion: string };
+type InterpretationRun = { id: string; fulltext: FulltextRun; recipeVersion: string };
 export type StageCheckpoint = {
   stage_id: string;
   input_hash: string;

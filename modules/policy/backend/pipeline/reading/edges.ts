@@ -5,7 +5,7 @@
  * "Zona 2", or "Canon    2027", "Canon    2028", is what the document says and is kept; it is named here because it may
  * as well be a running head, and must not stand in the middle of a sentence that goes on over the page.
  */
-export type EdgeLine = {
+type EdgeLine = {
   page: number;
   text: string;
   /** Distance from the top of the page; lines that repeat stand at the same height. Absent where nobody knows it. */
@@ -13,7 +13,7 @@ export type EdgeLine = {
   /** Where in the text a wide gap stands, as between a running head and the number of the page. */
   gaps?: readonly { at: number }[];
 };
-export type Edges<T> = {
+type Edges<T> = {
   gone: Set<T>;
   /** Of each running head the one that stays. */
   heads: Set<T>;

@@ -14,8 +14,8 @@ import { type AnyNode, type Element, isTag, isText, type Text } from "domhandler
 import { fileAddress } from "../../core/annex-links.ts";
 import { policySemanticHtml } from "../../core/semantic-html.ts";
 
-export type PageBlock = { html: string; text: string; element: Element };
-export type PageReading = {
+type PageBlock = { html: string; text: string; element: Element };
+type PageReading = {
   blocks: PageBlock[];
   /** Addresses of the pictures that may carry words, in the order of the page. */
   pictures: string[];

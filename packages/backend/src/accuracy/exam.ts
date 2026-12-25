@@ -35,7 +35,7 @@ export function latestAnswers<T extends { judge: string }>(rows: readonly T[], u
   return out;
 }
 
-export type Settled = { kind: "decided"; judges: readonly [boolean, boolean] } | { kind: "single"; judge: string; answer: boolean } | { kind: "open" };
+type Settled = { kind: "decided"; judges: readonly [boolean, boolean] } | { kind: "single"; judge: string; answer: boolean } | { kind: "open" };
 
 /**
  * What the answers to one yes/no case amount to. Decided: the Owner answered, or at least two judges did (agreeing
@@ -66,7 +66,7 @@ export interface YesNoAnswer {
   answer: boolean;
 }
 
-export type YesNoMeasure = ReturnType<typeof measure>;
+type YesNoMeasure = ReturnType<typeof measure>;
 
 export interface YesNoReading {
   cases: number;
@@ -240,7 +240,7 @@ export function readPartition(
 }
 
 /** What the answers to one question with a standard answer amount to. */
-export type SettledFact = { kind: "decided"; answer: string } | { kind: "either" } | { kind: "single"; judge: string; answer: string } | { kind: "open" };
+type SettledFact = { kind: "decided"; answer: string } | { kind: "either" } | { kind: "single"; judge: string; answer: string } | { kind: "open" };
 
 /**
  * The Owner's answer stands alone; two judges decide by agreeing. Two who differ leave the question "either": there is

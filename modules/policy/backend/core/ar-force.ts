@@ -28,14 +28,14 @@ import { ALL_OF, COUNT, type Counted, countOf, ITSELF, original, readingOf, type
 import { type Clause, clip, type ReadDate, spoken } from "./lifecycle.ts";
 import { addDays, addMonths, writtenDates } from "./written-dates.ts";
 
-export type Days = Record<"publication" | "signature" | "promulgation" | "sanction", ReadDate | null>;
+type Days = Record<"publication" | "signature" | "promulgation" | "sanction", ReadDate | null>;
 /** A day, with how it was worked out; or the words in Chinese, with a day by which it has begun whatever the holidays. */
-export type Beginning = { date: string | null; how: string | null; zh: string | null; by: string | null };
+type Beginning = { date: string | null; how: string | null; zh: string | null; by: string | null };
 /** `before`: where the words are “the day following” one, that one. */
 type Time = { time: Beginning; before: string | null; rest: string };
 /** `since`: from when on it is counted, where the clause says so. */
 type Span = { n: number; unit: "天" | "个工作日" | "个月" | "年"; since: Beginning | null };
-export type Force = {
+type Force = {
   begins: (Clause & Beginning) | null;
   lasts: (Clause & Span) | null;
   until: (Clause & { date: string }) | null;

@@ -86,7 +86,7 @@ export function useBoard(on: boolean) {
     retry: reading.retry,
   };
 }
-export type BoardState = ReturnType<typeof useBoard>;
+type BoardState = ReturnType<typeof useBoard>;
 
 /** The page's headline: what has happened since the reader was last here. */
 export function BoardHeadline({ board, locale }: { board: BoardState; locale: Locale }) {

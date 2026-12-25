@@ -30,9 +30,9 @@ const ANCHORS_PER_RUN = 3;
  * from the inputs, no attempt identity, unparsable) or the provider refused it (content filter), replayed from its receipt
  * on every retry; superseded, the group or its anchor moved between planning and writing.
  */
-export type ReportGroupOutcome = "not_public" | "unusable_answer" | "superseded";
+type ReportGroupOutcome = "not_public" | "unusable_answer" | "superseded";
 /** Reader-state outcomes can clear without the compared inputs changing (a permission projection repaired): looked at again after this. */
-export const REPORT_GROUP_RECHECK_HOURS = 24;
+const REPORT_GROUP_RECHECK_HOURS = 24;
 const RECHECKED: readonly (ReportGroupOutcome | null)[] = ["not_public", "superseded"];
 
 interface Checkpoint {

@@ -93,7 +93,7 @@ function links(field: DirectoryField | undefined, context: Context, base: string
     return httpUrl(item, base);
   });
 }
-export function directoryRequest(source: SourceRow, profile: DirectoryProfile, page: number) {
+function directoryRequest(source: SourceRow, profile: DirectoryProfile, page: number) {
   const url = new URL(String(source.config.url)),
     body = structuredClone(source.config.bodyJson ?? {});
   if (profile.request.location === "query") url.searchParams.set(profile.request.parameter, String(page));

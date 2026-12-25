@@ -18,7 +18,7 @@ import type { FallbackPermitPort } from "./model-fallback-permit.ts";
 const own = !!credential("models", "EMBEDDING_API_KEY");
 export const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || (own ? "text-embedding-3-small" : "text-embedding-v4");
 /** Requested dimensions, when the provider takes the parameter (0 leaves it to the model). */
-export const EMBEDDING_DIMS = Number(process.env.EMBEDDING_DIMS ?? (own ? 0 : 1024));
+const EMBEDDING_DIMS = Number(process.env.EMBEDDING_DIMS ?? (own ? 0 : 1024));
 const SERVICE = own ? "embedding" : "dashscope";
 
 // Recall reads fresh fact/story titles on every call, so the full text hash also invalidates this
@@ -178,16 +178,4 @@ export async function ensureEmbeddings(kind: "fact" | "article" | "story", items
     for (const [index, item] of batch.entries()) out.set(item.id, vectors[index]!);
   }
   return out;
-}
-
-export function cosine(a: number[], b: number[]): number {
-  let dot = 0,
-    na = 0,
-    nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i]! * b[i]!;
-    na += a[i]! * a[i]!;
-    nb += b[i]! * b[i]!;
-  }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }

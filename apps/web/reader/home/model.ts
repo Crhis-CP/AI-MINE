@@ -47,8 +47,7 @@ export const withEvents = (known: EventLines, more: EventLines): EventLines => (
 });
 
 /** The event a report belongs to, by the id it was listed under; null for one that stands alone. */
-export const eventOf = (card: Pick<Card, "story_progress" | "fact_group">): string | null =>
-  card.story_progress?.story.id ?? card.fact_group?.story?.id ?? null;
+const eventOf = (card: Pick<Card, "story_progress" | "fact_group">): string | null => card.story_progress?.story.id ?? card.fact_group?.story?.id ?? null;
 /** What that event is called, as the report's card has it. */
 export const eventName = (card: Pick<Card, "story_progress" | "fact_group">): string | null =>
   card.story_progress?.story.title ?? card.fact_group?.story?.title ?? null;
@@ -90,7 +89,7 @@ export function rowsOf(cards: readonly Card[], { moved }: Pick<EventLines, "move
   });
 }
 
-export interface Day {
+interface Day {
   day: string;
   rows: Row[];
 }
@@ -108,7 +107,7 @@ export function daysOf(rows: readonly Row[]): Day[] {
 }
 
 /** A row and its place in its day, which it keeps while others are left out. */
-export interface Placed {
+interface Placed {
   row: Row;
   place: number;
 }
@@ -216,7 +215,7 @@ interface StepTaken {
   at: string;
 }
 /** Where a report stands on the way its event has come, as its card tells it. */
-export interface Progress {
+interface Progress {
   /** Which step the report belongs to; null when the card does not say. */
   step: number | null;
   steps: number;

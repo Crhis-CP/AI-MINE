@@ -1,4 +1,4 @@
-export type PolicyLanguageChoice = { sourceLanguage: string; preferredSourceLanguage: string | null };
+type PolicyLanguageChoice = { sourceLanguage: string; preferredSourceLanguage: string | null };
 /** An existing configured preference is honoured among eligible languages; every tie uses language code, never completion time. */
 export function policyLanguageOrder(rows: readonly PolicyLanguageChoice[]) {
   const key = (language: string) => language.trim().toLowerCase();

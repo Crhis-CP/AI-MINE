@@ -13,7 +13,7 @@ const MAX_AGE_MS = 12 * 3600_000;
 
 const LEASE_MS = 10 * 60_000;
 
-export type PushOutcome =
+type PushOutcome =
   | { status: "pushed" | "skipped"; reason?: string; targets?: Array<{ target: string; status: string }> }
   | { status: "retry"; after: Date; reason: string };
 

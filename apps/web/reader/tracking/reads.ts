@@ -7,7 +7,7 @@ import { noteVisit, type TrackedRef } from "../lib/tracking.ts";
 import { noteReading, readTracked, type TrackedThing } from "../lib/tracking-check.ts";
 import { takeIn, useFresh } from "../saved/fresh.ts";
 
-export interface TrackedReading {
+interface TrackedReading {
   /** Each by the id it was saved under. */
   found: ReadonlyMap<string, TrackedThing>;
   gone: ReadonlySet<string>;

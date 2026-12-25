@@ -12,7 +12,7 @@ export class UnusableReply extends Error {}
 export type Theme = z.infer<typeof PolicyImpact>["theme"];
 export type Modality = NonNullable<z.infer<typeof PolicyImpact>["modality"]>;
 export type Change = z.infer<typeof PolicyRule>["change"];
-export const THEMES: readonly Theme[] = [
+const THEMES: readonly Theme[] = [
   "investment_company",
   "mineral_rights",
   "land_construction",
@@ -39,7 +39,7 @@ export type SaidRule = {
   quotes: Cited[];
   before_quotes: Cited[];
 };
-export type SaidDuty = {
+type SaidDuty = {
   theme: Theme | null;
   who: string | null;
   modality: Modality | null;
@@ -50,10 +50,10 @@ export type SaidDuty = {
   exceptions: string | null;
   quotes: Cited[];
 };
-export type SaidDate = { kind: DateKind; date: string | null; what: string | null; who: string | null; condition: string | null; quotes: Cited[] };
-export type SaidPoint = { text: string | null; quotes: Cited[] };
-export type SaidRelation = { relation: Relation; citation: string | null; title_zh: string | null; clause: string | null; quotes: Cited[] };
-export type SaidProject = {
+type SaidDate = { kind: DateKind; date: string | null; what: string | null; who: string | null; condition: string | null; quotes: Cited[] };
+type SaidPoint = { text: string | null; quotes: Cited[] };
+type SaidRelation = { relation: Relation; citation: string | null; title_zh: string | null; clause: string | null; quotes: Cited[] };
+type SaidProject = {
   name: string | null;
   company: string | null;
   minerals: string[];

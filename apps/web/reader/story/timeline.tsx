@@ -22,7 +22,7 @@ import { Byline, Calm, useMarks } from "./parts.tsx";
 import { SECTION } from "./sections.ts";
 import { useStoryView } from "./view.tsx";
 
-export type Filter = "all" | "official" | "featured";
+type Filter = "all" | "official" | "featured";
 type View = "steps" | "reports";
 
 /**
@@ -64,7 +64,7 @@ export function useTimelineState() {
     },
   };
 }
-export type TimelineState = ReturnType<typeof useTimelineState>;
+type TimelineState = ReturnType<typeof useTimelineState>;
 
 const STEPS_SHOWN = 6;
 const STEPS_MORE = 30;

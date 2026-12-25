@@ -4,7 +4,7 @@ import { MODULE_SCHEMAS } from "../migrations/inventory.ts";
 import manifest from "../../database/roles/table-grants.json" with { type: "json" };
 
 const DATABASE_ROLES = manifest.roles as DatabaseRole[];
-export interface RoleState {
+interface RoleState {
   name: string;
   login: boolean;
   superuser: boolean;
@@ -34,7 +34,7 @@ export interface Catalog {
 export class GrantPlanError extends Error {}
 export const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
 /** Schema identity comes from the approved module map, without discovering files or opening a database. */
-export const SCHEMA_MODULES: Readonly<Record<string, string>> = Object.freeze(
+const SCHEMA_MODULES: Readonly<Record<string, string>> = Object.freeze(
   Object.fromEntries(Object.entries(MODULE_SCHEMAS).flatMap(([module, schemas]) => schemas.map((schema) => [schema, module]))),
 );
 
@@ -56,7 +56,7 @@ export function quoteRelation(value: string): string {
 const APP_ROLES = ["private_ops", "worker", "auth", "feedback_write"] as const;
 const PRIVILEGES = ["SELECT", "INSERT", "UPDATE", "DELETE"] as const;
 const QUOTA_UPDATE = "UPDATE (used)" as const;
-export interface TableGrant {
+interface TableGrant {
   module: string;
   access: string;
   publicColumns: string[];

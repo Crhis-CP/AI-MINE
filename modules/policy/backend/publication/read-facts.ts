@@ -143,14 +143,14 @@ export function knownFacts(facts: ReadFacts | null): string[] {
 /** Whose time it is: “El régimen establecido en la presente tendrá una vigencia de DOS (2) años, prorrogable”; “Con vigencia … fíjense los porcentajes” is another's. */
 const OF_THE_DOCUMENT = /^(?:la|el|lo|est[ea])\s[^,;]{0,80}\b(?:presente|r[ée]gimen)\b/iu;
 /** The words of the text that tell when the document itself begins and ends to apply: they say nothing of anybody else. */
-export function forceClauses(facts: ReadFacts | null): string[] {
+function forceClauses(facts: ReadFacts | null): string[] {
   const { vigencia = null, begins = null, validity = null } = facts?.lifecycle ?? {},
     its = [begins, validity].filter((clause) => clause && (clause.zh || OF_THE_DOCUMENT.test(clause.raw)));
   return [...new Set([vigencia?.basis === "legal_default" ? null : vigencia, ...its].flatMap((clause) => clause?.raw ?? []))];
 }
 
 /** Whether the document changes others, so that what it lays down may have read otherwise before. */
-export const amendsOthers = (facts: ReadFacts | null, title: string): boolean =>
+const amendsOthers = (facts: ReadFacts | null, title: string): boolean =>
   !!facts?.lifecycle.targets.some(({ relation }) => relation === "updates") || /修改|修正|modif[ií]c|sustit[uú]y/iu.test(title);
 
 type ReadTarget = Pick<CitedTarget, "relation" | "citation" | "clauses">;
@@ -163,7 +163,7 @@ function targetsOf(gate: InstrumentGateResult, facts: ReadFacts | null, original
   return read;
 }
 /** All that an interpretation may say is done to other documents. */
-export const readTargets = (...read: Parameters<typeof targetsOf>): ReadTarget[] =>
+const readTargets = (...read: Parameters<typeof targetsOf>): ReadTarget[] =>
   targetsOf(...read).map(({ relation, citation, clauses }) => ({ relation, citation, clauses }));
 
 /** What the model is told of a document, on the site and in the exam: what its page prints, and what the program has read in its text. */
@@ -184,7 +184,7 @@ export const modelIsTold = (
 
 type About = "effective" | "validity" | "comment" | "updates" | "repeals";
 /** Words of the text that a fact on the page rests on. */
-export type ReadQuote = { about: About; citation: string | null; clause: string | null; quote: string; locator: string; place: string | null };
+type ReadQuote = { about: About; citation: string | null; clause: string | null; quote: string; locator: string; place: string | null };
 /** The clauses the dates come from, then the documents the text changes; the same words are quoted once. */
 export function readQuotes(gate: InstrumentGateResult, facts: ReadFacts | null, originalTitle: string): ReadQuote[] {
   const quotes: ReadQuote[] = [];
@@ -219,7 +219,7 @@ export function readQuotes(gate: InstrumentGateResult, facts: ReadFacts | null, 
  */
 export const MOST_QUOTED = 1000;
 export const unlistedNote = (documents: number) => `这份文件改动或废止的文件很多，还有 ${documents} 份没有列在这里，请看官方原文。`;
-export type QuotedFacts = {
+type QuotedFacts = {
   relationships: PolicyRecord["relationships"];
   evidence: PolicyRecord["evidence"];
   /** The evidence a clause is quoted in, by its words. */
@@ -267,7 +267,7 @@ export function quotedFacts(
 }
 
 type Arrangement = Policy["legal_state"]["deadlines"][number];
-export type InstrumentFacts = QuotedFacts & {
+type InstrumentFacts = QuotedFacts & {
   gate: InstrumentGateResult;
   facts: ReadFacts | null;
   /** The projection's own day (YYYY-MM-DD): a stated entry into force on or before it has occurred; nothing later is claimed. */

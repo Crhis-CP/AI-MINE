@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:
 
 const GCM_TAG_BYTES = 16;
 
-export class ModelStorageUnavailable extends Error {
+class ModelStorageUnavailable extends Error {
   readonly statusCode = 503;
   constructor() {
     super("模型密钥保护配置不可用，请由部署管理员配置安全存储");

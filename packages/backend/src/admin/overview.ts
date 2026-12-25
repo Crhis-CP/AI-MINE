@@ -10,7 +10,7 @@ import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { sourceStandings } from "../source-pipeline/run.ts";
 
 /** The worker checks every ten minutes; a last completed check older than this says nothing about now. */
-export const CHECK_STALE_MS = 30 * 60_000;
+const CHECK_STALE_MS = 30 * 60_000;
 /** Days of model spend shown; the balance day ledger keeps 31. */
 const SPEND_DAYS = 14;
 const LEVEL_ORDER = { now: 0, today: 1, digest: 2 } as const;

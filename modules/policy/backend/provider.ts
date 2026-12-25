@@ -18,7 +18,7 @@ export type PolicyPurpose = z.infer<typeof Purpose>;
 /** The longest input, prompt included, that is sent to a model. */
 export const POLICY_INPUT_BYTES = 48_000;
 const Reference = z.strictObject({ id: z.string().min(1), version: z.string().min(1) });
-export type PolicyInputReference = z.infer<typeof Reference>;
+type PolicyInputReference = z.infer<typeof Reference>;
 const Prepared = z.strictObject({
   manifest: SourceInputManifestSchema.refine((m) => m.lane === "policy", "Policy input must belong to policy"),
   usageObject: z.strictObject({ kind: z.literal("policy"), id: z.string().min(1) }).optional(),
@@ -30,7 +30,7 @@ const Prepared = z.strictObject({
   processingAllowed: z.boolean(),
 });
 export type PreparedPolicyInput = z.infer<typeof Prepared>;
-export interface PolicyGatewayPorts {
+interface PolicyGatewayPorts {
   /** Optional transport adapter for isolated provider verification; ordinary workers use the guarded sender. */
   registeredTransport?: RegisteredModelTransport;
   fallbackPolicy?: PolicyFallbackContext;

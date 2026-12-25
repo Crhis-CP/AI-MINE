@@ -9,7 +9,7 @@ import { hold } from "../lib/held.ts";
 import { placeName } from "./model.ts";
 import { type LawWords, lawWords } from "./words.ts";
 
-export interface LawView {
+interface LawView {
   locale: Locale;
   english: boolean;
   words: LawWords;

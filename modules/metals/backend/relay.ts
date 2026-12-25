@@ -5,7 +5,7 @@ import { config } from "@amp/backend/config";
 import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from "@amp/backend/lib/http-fetch";
 
 /** What the Cochilco requests depend on; production reads the worker's configuration, tests pass their own. */
-export interface CochilcoRoute {
+interface CochilcoRoute {
   relayUrl: string | null;
   keyFile: string;
   get: typeof guardedFetch;

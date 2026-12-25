@@ -13,11 +13,11 @@ import { generateReportCorrection } from "./correction-compose.ts";
 import { collectReportChanges, enqueueReportReconciliation } from "./revision-state.ts";
 import { registerReconciliationJobs, reconcileReport } from "./reconcile.ts";
 
-export const REPORT_CORRECTION_QUEUE = "reports.correct";
-export async function ensureReportCorrectionQueue() {
+const REPORT_CORRECTION_QUEUE = "reports.correct";
+async function ensureReportCorrectionQueue() {
   await ensureQueue(REPORT_CORRECTION_QUEUE, { policy: "exclusive", retryLimit: 0, expireInSeconds: 900 });
 }
-export type CorrectionReason = "manual_correction" | "withdrawal" | "restoration";
+type CorrectionReason = "manual_correction" | "withdrawal" | "restoration";
 const publicReason: Record<CorrectionReason, string> = {
   manual_correction: "引用报道已更正，本期内容随之更新。",
   withdrawal: "部分引用已撤回，本期仅保留仍可公开的内容。",

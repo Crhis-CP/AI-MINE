@@ -19,7 +19,7 @@ import { givenToAnother } from "./whose-number.ts";
 
 export type { Target } from "./done-to-others.ts";
 export type Dropped = { item: string; reason: string };
-export type CheckContext = {
+type CheckContext = {
   source: Source;
   book: EvidenceBook;
   /** The title of the original. */

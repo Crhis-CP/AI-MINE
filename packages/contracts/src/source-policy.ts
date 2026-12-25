@@ -14,7 +14,7 @@ export const SOURCE_PURPOSES = [
 ] as const;
 export const SourcePurposeSchema = z.enum(SOURCE_PURPOSES);
 export const PermissionDecisionSchema = z.enum(["allow", "deny", "unknown"]);
-export const PermissionLaneSchema = z.enum(["news", "policy"]);
+const PermissionLaneSchema = z.enum(["news", "policy"]);
 const Id = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const Version = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const Hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -45,12 +45,12 @@ export const PermissionScopeSchema = z.strictObject({
   document_types: unique(Text),
   excluded_content: unique(Text),
 });
-export const SourceResourceSchema = z.strictObject({
+const SourceResourceSchema = z.strictObject({
   url: z.url({ protocol: /^https?$/ }),
   document_type: Text.nullable(),
   attachment: z.boolean(),
 });
-export const PermissionEvidenceSchema = z
+const PermissionEvidenceSchema = z
   .strictObject({
     kind: z.enum([
       "owner_declared",
@@ -187,20 +187,20 @@ export const IssueProcessingPermitInputSchema = z
   })
   .refine((input) => input.binding.kind !== "acquisition" || input.capability === "fetch", "acquisition binding is only for fetch");
 export type PermitIssuanceResult = { ok: true; permit: ProcessingPermit } | { ok: false; reason: z.infer<typeof PermissionFailureCodeSchema> };
-export interface SourcePolicyPort {
+interface SourcePolicyPort {
   evaluate(input: z.infer<typeof EvaluateSourcePolicyInputSchema>): Promise<z.infer<typeof SourcePolicyEvaluationSchema>>;
   issueProcessingPermit(input: z.infer<typeof IssueProcessingPermitInputSchema>): Promise<PermitIssuanceResult>;
 }
 export type SourcePolicyQueryPort = Pick<SourcePolicyPort, "evaluate">;
 
 /** Exact derived-output identity. A current membership list cannot substitute for its stored inputs. */
-export const InputArtifactReferenceSchema = z.strictObject({
+const InputArtifactReferenceSchema = z.strictObject({
   kind: Id,
   id: Text.max(200),
   version: Text.max(200),
   content_hash: Hash,
 });
-export const SourceMaterialReferenceSchema = z.strictObject({
+const SourceMaterialReferenceSchema = z.strictObject({
   source_id: Id,
   material_id: Id,
   revision: Version,
@@ -221,7 +221,7 @@ export const CapabilityInputAuthorizationRequestSchema = z.strictObject({
   ...RegisteredInputContext,
   input_fingerprint: Hash,
 });
-export const CapabilityInputAuthorizationPayloadSchema = z.strictObject({
+const CapabilityInputAuthorizationPayloadSchema = z.strictObject({
   ...RegisteredInputContext,
   __brand: z.literal("CapabilityInputAuthorization"),
   input_fingerprint: Hash,
@@ -283,7 +283,7 @@ export const ProcessingInputManifestSchema = z.discriminatedUnion("kind", [
 ]);
 
 /** Reserved for the explicit account activation. Existing URL schemas and HTTP remain unchanged. */
-export const WechatBizSchema = z
+const WechatBizSchema = z
   .string()
   .min(4)
   .max(160)
@@ -328,13 +328,13 @@ export const WechatAccountPermissionScopeSchema = z.strictObject({
   document_types: unique(Text),
   excluded_content: unique(Text),
 });
-export const WechatAccountResourceSchema = z.strictObject({
+const WechatAccountResourceSchema = z.strictObject({
   kind: z.literal("wechat_account"),
   biz: WechatBizSchema,
   document_type: Text.nullable(),
   attachment: z.literal(false),
 });
-export const WechatContentResourceSchema = z
+const WechatContentResourceSchema = z
   .strictObject({
     kind: z.literal("wechat_content"),
     biz: WechatBizSchema,
