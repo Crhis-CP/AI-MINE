@@ -13,7 +13,6 @@ import { AdminPage, Badge, Button, Card, DataTable, Dot, Empty, Field, Json, Rea
 export async function loader({ request }: Route.LoaderArgs) {
   const data = await loadReconciliation<AdminRuns>(request);
   return {
-    modules: data.modules,
     checkedAt: data.checkedAt,
     processes: data.processes.map(({ role, pid, host, release, startedAt, at, alive }) => ({ role, pid, host, release, startedAt, at, alive })),
     jobs: data.jobs.map(({ job, started_at, finished_at, status, error, failed_24h, runs_24h }) => ({

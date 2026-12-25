@@ -3,7 +3,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { type Answer, keptAnswers } from "@amp/contracts/kept-answers";
 import { etagMatches } from "@amp/backend/http";
-import { serverModules } from "@amp/backend/modules";
 import { publicReadVersion } from "@amp/backend/publication/availability";
 
 const KEPT =
@@ -16,8 +15,6 @@ export function keepPublicAnswers(app: FastifyInstance) {
   app.addHook("onRequest", async (req, reply) => {
     const url = req.raw.url ?? "";
     if (req.method !== "GET" || !KEPT.test(url.split("?")[0]!)) return;
-    // A module that adds a note or an address of its own to an answer may do it for one reader and not for another.
-    if (serverModules().some((module) => module.notices || module.storyOrigin)) return;
     const seen = req.headers["if-none-match"];
     const asked = await ask(url);
     if ("keep" in asked) {

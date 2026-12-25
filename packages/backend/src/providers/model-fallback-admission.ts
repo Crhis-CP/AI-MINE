@@ -47,11 +47,11 @@ export async function backupAdmission(
 ): Promise<BackupAdmission | null> {
   const id = registeredModelId(key),
     cap = capabilities()[capability];
-  if (!id || !cap?.lane || key === primaryKey) return null;
+  if (!id || !cap || key === primaryKey) return null;
   const row = await connectionRow(id, db),
     cfg = modelConfigurationHash(row.config);
   if (!(await differentModelServices(primaryKey, row.config, db))) return null;
-  if (!row.enabled || row.passed_revision !== row.revision || ("vision" in cap && cap.vision && !row.config.vision)) return null;
+  if (!row.enabled || row.passed_revision !== row.revision) return null;
   const [probe] = await db<
     { receiptId: number; attemptId: string; reported: string; fingerprint: string | null }[]
   >`SELECT r.id AS "receiptId",a.id::text AS "attemptId",a.response->>'model' AS reported,a.response->>'system_fingerprint' AS fingerprint

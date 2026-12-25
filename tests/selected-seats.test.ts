@@ -15,7 +15,6 @@ import { buildApp } from "./site-app.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { confirmGroupingFixture } from "./grouping-fixture.ts";
 import { scopeVersion, scopeOutput, scopeReceipt } from "./scope-fixture.ts";
-import { installModules, serverModules } from "@amp/backend/modules";
 
 const app = await buildApp();
 after(async () => {
@@ -53,35 +52,14 @@ async function seats(ids: string[]) {
   return (await sql<{ article_id: string }[]>`SELECT article_id FROM publications WHERE article_id=ANY(${ids}) AND seat`).map((r) => r.article_id).sort();
 }
 
-test("a better representative replaces the prior selected seat across API, RSS, ledger and website", async (t) => {
+test("a better representative replaces the prior selected seat across API, RSS, ledger and website", async () => {
   const f = await fact(),
     media = await material("T2", f),
     official = await material("T1", f);
   await publishArticle(media);
   const snapshot = (await app.inject("/api/v1/selected/snapshot")).json();
   assert.ok(snapshot.items.some((item: { id: string }) => item.id === media));
-  const prior = serverModules(),
-    changed: string[] = [];
-  t.after(() => installModules(prior));
-  installModules([
-    ...prior,
-    {
-      name: "fixture-seat-events",
-      on: {
-        articleChanged: async (change, tx) => {
-          changed.push(change.id);
-          if (change.reason === "selected representative changed")
-            assert.equal(
-              (await tx`SELECT in_set FROM selected_state WHERE article_id=${change.id}`)[0]?.in_set,
-              !change.reduced,
-              "the hook sees the settled ledger",
-            );
-        },
-      },
-    },
-  ]);
   await publishArticle(official);
-  assert.equal(changed.filter((id) => id === media).length, 1, "the displaced representative also announces its change once");
   assert.deepEqual(await seats([media, official]), [official]);
   assert.equal((await pushSelected(media)).status, "skipped", "a non-representative cannot send a second selected push");
   const items = (await app.inject("/api/v1/items?mode=selected&limit=100")).json().items as { id: string }[];
@@ -162,6 +140,20 @@ test("different developments retain separate selected cards while duplicate repo
     b: queryBinding({ scope: "selected", c: "all", k: null, t: null, p: null }),
   });
   await assert.rejects(() => loadTimeline({ ...query, cursor: oldCursor }), InvalidCursorError);
+});
+
+test("a fact found holding two seats goes back to one, and its members share the earliest day", async () => {
+  const f = await fact(),
+    kept = await material("T1", f),
+    joined = await material("T2", f);
+  for (const id of [kept, joined]) await publishArticle(id);
+  const early = new Date(Date.now() - 3 * 3600000);
+  await sql`UPDATE publications SET timeline_at=${early},sort_at=${early},seat=true WHERE article_id=${joined}`;
+  assert.deepEqual(await seats([kept, joined]), [kept, joined].sort());
+  await publishArticle(kept);
+  assert.deepEqual(await seats([kept, joined]), [kept]);
+  const days = await sql`SELECT sort_at FROM publications WHERE article_id=ANY(${[kept, joined]})`;
+  assert.deepEqual(new Set(days.map((row) => row.sort_at.toISOString())), new Set([early.toISOString()]));
 });
 
 test("legacy nominations stay readable without a selected badge until the confirmed projection is rebuilt", async () => {

@@ -1,4 +1,3 @@
-import { buildModelCatalog } from "../model-catalog.ts";
 import { DEFAULTS } from "@amp/site/models";
 import { environmentValue } from "../config.ts";
 // Model per capability: the code default (`default`, the deployment's own model), an environment
@@ -6,10 +5,14 @@ import { environmentValue } from "../config.ts";
 // without a cross-process cache; a changed model does not re-judge historical results.
 import { sql, type Db } from "../db.ts";
 import { MODELS, modelSpecFor } from "../providers/llm.ts";
-import { serverModules, type ModelStep } from "../modules.ts";
+import type { JobLane } from "@amp/contracts/jobs";
 
-export interface Capability extends ModelStep {
+export interface Capability {
+  label: string;
+  env: string;
   default: string;
+  purposes: string[];
+  lane: JobLane;
 }
 
 export const CAPABILITIES = {
@@ -84,13 +87,15 @@ export const CAPABILITIES = {
     purposes: ["policy_triage"],
   },
   policy_verify: { label: "法规全篇语义核验", env: "POLICY_VERIFY_MODEL", default: DEFAULTS.policy_verify ?? "default", purposes: ["policy_verify"] },
-} satisfies Record<string, Capability>;
+} satisfies Record<string, Omit<Capability, "lane">>;
 
 export type CapabilityKey = string;
 
-/** The currently declared steps; consumers use this entry point instead of capturing a static map. */
+/** Every step with its lane, by name: a name that is not a step (`constructor` too) finds nothing. */
 export function capabilities(): Record<string, Capability> {
-  return buildModelCatalog(CAPABILITIES, serverModules(), DEFAULTS).steps;
+  const steps: Record<string, Capability> = Object.create(null);
+  for (const [key, step] of Object.entries(CAPABILITIES)) steps[key] = { ...step, lane: key.startsWith("policy_") ? "policy" : "news" };
+  return steps;
 }
 
 async function overrides(db: Db = sql): Promise<Record<string, string>> {
@@ -108,13 +113,10 @@ export function invalidateModelCache() {
 
 /** The model a capability uses now: admin switch, else environment, else the code default. */
 export async function modelFor(capability: CapabilityKey): Promise<string> {
-  const available = capabilities();
-  if (!Object.hasOwn(available, capability)) throw new Error("Unknown model capability");
-  const c = available[capability]!;
-  if (!c.lane) throw new Error("Model capability requires an explicit lane");
+  const c = capabilities()[capability];
+  if (!c) throw new Error("Unknown model capability");
   const chosen = (await overrides())[capability] ?? process.env[c.env] ?? c.default;
   const spec = await modelSpecFor(chosen);
-  if (c.vision && !spec?.vision) throw new Error("Model capability requires a vision-capable model");
   if (c.lane === "policy" && !spec) throw new Error(`Unknown configured policy model ${chosen}`);
   return spec ? chosen : c.default;
 }

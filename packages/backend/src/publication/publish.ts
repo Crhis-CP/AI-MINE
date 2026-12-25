@@ -8,7 +8,6 @@ import { englishCopyEnabled } from "../config.ts";
 import { deferHistoricalSelection } from "../events/group.ts";
 import { recomputeSelection } from "./selection-recompute.ts";
 import { audit } from "../admin/auth.ts";
-import { emit } from "../modules.ts";
 import { pendingSourceTimeProjectionIds } from "./items.ts";
 import { materialSourceTime } from "../content/date-evidence.ts";
 import { sourceDateConfiguration, readCurrentPublicPolicy, evaluateSourcePolicy } from "../admin/sources.ts";
@@ -50,18 +49,7 @@ import { englishCopyJobOptions, liveTranslationWindow, translationJobOptions } f
 import { itemUrl } from "./links.ts";
 import { QUEUES, shutdownSignal } from "../jobs/queue.ts";
 import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
-import {
-  bodyModeOf,
-  displayTags,
-  isIndexable,
-  isPoolEligible,
-  isSelectable,
-  independentSelectedSources,
-  isIndependentSelectedSource,
-  mayRedistribute,
-  type SourceFacts,
-} from "./rules.ts";
-import { foldableSelectionCondition } from "./scope.ts";
+import { bodyModeOf, displayTags, isIndexable, isPoolEligible, isSelectable, mayRedistribute, type SourceFacts } from "./rules.ts";
 import { projectNewsGeography } from "./news-geography.ts";
 import { projectNewsLinks } from "./news-link-index.ts";
 import { withXArticle } from "../editorial/input.ts";
@@ -718,13 +706,11 @@ export async function publishArticleTx(
     [title, originalTitle, displaySummary, source.name, ...displayTags(tags), ...subjects].filter(Boolean).join(" "),
   ).toLowerCase();
 
-  // Independent selected articles retain their arrival and never date the ordinary reading group.
   let sortAt: Date = article.timeline_at;
-  if (selected && membership?.fact_id && !isIndependentSelectedSource(source.id)) {
+  if (selected && membership?.fact_id) {
     const [anchor] = await tx<{ t: Date | null }[]>`
       SELECT min(p.timeline_at) AS t FROM publications p
-      WHERE p.fact_id = ${membership.fact_id} AND p.eligible AND p.visibility = 'public' AND p.article_id <> ${articleId}
-        AND ${foldableSelectionCondition()}`;
+      WHERE p.fact_id = ${membership.fact_id} AND p.eligible AND p.visibility = 'public' AND p.article_id <> ${articleId}`;
     if (anchor?.t && anchor.t < sortAt) sortAt = anchor.t;
   }
 
@@ -880,12 +866,6 @@ export async function publishArticleTx(
 
   const seatChanges = await settleSelectedSeats(tx, articleId, previous?.fact_id ?? null, now);
   const ledger = seatChanges.ledger;
-  if (previous && (changed || seatChanges.changed || geographyChanged))
-    await emit(
-      "articleChanged",
-      { id: articleId, kind: "content", reduced, reason: "republication", previousStoryIds: previous.story_id === null ? [] : [previous.story_id] },
-      tx,
-    );
   return { articleId, changed: changed || seatChanges.changed || geographyChanged, selected, visibility, ledger, reduced };
 }
 
@@ -950,7 +930,7 @@ async function syncSelectedLedger(tx: Tx, row: SeatRow, sourceName: string, now:
   return null;
 }
 
-/** One ordinary seat per fact, plus each independent selected article; ledger changes commit together. */
+/** One seat per fact; ledger changes commit together. */
 async function settleSelectedSeats(tx: Tx, articleId: string, previousFact: number | null, now: Date) {
   const [self] = await tx<{ fact_id: number | null }[]>`SELECT fact_id FROM publications WHERE article_id=${articleId}`;
   const facts = [...new Set([previousFact, self?.fact_id].filter((id): id is number => id !== null && id !== undefined))];
@@ -962,9 +942,6 @@ async function settleSelectedSeats(tx: Tx, articleId: string, previousFact: numb
   const sources = new Map((await representativeSourceIdentities([...new Set(rows.map((r) => r.source_id))], tx)).map((s) => [s.id, s.name]));
   const chosen = new Set<string>();
   const groups = new Map<string, SeatRow[]>();
-  const independent = new Set(independentSelectedSources());
-  const independentRow = (row: SeatRow) => row.selected && row.selection_candidate && independent.has(row.source_id);
-  const anchorFacts = new Set(rows.filter((r) => r.fact_id !== null && independent.has(r.source_id)).map((r) => r.fact_id!));
   const priorSeats = new Map<number, number>();
   for (const row of rows)
     if (
@@ -977,30 +954,28 @@ async function settleSelectedSeats(tx: Tx, articleId: string, previousFact: numb
       (row.article_id !== articleId || previousFact === row.fact_id)
     )
       priorSeats.set(row.fact_id, (priorSeats.get(row.fact_id) ?? 0) + 1);
-  // Multiple existing seats also identify a fact whose independent policy was removed.
-  for (const [fact, count] of priorSeats) if (count > 1) anchorFacts.add(fact);
+  // A fact found holding several seats has its members' reading-group time worked out again.
+  const anchorFacts = new Set([...priorSeats].filter(([, count]) => count > 1).map(([fact]) => fact));
   const anchors = new Map<number, number>();
   for (const row of rows)
-    if (row.fact_id !== null && row.eligible && row.visibility === "public" && !independentRow(row))
+    if (row.fact_id !== null && row.eligible && row.visibility === "public")
       anchors.set(row.fact_id, Math.min(anchors.get(row.fact_id) ?? Infinity, row.timeline_at.getTime()));
   for (const row of rows)
     if (row.selected && row.eligible && row.visibility === "public") {
-      const key = row.fact_id === null || independentRow(row) ? `article:${row.article_id}` : `fact:${row.fact_id}`;
+      const key = row.fact_id === null ? `article:${row.article_id}` : `fact:${row.fact_id}`;
       groups.set(key, [...(groups.get(key) ?? []), row]);
     }
   for (const members of groups.values()) chosen.add(pickRepresentative(members).article_id);
   let changed = false,
     ledger: "upsert" | "remove" | null = null;
-  const replaced: Array<{ row: SeatRow; reason: string }> = [];
   // Remove old seats first; all changes become visible at this transaction's commit.
   rows.sort((a, b) => Number(chosen.has(a.article_id)) - Number(chosen.has(b.article_id)) || a.article_id.localeCompare(b.article_id));
   for (const row of rows) {
     const seat = chosen.has(row.article_id);
     const seatChanged = seat !== row.seat;
-    // Reprojecting one source also repairs the ordinary members' previously shared anchor.
     const sortAt = new Date(
       row.fact_id !== null && anchorFacts.has(row.fact_id)
-        ? row.selected && !independentRow(row)
+        ? row.selected
           ? Math.min(row.timeline_at.getTime(), anchors.get(row.fact_id) ?? Infinity)
           : row.timeline_at.getTime()
         : row.sort_at.getTime(),
@@ -1017,12 +992,10 @@ async function settleSelectedSeats(tx: Tx, articleId: string, previousFact: numb
         );
       row.seat = seat;
       row.sort_at = sortAt;
-      if (row.article_id !== articleId) replaced.push({ row, reason: seatChanged ? "selected representative changed" : "selected reading-group time changed" });
     }
     const result = await syncSelectedLedger(tx, row, sources.get(row.source_id) ?? "", now);
     if (row.article_id === articleId) ledger = result;
   }
-  for (const { row, reason } of replaced) await emit("articleChanged", { id: row.article_id, kind: "content", reduced: !row.seat, reason }, tx);
   return { changed, ledger };
 }
 
@@ -1187,7 +1160,6 @@ export async function repairPublicationTimes(limit = 100) {
         await tx`UPDATE publications SET source_time=${projection.time ? tx.json(projection.time) : null},source_time_material_revision=${material.revision},source_date_version=${Number(material.source_date_version)},source_date_config_hash=${projection.configHash},revision=revision+1,updated_at=now() WHERE article_id=${id}`;
         const [source] = await representativeSourceIdentities([material.source_id], tx);
         await syncSelectedLedger(tx, { ...previous, source_time: projection.time }, source?.name ?? "", now);
-        await emit("articleChanged", { id, kind: "content", reason: "source date correction" }, tx);
         return true;
       });
       untimed.done(id);

@@ -32,7 +32,7 @@ const row = (slug: string, name: string, group: Group, recent: number, extra: Pa
     basis: "all",
     ...extra,
   });
-const mark = (monogram: string, src: string | null = null) => ({ brand: { src, monogram, raster: false } });
+const mark = (monogram: string) => ({ brand: { src: null, monogram, raster: false as const } });
 // Topic names are the taxonomy's; every count is made up.
 const DIRECTORY = [
   row("china", "中国", "genre", 300),
@@ -46,7 +46,7 @@ const DIRECTORY = [
   row("synthetic-metal", "合成金属", "field", 10),
   row("zijin", "紫金矿业", "company", 49, mark("紫")),
   row("bhp", "必和必拓", "company", 204, mark("必")),
-  row("synthetic-miner", "合成矿企", "company", 7, mark("合", "/assets/synthetic-mark.svg")),
+  row("synthetic-miner", "合成矿企", "company", 7, mark("矿")),
   row("southern-copper", "南方铜业", "company", 36),
 ];
 const PROJECT = row("synthetic-project", "合成项目", "project", 3);
@@ -217,13 +217,11 @@ for (const width of [1440, 390])
         assert.equal(new Set(tiles.map((tile) => tile.tint)).size, 3);
         assert.equal(new Set(tiles.map((tile) => tile.top)).size, 1, "three tiles fit one row");
 
-        // Companies: the mark is the company's own artwork where it has one, else a letter of the name shown.
+        // Companies: the mark is a letter of the name shown.
         const marks = await page
           .locator('[data-topics-group="company"] a[data-topic]')
-          .evaluateAll((links) =>
-            links.map((link) => link.firstElementChild!.querySelector("img")?.getAttribute("src") ?? link.firstElementChild!.textContent),
-          );
-        assert.deepEqual(marks, locale === "zh" ? ["必", "紫", "南", "/assets/synthetic-mark.svg"] : ["B", "Z", "S", "/assets/synthetic-mark.svg"]);
+          .evaluateAll((links) => links.map((link) => link.firstElementChild!.textContent));
+        assert.deepEqual(marks, locale === "zh" ? ["必", "紫", "南", "矿"] : ["B", "Z", "S", "矿"]);
 
         // What the numbers count is said once; the jump links carry each group's size.
         assert.deepEqual(await page.locator("[data-topics-basis]").allInnerTexts(), [words.basis.all]);

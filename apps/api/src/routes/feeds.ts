@@ -8,12 +8,11 @@ import { dailyFeed, policyFeed, isFeedCategory, itemFeed, type FeedFilter, type 
 import { isBriefCountry } from "@amp/backend/publication/llms";
 import type { AgentMetal } from "@amp/contracts/agent-brief";
 import { AgentBriefQuery, agentList } from "@amp/contracts/http/agent";
-import { requestNotice } from "@amp/backend/modules";
 import { applyPublicHeaders, sendTextWithEtag } from "../http/respond.ts";
 
-async function sendFeed(req: FastifyRequest, reply: FastifyReply, xml: string, cacheControl = RSS_CACHE_CONTROL) {
+async function sendFeed(req: FastifyRequest, reply: FastifyReply, xml: string) {
   applyPublicHeaders(reply, { cors: false });
-  return sendTextWithEtag(req, reply, xml, { etagPrefix: "rss", cacheControl, contentType: "application/rss+xml; charset=utf-8" });
+  return sendTextWithEtag(req, reply, xml, { etagPrefix: "rss", cacheControl: RSS_CACHE_CONTROL, contentType: "application/rss+xml; charset=utf-8" });
 }
 
 function feedError(reply: FastifyReply) {
@@ -55,9 +54,7 @@ export function registerFeeds(app: FastifyInstance) {
     if (filter === undefined)
       return reply.code(400).header("Cache-Control", "no-store").type("text/plain; charset=utf-8").send("Unknown country or metal code; see /skill.md");
     try {
-      const path = kind === "all" ? "/feed/all.xml" : kind === "selected-full" ? "/feed/full.xml" : "/feed.xml";
-      const notice = requestNotice("feed", req, path);
-      return await sendFeed(req, reply, await itemFeed(kind, null, undefined, notice, filter), notice ? "private, no-store" : RSS_CACHE_CONTROL);
+      return await sendFeed(req, reply, await itemFeed(kind, null, undefined, filter));
     } catch (error) {
       req.log.error({ err: error }, "feed error");
       return feedError(reply);
@@ -68,8 +65,7 @@ export function registerFeeds(app: FastifyInstance) {
   app.get("/feed/all.xml", item("all"));
   app.get("/feed/policies.xml", async (req, reply) => {
     try {
-      const notice = requestNotice("feed", req, "/feed/policies.xml");
-      return await sendFeed(req, reply, await policyFeed(notice), notice ? "private, no-store" : RSS_CACHE_CONTROL);
+      return await sendFeed(req, reply, await policyFeed());
     } catch (error) {
       req.log.error({ err: error }, "policy feed error");
       return feedError(reply);
@@ -77,8 +73,7 @@ export function registerFeeds(app: FastifyInstance) {
   });
   app.get("/feed/daily.xml", async (req, reply) => {
     try {
-      const notice = requestNotice("feed", req, "/feed/daily.xml");
-      return await sendFeed(req, reply, await dailyFeed(notice), notice ? "private, no-store" : RSS_CACHE_CONTROL);
+      return await sendFeed(req, reply, await dailyFeed());
     } catch (error) {
       req.log.error({ err: error }, "feed error");
       return feedError(reply);
@@ -90,13 +85,7 @@ export function registerFeeds(app: FastifyInstance) {
       const slug = file.replace(/\.xml$/, "");
       if (!file.endsWith(".xml") || !isFeedCategory(slug)) return reply.code(404).type("text/plain; charset=utf-8").send("Not found");
       try {
-        const notice = requestNotice("feed", req, `${full ? "/feed/full/category/" : "/feed/category/"}${slug}.xml`);
-        return await sendFeed(
-          req,
-          reply,
-          await itemFeed(full ? "selected-full" : "selected", slug, undefined, notice),
-          notice ? "private, no-store" : RSS_CACHE_CONTROL,
-        );
+        return await sendFeed(req, reply, await itemFeed(full ? "selected-full" : "selected", slug));
       } catch (error) {
         req.log.error({ err: error }, "feed error");
         return feedError(reply);

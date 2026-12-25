@@ -62,7 +62,6 @@ export async function modelsOverview(days = 7) {
     label: c.label,
     env: c.env,
     defaultModel: c.default,
-    vision: !!c.vision,
     current: sources[key]!,
     routeRevision: routeRevisions.find((r) => r.capability === key)?.revision ?? 0,
     unevaluated: routeRevisions.find((r) => r.capability === key)?.unevaluated ?? false,
@@ -101,14 +100,13 @@ export async function modelsOverview(days = 7) {
 /** Select a configured model; switches apply to subsequent work and preserve existing results. */
 export async function switchModel(capability: string, model: string | null, reason: string, actor: string) {
   const c = declaredCapabilities()[capability];
-  if (!c?.lane) throw Object.assign(new Error("没有这个处理环节"), { statusCode: 400 });
+  if (!c) throw Object.assign(new Error("没有这个处理环节"), { statusCode: 400 });
   if (!reason.trim()) throw Object.assign(new Error("请填写切换原因"), { statusCode: 400 });
   const result = await sql.begin(async (tx) => {
     await modelRegistryLock(tx, true);
     if (model !== null) {
       const spec = registeredModelId(model) ? await registeredModelSpec(model) : MODELS[model];
       if (!spec) throw Object.assign(new Error("请选择已经配置的模型"), { statusCode: 400 });
-      if (c.vision && !spec.vision) throw Object.assign(new Error("这个环节需要能看图的模型"), { statusCode: 400 });
       if (!registeredModelId(model) && !modelPresetReady(model))
         throw Object.assign(new Error("这个模型当前还没有可用的接口，不能切换过去"), { statusCode: 400 });
     }

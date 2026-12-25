@@ -48,11 +48,15 @@ import { policyAdminSchemas, policyAdminRoutes } from "./policy-admin.ts";
 export { AdminPolicyDocument, AdminPolicyInterpretation, AdminPolicyList, AdminPolicyQuery, AdminPolicyPublicationChange } from "./policy-admin.ts";
 export { VisitOverview, VisitDevice, ReaderInterest } from "./visits.ts";
 import { z } from "zod";
-import { AdminNavigationCounts, AdminModuleRuns } from "./module-outputs.ts";
-export { AdminNavigationCounts, AdminModuleRuns } from "./module-outputs.ts";
 import { Problem, ProblemResponse } from "./common.ts";
 import { PermissionScopeSchema, SourcePolicySchema } from "../source-policy.ts";
 
+/** What waits for a person, beside each entry of the admin menu. */
+export const AdminNavigationCounts = z.strictObject({
+  feedback: z.number().int().nonnegative(),
+  sources: z.number().int().nonnegative(),
+  runs: z.number().int().nonnegative(),
+});
 export const LoginOptions = z.strictObject({ password: z.boolean(), feishu: z.boolean() });
 
 /** Optimistic concurrency precondition; this is not an authentication credential. */
@@ -108,7 +112,6 @@ export const DeliveryIssue = z.looseObject({
   abandoned_at: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 const ReceiptReconciliationResponseCore = z.looseObject({
-  modules: AdminModuleRuns.optional(),
   grouping: GroupingOverview.optional(),
   receipts: z.strictObject({ counts: z.record(z.string(), z.number().int().nonnegative()), issues: z.array(ReceiptIssue) }),
   deliveries: z.array(DeliveryIssue),
@@ -260,7 +263,6 @@ export const schemas = {
   DeliveryIssue,
   ReceiptReconciliationResponse,
   AdminNavigationCounts,
-  AdminModuleRuns,
   Problem,
   ...adminMaintenanceSchemas,
 };

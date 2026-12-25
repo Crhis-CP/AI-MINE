@@ -15,7 +15,7 @@ import type { FeedItemSummary, ItemSummary, SourceKind } from "@amp/contracts/si
 import { sql, type Db, type Tx } from "../db.ts";
 import { SELECTION } from "@amp/industry/selection";
 import { publicationTextMatches, publicBodyTextMatches } from "./read-predicates.ts";
-import { displayTags, independentSelectedSources } from "./rules.ts";
+import { displayTags } from "./rules.ts";
 import { postFeedView, publicPostSummary } from "./post-view.ts";
 import { config } from "../config.ts";
 import { cached } from "../lib/cache.ts";
@@ -147,15 +147,14 @@ export function confirmedSelected() {
 export const originalPostAdmissionCondition = () =>
   sql`(${config.originalPostAdmissionEnabled} OR NOT p.is_original_post OR p.original_post_admission_required IS FALSE)`;
 
-/** Preserve stored seats unless this admission gate removes that fact's ordinary representative. */
+/** Preserve stored seats unless this admission gate removes that fact's representative. */
 export async function admissionReplacementSeats(now: Date, db: Db = sql): Promise<string[]> {
   if (config.originalPostAdmissionEnabled) return [];
-  const independent = independentSelectedSources();
   const rows = await db<{ article_id: string; fact_id: number; representative_priority: number; body_mode: string; score: number | null; timeline_at: Date }[]>`
     SELECT p.article_id,p.fact_id,p.representative_priority,p.body_mode,p.score,p.timeline_at FROM publications p
-    WHERE ${selectedCondition(now)} AND p.source_id<>ALL(${independent}::text[])
+    WHERE ${selectedCondition(now)}
       AND p.fact_id IN (SELECT blocked.fact_id FROM publications blocked WHERE blocked.seat AND blocked.is_original_post
-        AND blocked.original_post_admission_required IS DISTINCT FROM false AND blocked.source_id<>ALL(${independent}::text[]))`;
+        AND blocked.original_post_admission_required IS DISTINCT FROM false)`;
   const facts = new Map<number, Array<(typeof rows)[number]>>();
   for (const row of rows) facts.set(row.fact_id, [...(facts.get(row.fact_id) ?? []), row]);
   return [...facts.values()].map((members) => pickRepresentative(members).article_id);

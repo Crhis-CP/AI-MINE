@@ -13,6 +13,7 @@ import { scheduleDueSources } from "@amp/backend/sources/collect";
 import { fetchNow } from "@amp/backend/admin/sources";
 import { saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
+import { refuseWrites } from "./refused-write-fixture.ts";
 
 const hits = new Map<string, number>();
 let unblock = () => {};
@@ -133,6 +134,25 @@ test("pausing news leaves its legacy work queued while policy proceeds, then res
   await registerSourceJobs(boss);
   await until(() => done(news), "news resumes queued work");
   assert.equal(hits.get(news), 1);
+});
+
+test("a manual fetch is refused while collection is paused, and a failed audit takes its job back", async () => {
+  const id = await source("news");
+  const jobs = async () => (await sql`SELECT id FROM pgboss.job WHERE name=${SOURCE_QUEUES.news} AND data->>'sourceId'=${id}`).length;
+  await sql`UPDATE ops.lane_controls SET paused=true,reason='合成暂停',actor='test',expires_at=now()+interval '1 hour',revision=revision+1 WHERE lane='news' AND switch='collection' AND holder='owner'`;
+  try {
+    await assert.rejects(fetchNow(id, "test"), /paused/);
+  } finally {
+    await sql`UPDATE ops.lane_controls SET paused=false,reason=NULL,actor=NULL,expires_at=NULL,revision=revision+1 WHERE lane='news' AND switch='collection' AND holder='owner'`;
+  }
+  const allow = await refuseWrites("BEFORE INSERT ON audit_log", "NEW.action = 'source.fetch'");
+  await assert.rejects(fetchNow(id, "test"), /synthetic write failure/);
+  assert.equal(await jobs(), 0);
+  await allow();
+  const { jobId } = (await fetchNow(id, "test"))!;
+  assert.ok(jobId);
+  assert.equal(await jobs(), 1);
+  assert.equal((await sql`SELECT after FROM audit_log WHERE action='source.fetch' AND subject=${`source:${id}`}`)[0]!.after.jobId, jobId);
 });
 
 test("source pauses and missing permissions still stop requests after lane dispatch", async () => {

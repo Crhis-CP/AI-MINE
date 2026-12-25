@@ -14,7 +14,7 @@ import {
 } from "@amp/contracts/http/private";
 import { sql, type Db } from "../db.ts";
 import { audit, actorOf, requireCapability, requireOwner, type AdminPrincipal } from "./auth.ts";
-import { capabilities, invalidateModelCache, type Capability } from "../editorial/models.ts";
+import { capabilities, invalidateModelCache } from "../editorial/models.ts";
 import {
   modelConfigurationHash,
   connectionRow,
@@ -179,15 +179,14 @@ export async function requestModelConnectionProbe(id: string, input: unknown, pr
 }
 export async function assignRegisteredModel(capability: string, input: unknown, principal: AdminPrincipal, guards = defaultGuards) {
   const value = parse(ModelRouteChange, input),
-    c: Capability | undefined = capabilities()[capability],
+    c = capabilities()[capability],
     id = registeredModelId(value.model);
-  if (!c?.lane || !id) throw new ModelConnectionUnavailable("请选择已登记并通过连接测试的模型");
+  if (!c || !id) throw new ModelConnectionUnavailable("请选择已登记并通过连接测试的模型");
   const result = await sql.begin(async (tx) => {
     await guards.manage(principal, tx);
     await modelRegistryLock(tx, true);
     const row = await connectionRow(id, tx);
-    if (!row.enabled || row.passed_revision !== row.revision || (!!c.vision && !row.config.vision))
-      throw new ModelConnectionUnavailable("接入尚未满足本环节的可用条件");
+    if (!row.enabled || row.passed_revision !== row.revision) throw new ModelConnectionUnavailable("接入尚未满足本环节的可用条件");
     const [route] = await tx<{ revision: number }[]>`SELECT revision FROM ai.model_routes WHERE capability=${capability}`;
     checkRevision(route?.revision ?? 0, value.expected_revision);
     const [prior] = await tx<{ value: { model?: string } }[]>`SELECT value FROM settings WHERE key=${`models.${capability}`}`;

@@ -48,12 +48,15 @@ test("before the first 精选, topics follow 全部矿业动态 like its topic f
   assert.deepEqual([copper.total, copper.recent, copper.pages], [2, 1, 1], "plain and old count; only plain is recent");
   assert.equal(before.get("zijin")!.total, 1, "a company topic takes the item about the company, not the mention");
   assert.equal(before.get("lithium")!.total, 0);
+  const summaries = await listTopicSummaries();
+  assert.deepEqual(summaries.find((t) => t.slug === "zijin")!.brand, { src: null, monogram: "紫", raster: false }, "a company has its name's first character");
+  assert.equal(summaries.find((t) => t.slug === "copper")!.brand, undefined);
   const pool = await loadPool({ channel: "all", category: null, tag: null, topicTags: ["铜"] } as never);
   assert.equal(pool.total, copper.total, "the same items as 全部矿业动态 with the topic filter");
   assert.deepEqual(await titles("copper"), ["old", "plain"]);
   assert.equal(await loadTopicPage("copper", 2), null, "no page past the last");
   assert.ok(
-    (await listTopicSummaries()).every((t) => t.basis === "all"),
+    summaries.every((t) => t.basis === "all"),
     "the pages are told to say 动态, not 精选",
   );
 });

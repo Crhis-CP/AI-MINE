@@ -149,10 +149,9 @@ function Metal({ most, ...row }: RowProps & { most: number }) {
   );
 }
 
-/** A company or a project: its mark (its own artwork, or a letter), its name and the count. */
+/** A company or a project: its letter, its name and the count. */
 function Name(row: RowProps) {
   const { topic } = row;
-  const src = topic.brand?.src ?? null;
   // The directory's letter belongs to the Chinese name; an English name gets its own first letter.
   const letter = topic.label === topic.name ? topic.brand?.monogram || initial(topic.name) : initial(topic.label);
   return (
@@ -160,9 +159,9 @@ function Name(row: RowProps) {
       <Link {...linkOf(row)} className={LIT}>
         <span
           aria-hidden="true"
-          className={`grid size-8 flex-none place-items-center overflow-hidden rounded-full text-[15px] font-semibold leading-none text-accent ${src ? "bg-white" : "bg-bg"}`}
+          className="grid size-8 flex-none place-items-center overflow-hidden rounded-full bg-bg text-[15px] font-semibold leading-none text-accent"
         >
-          {src ? <img src={src} alt="" loading="lazy" decoding="async" className="size-[64%] object-contain" /> : letter}
+          {letter}
         </span>
         <span aria-hidden="true" className="min-w-0 flex-1 truncate text-[17px] leading-[22px] text-ink">
           {topic.label}

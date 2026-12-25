@@ -9,7 +9,6 @@ import { createServer } from "vite";
 const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom" });
 after(() => server.close());
 const detail = await server.ssrLoadModule(fileURLToPath(new URL("../reader/routes/topic.tsx", import.meta.url)));
-const { BrandMark } = await server.ssrLoadModule(fileURLToPath(new URL("../reader/lists/BrandMark.tsx", import.meta.url)));
 const topic = {
   slug: "fixture",
   name: "合成矿企",
@@ -57,11 +56,4 @@ test("a topic page draws its text mark without asking for an image", async (t) =
   assert.match(html, /aria-hidden="true"[^>]*>合<\/span>/);
   assert.match(html, /合成矿企/);
   assert.doesNotMatch(html, /<img/);
-});
-
-test("local artwork sits on white, and only a drawing keeps it at night", () => {
-  const mark = (src: string, raster = false) => renderToStaticMarkup(createElement(BrandMark, { brand: { src, monogram: "合", raster } }));
-  assert.match(mark("/assets/owned-light.svg"), /dark:bg-white\/95/);
-  assert.doesNotMatch(mark("/assets/owned-photo.png", true), /dark:bg-white\/95/);
-  assert.match(mark("/assets/owned-light.svg"), /alt="" loading="lazy" decoding="async"/);
 });

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { closeDb, sql } from "@amp/backend/db";
-import { installModules, serverModules } from "@amp/backend/modules";
 import { loadPool } from "@amp/backend/publication/pool";
 import { loadTimeline } from "@amp/backend/publication/timeline";
 import { loadReportGroupReports, loadGroupReports, readItemReportGroup, projectReportGroup, readReportGroupCandidates } from "@amp/backend/publication/groups";
@@ -119,15 +118,6 @@ test("expanded sources and country lists retain the same search, mineral, date a
   assert.equal((await loadPool({ ...query, mineral: "镍", readingGroups: "reports-v1" })).total, 0);
   assert.equal((await loadPool({ ...query, from: "2026-10-27", to: "2026-10-27", on: null, readingGroups: "reports-v1" })).total, 0);
   assert.equal((await readItemReportGroup(f.ids[0]!, now))!.reportCount, 3);
-  const prior = serverModules();
-  try {
-    installModules([...prior, { name: "synthetic-report-independent", independentSelectedSources: [f.sources[0]!] }]);
-    const independent = await loadPool({ ...query, readingGroups: "reports-v1" });
-    assert.equal(independent.total, 2);
-    assert.ok(independent.items.some((r) => r.id === f.ids[0]));
-  } finally {
-    installModules(prior);
-  }
 });
 
 test("an invalid anchor, public revision or permission unfolds immediately and clearing an anchor removes derived members", async () => {
