@@ -13,7 +13,9 @@ export function usePutAway(box: RefObject<HTMLElement | null>, open: () => boole
     let spent = false;
     const down = (event: PointerEvent) => {
       spent = false;
-      if (!now.current.open() || box.current?.contains(event.target as Node)) return;
+      // While the page turns from light to dark it is a picture, which this same press takes away (shell/ThemeToggle.tsx).
+      const at = event.target === document.documentElement ? document.elementFromPoint(event.clientX, event.clientY) : event.target;
+      if (!now.current.open() || box.current?.contains(at as Node)) return;
       now.current.close();
       spent = true;
     };
@@ -25,14 +27,14 @@ export function usePutAway(box: RefObject<HTMLElement | null>, open: () => boole
       if (!spent) return;
       spent = false;
       event.preventDefault();
-      event.stopPropagation();
+      event.stopImmediatePropagation();
     };
-    // The window hears of it before React does.
-    window.addEventListener("pointerdown", down, true);
+    // After the window has heard of the press, and before React hears of the click.
+    document.addEventListener("pointerdown", down, true);
     window.addEventListener("pointercancel", cancel, true);
     window.addEventListener("click", click, true);
     return () => {
-      window.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerdown", down, true);
       window.removeEventListener("pointercancel", cancel, true);
       window.removeEventListener("click", click, true);
     };

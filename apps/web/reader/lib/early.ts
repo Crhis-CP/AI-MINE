@@ -6,8 +6,8 @@ import { useEffect } from "react";
 
 type Early = Window & { __ampEarly?: () => HTMLElement | null };
 
-/** Runs in the document's head, before anything is painted. */
-export const EARLY_SCRIPT = `(function(){var d=document,r=d.documentElement,p=null;r.setAttribute('data-settling','');function k(e){var b=e.target&&e.target.closest&&e.target.closest('button[type=button]:not([data-theme-toggle])');if(!b)return;if(p)p.removeAttribute('data-early');p=p===b?null:b;if(p)p.setAttribute('data-early','')}d.addEventListener('click',k,true);window.__ampEarly=function(){d.removeEventListener('click',k,true);if(p)p.removeAttribute('data-early');return p}})()`;
+/** Runs in the document's head, before anything is painted. What it keeps is not heard by scripts that are half up: it is done once. */
+export const EARLY_SCRIPT = `(function(){var d=document,r=d.documentElement,p=null;r.setAttribute('data-settling','');function k(e){var b=e.target&&e.target.closest&&e.target.closest('button[type=button]:not([data-theme-toggle])');if(!b)return;e.stopImmediatePropagation();if(p)p.removeAttribute('data-early');p=p===b?null:b;if(p)p.setAttribute('data-early','')}d.addEventListener('click',k,true);window.__ampEarly=function(){d.removeEventListener('click',k,true);if(p)p.removeAttribute('data-early');return p}})()`;
 
 /** Once, at the root: the page is up. */
 export function useAwake(): void {

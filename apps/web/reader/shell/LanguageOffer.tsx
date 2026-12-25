@@ -9,8 +9,7 @@ const KEY = "amp-language";
 const OFFER = { zh: "这一页也有中文版", en: "This page is also in English" } as const;
 
 export function LanguageOffer(): null {
-  const { pathname, search } = useLocation();
-  const locale = localeOf(pathname);
+  const locale = localeOf(useLocation().pathname);
   const navigate = useNavigate();
   const say = useSay();
   const met = useRef(false);
@@ -24,7 +23,11 @@ export function LanguageOffer(): null {
       say(OFFER[mine], {
         action: {
           label: wordsFor(locale).switchTo,
-          act: () => navigate(otherLanguagePath(pathname, search, locale), { replace: true, preventScrollReset: true }),
+          // The page they are on by then.
+          act: () => {
+            const { pathname, search } = window.location;
+            if (localeOf(pathname) === locale) void navigate(otherLanguagePath(pathname, search, locale), { replace: true, preventScrollReset: true });
+          },
         },
       });
     } catch {
