@@ -113,44 +113,53 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
     return group.length > 1 ? group : null;
   };
 
-  /** One request for two or more blocks: "split" asks the caller to try each half; otherwise the loop revisits them. */
-  const translateBatch = async (batch: SourceSegment[]) => {
-    const parts = batch.map((leaf) => shield(leaf.html).html);
-    const user = JSON.stringify({ texts: parts, ...(batch[0]!.reference ? { referenceOnly: batch[0]!.reference } : {}) });
-    let reply: ChatJsonResult<unknown>;
+  /** The paid request of one block or a batch; "stale" when its answer came back to a body that has changed since. */
+  const ask = async (call: { index: number; user: string; maxTokens: number; maxRejectedOutputs: 1 | 3 }): Promise<ChatJsonResult<unknown> | "stale"> => {
+    const { index, ...request } = call;
+    const observations = inheritedObservations;
+    inheritedObservations = [];
     try {
-      const observations = inheritedObservations;
-      inheritedObservations = [];
-      reply = await chatJson({
+      return await chatJson({
+        ...request,
         model: recipe.model,
         purpose: "translate_body",
         sourceIds: [body.source_id],
         runtimeControl: run.runtimeControl,
-        subject: `article:${articleId}@${body.revision}#${batch[0]!.index}`,
+        subject: `article:${articleId}@${body.revision}#${index}`,
         promptVersion: recipe.promptVersion,
         system: recipe.system,
-        user,
-        materialPermit: newsPermit?.({ system: recipe.system, user }),
+        materialPermit: newsPermit?.({ system: recipe.system, user: call.user }),
+        // Retain usage before strict validation: unusable output without known usage must not buy a retry.
         schema: z.unknown(),
         parse: (content) => content,
         temperature: 0.2,
-        maxTokens: Math.min(8000, Math.ceil(parts.join("").length * 1.2) + 400 + 20 * parts.length),
         timeoutMs: 180_000,
-        // A batch is bought once: a rejected batch answer is never bought again, its halves are asked instead.
-        maxRejectedOutputs: 1,
         translationObservations: observations,
       });
     } catch (error) {
-      if (error instanceof ModelPostReceiptGuardError) {
-        const current = await readCurrentBody(articleId);
-        if (!current || current.revision !== body.revision || current.body_html !== body.body_html)
-          return { status: "stale" as const, revision: body.revision };
-      }
+      if (!(error instanceof ModelPostReceiptGuardError)) throw error;
+      const current = await readCurrentBody(articleId);
+      if (current && current.revision === body.revision && current.body_html === body.body_html) throw error;
+      return "stale";
+    }
+  };
+
+  /** One request for two or more blocks: "split" asks the caller to try each half; otherwise the loop revisits them. */
+  const translateBatch = async (batch: SourceSegment[]) => {
+    const parts = batch.map((leaf) => shield(leaf.html).html);
+    const user = JSON.stringify({ texts: parts, ...(batch[0]!.reference ? { referenceOnly: batch[0]!.reference } : {}) });
+    let reply: ChatJsonResult<unknown> | "stale";
+    try {
+      // A batch is bought once: a rejected batch answer is never bought again, its halves are asked instead.
+      const maxTokens = Math.min(8000, Math.ceil(parts.join("").length * 1.2) + 400 + 20 * parts.length);
+      reply = await ask({ index: batch[0]!.index, user, maxTokens, maxRejectedOutputs: 1 });
+    } catch (error) {
       if (error instanceof ReceiptOutputLimitError || error instanceof ReceiptCooldownError) return "split" as const;
       if (error instanceof ReceiptUnknownError)
         for (const leaf of batch) await recordTranslationFailure(run, leaf.index, "unknown", error.receiptId, error.message, error.attemptId);
       throw error;
     }
+    if (reply === "stale") return { status: "stale" as const, revision: body.revision };
     assertRunning();
     if (reply.attemptId === null) return { status: "partial" as const, revision: body.revision, reason: "unbound historical response" };
     let texts: string[] | null = null;
@@ -224,35 +233,11 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
     }
     const part = shield(segment.html).html;
     const user = JSON.stringify({ text: part, ...(segment.reference ? { referenceOnly: segment.reference } : {}) });
-    let reply: ChatJsonResult<unknown>;
+    let reply: ChatJsonResult<unknown> | "stale";
     try {
-      const observations = inheritedObservations;
-      inheritedObservations = [];
-      reply = await chatJson({
-        model: recipe.model,
-        purpose: "translate_body",
-        sourceIds: [body.source_id],
-        runtimeControl: run.runtimeControl,
-        subject: `article:${articleId}@${body!.revision}#${segment.index}`,
-        promptVersion: recipe.promptVersion,
-        system: recipe.system,
-        user,
-        materialPermit: newsPermit?.({ system: recipe.system, user }),
-        // Retain usage before strict validation: unusable output without known usage must not buy a retry.
-        schema: z.unknown(),
-        parse: (content) => content,
-        temperature: 0.2,
-        maxTokens: Math.min(8000, Math.ceil(part.length * 1.2) + 400),
-        timeoutMs: 180_000,
-        maxRejectedOutputs: segment.parentIndex === undefined ? 3 : 1,
-        translationObservations: observations,
-      });
+      const maxTokens = Math.min(8000, Math.ceil(part.length * 1.2) + 400);
+      reply = await ask({ index: segment.index, user, maxTokens, maxRejectedOutputs: segment.parentIndex === undefined ? 3 : 1 });
     } catch (error) {
-      if (error instanceof ModelPostReceiptGuardError) {
-        const current = await readCurrentBody(articleId);
-        if (!current || current.revision !== body.revision || current.body_html !== body.body_html)
-          return { status: "stale" as const, revision: body.revision };
-      }
       if (error instanceof ReceiptOutputLimitError) continue;
       if (error instanceof ReceiptCooldownError) {
         pendingReason = "retry_cooldown";
@@ -261,6 +246,7 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
       if (error instanceof ReceiptUnknownError) await recordTranslationFailure(run, segment.index, "unknown", error.receiptId, error.message, error.attemptId);
       throw error;
     }
+    if (reply === "stale") return { status: "stale" as const, revision: body.revision };
     assertRunning(); // The sent answer remains received and reusable when stopping between fragments.
     if (reply.attemptId === null) return { status: "partial" as const, revision: body!.revision, reason: "unbound historical response" };
     if (reply.finishReason === "length" && segment.parentIndex === undefined) {
