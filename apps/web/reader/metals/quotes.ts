@@ -217,6 +217,15 @@ export function chartGeometry(points: TrendPoint[], frame: ChartFrame) {
   const area = `${line}V${floor}H${n(marks[0]!.from)}Z`;
   return { marks, line, area, min, max, stepped, xOf, yOf, days: t1 - t0 };
 }
+export type Geometry = ReturnType<typeof chartGeometry>;
+
+/** Where everything drawn in one window of a quote's history stands in another: a stretch and a shift each way. */
+export function between(points: TrendPoint[], from: Geometry, to: Geometry): [a: number, b: number, c: number, d: number, e: number, f: number] {
+  const [first, last] = [points[0]!.end, points.at(-1)!.end];
+  const wide = (to.xOf(last) - to.xOf(first)) / (from.xOf(last) - from.xOf(first)),
+    tall = (to.yOf(to.max) - to.yOf(to.min)) / (from.yOf(to.max) - from.yOf(to.min));
+  return [wide, 0, 0, tall, to.xOf(first) - wide * from.xOf(first), to.yOf(to.min) - tall * from.yOf(to.min)];
+}
 
 /** The period under a place on the time axis: the one whose stretch is nearest. */
 export function nearestMark(marks: ChartMark[], x: number): number {
@@ -254,9 +263,9 @@ export type TimeTick = { x: number; month: number } | { x: number; index: number
 
 /**
  * Labels under the time axis: month starts when the chart spans more than about ten weeks (at most six), otherwise
- * up to four of the periods themselves, the first and the last among them.
+ * up to `wanted` of the periods themselves, the first and the last among them.
  */
-export function timeTicks(points: TrendPoint[], geometry: Pick<ReturnType<typeof chartGeometry>, "marks" | "xOf" | "days" | "stepped">): TimeTick[] {
+export function timeTicks(points: TrendPoint[], geometry: Pick<Geometry, "marks" | "xOf" | "days" | "stepped">, wanted = 4): TimeTick[] {
   if (geometry.days > 75) {
     const first = geometry.stepped ? points[0]!.start : points[0]!.end,
       last = points.at(-1)!.end;
@@ -275,7 +284,7 @@ export function timeTicks(points: TrendPoint[], geometry: Pick<ReturnType<typeof
     const every = Math.ceil(months.length / 6);
     return months.filter((_, index) => index % every === 0).map((iso) => ({ x: geometry.xOf(iso), month: Number(iso.slice(5, 7)) }));
   }
-  const count = Math.min(4, points.length);
+  const count = Math.min(wanted, points.length);
   const indexes = [...new Set(Array.from({ length: count }, (_, i) => (count === 1 ? 0 : Math.round((i * (points.length - 1)) / (count - 1)))))];
   return indexes.map((index) => ({ x: (geometry.marks[index]!.from + geometry.marks[index]!.x) / 2, index }));
 }

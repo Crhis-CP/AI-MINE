@@ -6,10 +6,8 @@ import type { MetalGroup, TrendRange } from "./quotes.ts";
 const ZH = {
   title: "金属价格",
   description: "官方机构定期发布的金属价格，注明出处。",
-  unavailable: "价格数据暂时无法读取",
-  retry: "再试一次",
+  unavailable: "价格没读出来",
   empty: "暂无可显示的报价",
-  refreshFailed: "更新暂时失败，仍显示上次读取的结果。",
   kept: "按官方最新公布的期次展示；尚未发布新报价时保留上一期。",
   listLabel: "各金属最新报价",
   groups: { precious: "贵金属", base: "基本金属", materials: "电池与原料", other: "其他" } satisfies Record<MetalGroup, string>,
@@ -56,10 +54,8 @@ export type MetalWords = typeof ZH;
 const EN: MetalWords = {
   title: "Metal prices",
   description: "Metal prices published regularly by official bodies, each with its source.",
-  unavailable: "Price data can't be loaded right now",
-  retry: "Try again",
+  unavailable: "The prices couldn’t be loaded",
   empty: "No prices to show yet",
-  refreshFailed: "Updating failed for now; showing the last result.",
   kept: "Shown by the latest official period; the previous period stays until a new price is published.",
   listLabel: "Latest price of each metal",
   groups: { precious: "Precious metals", base: "Base metals", materials: "Battery and raw materials", other: "Other" },

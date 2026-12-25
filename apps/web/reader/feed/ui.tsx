@@ -49,6 +49,7 @@ export function PillTabs({
   layoutId,
   size = "md",
   stretch = false,
+  replace = false,
   label,
   locale,
   words,
@@ -59,6 +60,8 @@ export function PillTabs({
   layoutId: string;
   size?: keyof typeof SIZES;
   stretch?: boolean;
+  /** The choice is no step of its own for the browser's Back. */
+  replace?: boolean;
   label?: string;
   locale: Locale;
   words: FeedWords;
@@ -141,6 +144,7 @@ export function PillTabs({
               <Link
                 key={t.key}
                 to={to}
+                replace={replace}
                 // Another page starts at its top; the same one stays where it is.
                 preventScrollReset={to.split("?")[0] === pathname}
                 aria-current={on ? "page" : undefined}

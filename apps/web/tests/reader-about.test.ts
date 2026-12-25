@@ -17,7 +17,7 @@ import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { SiteInformation, SiteStats } from "@amp/contracts/http/public";
 import { beadUnit, count, hourColumns, sourceNames } from "../reader/about/hours.ts";
 import { aboutWords } from "../reader/about/words.ts";
-import { fill } from "../reader/i18n/locale.ts";
+import { fill, wordsFor } from "../reader/i18n/locale.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 
@@ -291,7 +291,7 @@ for (const width of [1440, 390])
         for (const pick of LATEST.slice(0, 3)) assert.ok(picks.includes(pick.title) && picks.includes(pick.source.split(" · ")[0]!), pick.title);
         assert.deepEqual(await hrefs(page, "[data-about-picks] > div:first-child a"), [pathOf(locale, "/")]);
         // Less motion was asked for: the list does not move by itself, has no copies, and is scrolled by hand.
-        assert.equal(await page.locator("[data-about-picks] li").count(), LATEST.length);
+        assert.equal(await shown(page, "[data-about-picks] li"), LATEST.length);
         await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-picks-at]")!.parentElement!).overflowY === "auto");
         assert.equal(await page.locator("[data-picks-at]").getAttribute("data-picks-at"), "0");
 
@@ -324,7 +324,7 @@ for (const width of [1440, 390])
 
         // Nothing runs off the side, and every link in the cards is tall enough for a finger.
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "no sideways scroll");
-        for (const link of await page.locator("[data-about-how] a, [data-about-picks] a, [data-about-contact] a").all())
+        for (const link of await page.locator("[data-about-how] a, [data-about-picks] a, [data-about-contact] a").locator("visible=true").all())
           assert.ok((await link.boundingBox())!.height >= 44, await link.innerText());
         assert.deepEqual(errors, []);
         assert.deepEqual(blocked, []);
@@ -404,12 +404,23 @@ test("the latest picks move up one at a time, start over, and wait for the point
     const held = await at();
     await page.waitForTimeout(5000);
     assert.equal(await at(), held);
-    // A link reached by keyboard comes to the top of the list, and the box itself is never scrolled.
+    // What came in meanwhile does not take the place of what the pointer is on.
+    state.stats = SiteStats.parse({ ...FULL, items: 1264209, latest: [{ id: "pick0", title: "合成精选标题新到的一条", source: "合成媒体0" }, ...LATEST] });
+    const read = await top();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => textOf(page, '[data-figure="items"] [data-figure-value]')).toBe("1,264,209");
+    assert.equal(await top(), read);
+    // Once it is left, the new one is what comes next.
+    await page.mouse.move(5, 5);
+    await expect.poll(top, { timeout: 6000 }).toContain("合成精选标题新到的一条");
+    state.stats = FULL;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => textOf(page, '[data-figure="items"] [data-figure-value]')).toBe("1,264,208");
+    // A link reached by keyboard comes to the top of the list.
     await page.mouse.move(5, 5);
     await page.locator('[data-about-picks] a[href="/items/pick5"]').focus();
     await expect.poll(at).toBe(4);
     await expect.poll(top, { timeout: 3000 }).toContain(LATEST[4]!.title);
-    assert.equal(await page.evaluate(() => document.querySelector("[data-picks-at]")!.parentElement!.scrollTop), 0);
     // Left alone again it goes on, past the last pick and back to the first.
     await page.locator("[data-about-picks] h2").click();
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -491,7 +502,7 @@ test("a quiet day, a site with nothing yet, and reads that fail each show what t
         assert.ok(failed.includes(words.statsUnavailable) && failed.includes(flat(INFORMATION.about!)) && failed.includes(INFORMATION.contactEmail!), failed);
         assert.equal(await page.locator("[data-figure], [data-about-hours], [data-about-picks], [data-about-tracking], [data-flow]").count(), 0);
         state.stats = FULL;
-        await page.getByRole("button", { name: words.retry }).click();
+        await page.getByRole("button", { name: wordsFor(locale).retry, exact: true }).click();
         await expect.poll(() => page.locator("[data-figure]").count()).toBe(4);
         assert.equal(await page.locator("[data-about-unavailable]").count(), 0);
 

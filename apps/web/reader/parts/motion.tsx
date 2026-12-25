@@ -218,5 +218,5 @@ export function Glide({ id, className }: { id: string; className: string }) {
       places.set(id, { ...(moving?.playState === "running" ? seenAt(el, track) : placeOf(el, track)), at: performance.now() });
     };
   }, [id, entrance]);
-  return <span ref={ref} aria-hidden="true" data-chosen="" className={`pointer-events-none absolute ${className}`} />;
+  return <span ref={ref} aria-hidden="true" data-thumb="" className={`pointer-events-none absolute ${className}`} />;
 }
