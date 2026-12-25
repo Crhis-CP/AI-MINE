@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { sql as runtimeSql, closeDb } from "@amp/backend/db";
 import { getBoss, ensureQueue, stopBoss } from "@amp/backend/jobs/queue";
-import { registerSchedules } from "../apps/worker/src/schedules.ts";
+import { registerSchedules, RETIRED_QUEUES } from "../apps/worker/src/schedules.ts";
 const queueDb = runtimeSql,
   opsDb = runtimeSql;
 after(async () => {
@@ -25,6 +25,11 @@ test("retired timers remove schedules and waiting jobs while ordinary work and r
     await ensureQueue(name, { policy: "singleton", retryLimit: 1, expireInSeconds: 3600 });
     await boss.send(name, { fixture: true }, { startAfter: new Date(Date.now() + 3600000) });
   }
+  const [shadow] = RETIRED_QUEUES as Set<string>;
+  await ensureQueue(shadow!);
+  const finished = await boss.send(shadow!, { fixture: "finished" });
+  await queueDb`UPDATE pgboss.job SET state='completed',completed_on=now() WHERE name=${shadow!} AND id=${finished}`;
+  await boss.send(shadow!, { fixture: "waiting" }, { startAfter: new Date(Date.now() + 3600000) });
   await boss.schedule(old, "0 0 1 1 *", {}, { tz: "Asia/Shanghai" });
   const [audit] = await opsDb`INSERT INTO job_runs(job,status,started_at,finished_at) VALUES(${old.slice(5)},'failed',now(),now()) RETURNING id`;
   await opsDb`INSERT INTO job_runs(job,status,started_at,finished_at) VALUES(${current.slice(5)},'ok',now(),now())`;
@@ -67,6 +72,12 @@ test("retired timers remove schedules and waiting jobs while ordinary work and r
   assert.ok(!(await boss.getSchedules()).some((schedule) => schedule.name === old));
   const [removed] = await queueDb`SELECT count(*)::int AS n FROM pgboss.job WHERE name IN (${old},${orphan})`;
   assert.equal(removed!.n, 0);
+  const left = await queueDb`SELECT id FROM pgboss.job WHERE name=${shadow!}`;
+  assert.deepEqual(
+    left.map((job) => job.id),
+    [finished],
+    "a retired work queue keeps its finished jobs, and nothing waits in it",
+  );
   const [kept] = await queueDb`SELECT count(*)::int AS n FROM pgboss.job WHERE name IN (${ordinary},${current})`;
   assert.equal(kept!.n, 2);
   assert.equal((await opsDb`SELECT id FROM job_runs WHERE id=${audit!.id}`).length, 1);

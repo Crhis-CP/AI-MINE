@@ -84,7 +84,7 @@ export const SCHEDULES: Scheduled[] = [
     : []),
 ];
 
-/** Work queues that no code serves any more. Jobs left in one would be reported every day as waiting too long. */
+/** Work queues that no code serves any more. A job left waiting in one would be reported every day as waiting too long. */
 export const RETIRED_QUEUES: ReadonlySet<string> = new Set(["news.events.shadow", "news.events.order-repair", "news.enrichment.observe"]);
 
 export async function registerSchedules(boss: PgBoss) {
@@ -96,10 +96,12 @@ export async function registerSchedules(boss: PgBoss) {
     // Schedules fire at minute boundaries; a 15 s pickup keeps them on time with a third of the polling.
     await boss.work(queue, { pollingIntervalSeconds: 15 }, async () => recordRun(s.name, s.run));
   }
-  // Retired timers and queues must leave no queued work, including timers a prior release already unscheduled.
-  // Of the timers only the worker-owned cron namespace is looked at; job_runs retains the independent audit.
+  // Retired timers must leave no queued work, including timers a prior release already unscheduled.
+  // Only the worker-owned cron namespace is retired; job_runs retains the independent audit.
   const names = new Set(schedules.map((s) => `cron.${s.name}`));
   for (const existing of await boss.getQueues()) {
-    if ((existing.name.startsWith("cron.") && !names.has(existing.name)) || RETIRED_QUEUES.has(existing.name)) await boss.deleteQueue(existing.name);
+    if (existing.name.startsWith("cron.") && !names.has(existing.name)) await boss.deleteQueue(existing.name);
+    // Only what is still waiting goes: finished jobs stay as records, and a rollback finds its queue.
+    if (RETIRED_QUEUES.has(existing.name)) await boss.deleteQueuedJobs(existing.name);
   }
 }
