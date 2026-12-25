@@ -86,12 +86,14 @@ export function track(area: Element | null, first?: string): () => void {
       );
     }
     for (const [key, { el, at }] of before) {
-      if (after.has(key) || !near(at) || el.isConnected) continue;
+      // What went too far to be followed fades here as it comes in there.
+      const now = places.get(key);
+      if ((now && Math.abs(now.top - at.top) <= window.innerHeight) || !near(at) || el.isConnected) continue;
       // React has let go of it: it stands where it was, over nothing, until it has faded.
       const ghost = document.createElement("div");
       ghost.setAttribute("aria-hidden", "true");
       ghost.inert = true;
-      ghost.style.cssText = `position:absolute;pointer-events:none;top:${at.top - frame.top}px;left:${at.left - frame.left}px;width:${at.width}px;height:${at.height}px`;
+      ghost.style.cssText = `position:absolute;list-style:none;pointer-events:none;top:${at.top - frame.top}px;left:${at.left - frame.left}px;width:${at.width}px;height:${at.height}px`;
       for (const marked of [el, ...el.querySelectorAll("[data-glide],[data-item-id]")]) {
         marked.removeAttribute("data-glide");
         marked.removeAttribute("data-item-id");
