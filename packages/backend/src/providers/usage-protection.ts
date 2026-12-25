@@ -30,6 +30,11 @@ import {
 type UsageConfig = z.infer<typeof UsageProtectionConfig>;
 type Scope = z.infer<typeof UsageScope>;
 export type UsageContext = { lane: "news" | "policy"; capability: string; sourceIds: string[]; object: { kind: "article" | "policy"; id: string } | null };
+/** The article version a call works on, from its subject ("article:id@revision", with or without a part after it). */
+export function articleObject(subject: string | null | undefined): UsageContext["object"] {
+  const id = /^article:([a-zA-Z0-9_-]+@[1-9][0-9]*)/.exec(subject ?? "")?.[1];
+  return id ? { kind: "article", id } : null;
+}
 export type UsageReservation = {
   context: UsageContext;
   logicalKey: string;
@@ -385,7 +390,6 @@ export async function admitUsage(
   db: Db,
   input: {
     context: UsageContext | null;
-    subject?: string | null;
     logicalKey: string;
     service: string;
     model?: string | null;

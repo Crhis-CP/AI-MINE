@@ -1,5 +1,13 @@
 import { ensureModelBudget } from "./model-budget.ts";
-import { admitUsage, reserveUsageAttempt, settleUsageAttempt, authorizeUsageSend, type UsageContext, type UsageReservation } from "./usage-protection.ts";
+import {
+  admitUsage,
+  reserveUsageAttempt,
+  settleUsageAttempt,
+  authorizeUsageSend,
+  articleObject,
+  type UsageContext,
+  type UsageReservation,
+} from "./usage-protection.ts";
 import { UNKNOWN_AUTO_RELEASE_NOTE } from "./unknown-recovery.ts";
 import { rateYuan, type Price, type UsageBounds } from "./usage-pricing.ts";
 
@@ -565,7 +573,6 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
   if (!quotaService.trim()) throw new Error("A request service is required");
   const logicalKey = logicalKeyFor(req);
   const usageInputKey = sha256(stableJson([req.service, req.model ?? null, req.purpose, req.identity]));
-  const article = /^article:([a-zA-Z0-9_-]+@[1-9][0-9]*)/.exec(req.subject ?? "");
   const usageContext =
     req.usageContext ??
     (knownLane
@@ -573,13 +580,12 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
           lane: knownLane,
           capability: req.purpose,
           sourceIds: req.policy?.sourceIds ?? [],
-          object: article ? { kind: "article" as const, id: article[1]! } : null,
+          object: articleObject(req.subject),
         }
       : null);
   const usageAdmission = (tx: Db) =>
     admitUsage(tx, {
       context: usageContext,
-      subject: req.subject,
       logicalKey: usageInputKey,
       service: req.service,
       model: req.model,
@@ -603,12 +609,15 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       FROM receipts r LEFT JOIN receipt_attempts a ON a.id=r.response_attempt_id AND a.receipt_id=r.id
         LEFT JOIN receipt_attempts ca ON ca.receipt_id=r.id AND ca.attempt=r.attempts
       WHERE r.logical_key=${logicalKey} FOR UPDATE OF r`;
+    const reuse = async (row: ReceiptRow) => {
+      await recordLocalReuse(tx, { service: req.service, model: req.model, purpose: req.purpose, lane: knownLane ?? "unknown" });
+      return { kind: "reuse" as const, row };
+    };
     if (existing) {
       await recordFallbackAttempt(tx, req, existing.id, existing.attempt_id ?? existing.current_attempt_id);
       if (existing.status === "received" || existing.status === "completed") {
         if (existing.response_bound && existing.attempt_id === null) throw new ReceiptAttemptSupersededError(`Receipt ${existing.id} stores an older attempt`);
-        await recordLocalReuse(tx, { service: req.service, model: req.model, purpose: req.purpose, lane: knownLane ?? "unknown" });
-        return { kind: "reuse" as const, row: existing };
+        return reuse(existing);
       }
       if (existing.status === "pending") {
         if (Date.now() - existing.updated_at.getTime() < PENDING_STALE_MS) return { kind: "busy" as const, row: existing };
@@ -619,16 +628,14 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
         return { kind: "unknown" as const, row: { ...existing, attempt_id: existing.current_attempt_id } };
       }
       if (reusableReportEvidence(req, existing)) {
-        await recordLocalReuse(tx, { service: req.service, model: req.model, purpose: req.purpose, lane: knownLane ?? "unknown" });
-        return { kind: "reuse" as const, row: existing };
+        return reuse(existing);
       }
       // A downstream validator may reject a filter response, but that never authorizes another send to the refusing route.
       if (
         existing.response_bound &&
         (existing.response as { choices?: Array<{ finish_reason?: string }> } | null)?.choices?.[0]?.finish_reason === "content_filter"
       ) {
-        await recordLocalReuse(tx, { service: req.service, model: req.model, purpose: req.purpose, lane: knownLane ?? "unknown" });
-        return { kind: "reuse" as const, row: existing };
+        return reuse(existing);
       }
       if (req.maxPhysicalAttempts === 1) {
         const [physical] =
@@ -638,8 +645,7 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       // Count rejected physical outputs under the claim lock, before creating another paid attempt.
       if (req.maxRejectedOutputs !== undefined) {
         if (existing.has_response && !existing.response_bound) {
-          await recordLocalReuse(tx, { service: req.service, model: req.model, purpose: req.purpose, lane: knownLane ?? "unknown" });
-          return { kind: "reuse" as const, row: existing };
+          return reuse(existing);
         }
         const [count] = await tx`SELECT count(*)::int AS n,
           CASE WHEN max(finished_at) + interval '5 minutes' > now()
@@ -665,8 +671,7 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
         existing.response_bound &&
         (existing.response as { choices?: Array<{ finish_reason?: string }> } | null)?.choices?.[0]?.finish_reason === "length"
       ) {
-        await recordLocalReuse(tx, { service: req.service, model: req.model, purpose: req.purpose, lane: knownLane ?? "unknown" });
-        return { kind: "reuse" as const, row: existing };
+        return reuse(existing);
       }
       // Count real returned attempts, including missing usage, before another bounded output retry.
       if (req.maxRejectedOutputs === undefined && existing.has_response) {
@@ -676,40 +681,10 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
           // Report workers need a terminal verdict; paused/waiting turns are not physical outputs.
           if (req.purpose === "report_weekly" || req.purpose === "report_monthly")
             return { kind: "limited" as const, id: existing.id, rejected: counts.stored };
-          await recordLocalReuse(tx, { service: req.service, model: req.model, purpose: req.purpose, lane: knownLane ?? "unknown" });
-          return { kind: "reuse" as const, row: existing };
+          return reuse(existing);
         }
       }
       // failed: the provider did not take the request, or its answer was unusable; a new attempt is allowed.
-      const blocked = await policyPreviewReceiptBlocker(tx, req, logicalKey, knownLane);
-      if (blocked) return blocked;
-      await checkPolicyReceipts(tx, req.policy);
-      await checkPolicyPartLimit(tx, req);
-      await checkBudget(tx, quotaService, req.purpose);
-      // Preserve a deliberately stopped legacy connection without splitting new service counters.
-      if (quotaService !== req.service) {
-        const [held] = await tx`SELECT 1 FROM budgets WHERE service=${req.service} AND (per_minute=0 OR per_hour=0 OR per_day=0)`;
-        if (held) throw new BudgetExceededError(req.service, "stopped", 3600);
-      }
-      const control = await requireRuntimeRunning(
-        knownLane ?? "news",
-        [!req.model && (req.service === "jina" || req.service === "dajiala") ? "collection" : "processing"],
-        tx,
-      );
-      if (req.runtimeControl) {
-        if (req.runtimeControl.lane !== control.lane || !control.switches.every((s) => req.runtimeControl!.switches.includes(s)))
-          throw new Error("Runtime control scope mismatch");
-        await assertRuntimeControl(tx, req.runtimeControl);
-      }
-      const usage = await usageAdmission(tx);
-      if (!usage.reservation) return { kind: "usage_blocked" as const, reason: usage.blocked!, code: usage.code };
-      await beforeAttempt?.(tx);
-      const [r] = await tx<{ attempts: number }[]>`
-        UPDATE receipts SET status = 'pending', attempts = attempts + 1, error = NULL, completed_at = NULL, updated_at = now() WHERE id = ${existing.id} RETURNING attempts`;
-      const attemptId = await startAttempt(tx, existing.id, r!.attempts, req, usage.reservation);
-      await reserveUsageAttempt(tx, attemptId, existing.id, usage.reservation);
-      await recordFallbackAttempt(tx, req, existing.id, attemptId);
-      return { kind: "call" as const, id: existing.id, attemptId, attempt: r!.attempts, control };
     }
     const blocked = await policyPreviewReceiptBlocker(tx, req, logicalKey, knownLane);
     if (blocked) return blocked;
@@ -734,15 +709,19 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
     const usage = await usageAdmission(tx);
     if (!usage.reservation) return { kind: "usage_blocked" as const, reason: usage.blocked!, code: usage.code };
     await beforeAttempt?.(tx);
-    const [row] = await tx<{ id: number }[]>`
-      INSERT INTO receipts (logical_key, service, model, purpose, subject, status, request, attempts)
-      VALUES (${logicalKey}, ${req.service}, ${req.model ?? null}, ${req.purpose}, ${req.subject ?? null}, 'pending',
-              ${tx.json(requestMetadata as never)}, 1)
-      RETURNING id`;
-    const attemptId = await startAttempt(tx, row!.id, 1, req, usage.reservation);
-    await reserveUsageAttempt(tx, attemptId, row!.id, usage.reservation);
-    await recordFallbackAttempt(tx, req, row!.id, attemptId);
-    return { kind: "call" as const, id: row!.id, attemptId, attempt: 1, control };
+    const [row] = existing
+      ? await tx<{ id: number; attempts: number }[]>`
+          UPDATE receipts SET status = 'pending', attempts = attempts + 1, error = NULL, completed_at = NULL, updated_at = now() WHERE id = ${existing.id} RETURNING id,attempts`
+      : await tx<{ id: number; attempts: number }[]>`
+          INSERT INTO receipts (logical_key, service, model, purpose, subject, status, request, attempts)
+          VALUES (${logicalKey}, ${req.service}, ${req.model ?? null}, ${req.purpose}, ${req.subject ?? null}, 'pending',
+                  ${tx.json(requestMetadata as never)}, 1)
+          RETURNING id,attempts`;
+    const { id, attempts } = row!;
+    const attemptId = await startAttempt(tx, id, attempts, req, usage.reservation);
+    await reserveUsageAttempt(tx, attemptId, id, usage.reservation);
+    await recordFallbackAttempt(tx, req, id, attemptId);
+    return { kind: "call" as const, id, attemptId, attempt: attempts, control };
   });
 
   if (claimed.kind === "usage_blocked") throw new UsageProtectionError(req.service, claimed.reason, claimed.code ?? null);

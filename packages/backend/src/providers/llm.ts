@@ -25,6 +25,7 @@ import {
   type ModelAttemptSnapshot,
   type ReceiptRequest,
 } from "./receipts.ts";
+import { articleObject } from "./usage-protection.ts";
 import { sql } from "../db.ts";
 import { type ModelSpec, MODELS, environmentConfiguration } from "./model-presets.ts";
 import { chatUserText } from "./chat-text.ts";
@@ -241,11 +242,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
           lane: costLane,
           capability: opts.purpose,
           sourceIds: opts.sourceIds ?? opts.policyContext?.sourceIds ?? [],
-          object:
-            opts.usageObject ??
-            (/^article:([a-zA-Z0-9_-]+@[1-9][0-9]*)/.test(opts.subject)
-              ? { kind: "article", id: /^article:([a-zA-Z0-9_-]+@[1-9][0-9]*)/.exec(opts.subject)![1]! }
-              : null),
+          object: opts.usageObject ?? articleObject(opts.subject),
         }
       : undefined,
     costBounds: {
@@ -472,5 +469,3 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
 export async function markReceiptsCompleted(ids: number[]): Promise<void> {
   for (const id of ids) await completeReceipt(sql, id);
 }
-
-/** Provider off-peak pricing windows (peak-hours.ts) for deferrable model work; modules reach them through this public entry. */
