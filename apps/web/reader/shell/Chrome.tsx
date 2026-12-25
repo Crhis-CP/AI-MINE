@@ -82,7 +82,13 @@ export function BackToTop() {
       aria-label={words.backToTop}
       tabIndex={shown ? undefined : -1}
       aria-hidden={shown ? undefined : true}
-      onClick={toTop}
+      onClick={() => {
+        toTop();
+        // The button goes; the keys go on from the top as well.
+        const main = document.getElementById("main")!;
+        main.tabIndex = -1;
+        main.focus({ preventScroll: true });
+      }}
       data-on={shown}
       className="to-top notice glass fixed bottom-[calc(84px+env(safe-area-inset-bottom))] left-1/2 z-30 -ml-[22px] flex size-11 items-center justify-center rounded-full text-ink-2 hover:text-ink lg:bottom-6 lg:left-auto lg:right-6 lg:ml-0"
     >

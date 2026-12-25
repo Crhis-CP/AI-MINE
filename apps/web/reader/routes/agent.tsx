@@ -4,7 +4,7 @@
 // the page itself is the same for every reader and can be cached. Design: docs/DESIGN.md, mock-ups of
 // 2026-12-08 in the project's agent-access folder.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { data, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useNavigation } from "react-router";
+import { data, useLocation, useNavigate, useNavigation } from "react-router";
 import { AGENT_BRIEF_MAX, type AgentMetal } from "@amp/contracts/agent-brief";
 import { readerPageHeaders } from "../../shared/api.server.ts";
 import { copyText } from "../lib/clipboard.ts";
@@ -51,9 +51,7 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
 }
 
 /** A choice changes only the address's query, and nothing on the server depends on it: nothing is read again. */
-export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  return currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search ? false : defaultShouldRevalidate;
-}
+export { handle, shouldRevalidate } from "../lib/last-read.ts";
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);

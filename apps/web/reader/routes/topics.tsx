@@ -5,7 +5,7 @@
 // where the old page (app/routes/topics.tsx) showed one group at a time behind a switch. Every topic the old page
 // lists is here with the same count and the same way on; its `?g=` addresses lead to their group's section.
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
-import { data, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
+import { data, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { readerPageHeaders } from "../../shared/api.server.ts";
 import { markDegraded } from "../../shared/cache.server.ts";
@@ -58,9 +58,7 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
 }
 
 /** The find box's text is in the address and filters what is already here: nothing is read again for it. */
-export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  return currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search ? false : defaultShouldRevalidate;
-}
+export { handle, shouldRevalidate } from "../lib/last-read.ts";
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);

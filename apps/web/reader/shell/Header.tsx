@@ -75,8 +75,11 @@ function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
   const query = params.get("q") ?? "";
   const field = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const stood = useRef(query);
+  // What is being typed, before the scripts are up or while an answer is on its way, stays.
   useEffect(() => {
-    if (field.current) field.current.value = query;
+    if (stood.current !== query && field.current !== document.activeElement) field.current!.value = query;
+    stood.current = query;
   }, [query]);
   useEffect(() => {
     const slash = (event: KeyboardEvent) => {

@@ -8,6 +8,7 @@ import { newsSourceDate, shortSourceName } from "../../shared/format.ts";
 import { apiFetch } from "../../shared/http.ts";
 import { useReadSet } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
+import { isFresh } from "../lib/last-read.ts";
 import { appear, grow, TIME } from "../lib/motion.ts";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
@@ -32,13 +33,12 @@ async function readV3<T>(path: string, shapeIn: (shapes: V3Shapes) => { parse(va
   return { status: response.status, body: response.ok ? shapeIn(shapes).parse(await response.json()) : null };
 }
 
-const FRESH = 5 * 60_000;
 const kept = new Map<string, { value: unknown; since: number }>();
 /** State that is still there for a while on the way back to the article, and in its other language: the page is as long as it was. */
 function useKept<T>(name: string, initial: T): [T, (value: T) => void] {
   const [state, setState] = useState(() => {
     const was = kept.get(name);
-    return was && Date.now() - was.since < FRESH ? (was as { value: T; since: number }) : { value: initial, since: Date.now() };
+    return was && isFresh(was.since) ? (was as { value: T; since: number }) : { value: initial, since: Date.now() };
   });
   return [
     state.value,

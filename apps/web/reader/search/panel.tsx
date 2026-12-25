@@ -12,6 +12,7 @@ import { addRecentSearch, clearRecentSearches, useRecentSearches } from "../lib/
 import { keptBySearch } from "../feed/address.ts";
 import { feedWords } from "../feed/words.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { remembers } from "../lib/last-read.ts";
 import { EASE, still, TIME } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
@@ -139,8 +140,8 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
   const now = new URLSearchParams(location.pathname === to("/all") ? location.search : "");
   const kept = now.get("q") ? keptBySearch(now) : [];
   /** With no network nothing is found, and the page's own line that says so lies under this layer. */
-  const offline = (event: { preventDefault: () => void }): boolean => {
-    if (navigator.onLine) return false;
+  const offline = (event: { preventDefault: () => void }, link?: HTMLAnchorElement): boolean => {
+    if (navigator.onLine || (link && remembers(link))) return false;
     event.preventDefault();
     say(general.offlinePressed, { alert: true });
     return true;
@@ -171,7 +172,8 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
         }
       }}
       onClickCapture={(event) => {
-        if (event.target instanceof Element && event.target.closest("a")) offline(event);
+        const link = event.target instanceof Element && event.target.closest("a");
+        if (link) offline(event, link);
       }}
       onCancel={(event) => {
         event.preventDefault();
@@ -179,7 +181,7 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
       }}
       // A browser may close it whatever the page says, on a second Escape.
       onClose={() => shown && !panel.current?.open && close()}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-bg p-0 text-ink backdrop:bg-transparent open:flex open:flex-col lg:hidden"
+      className="fixed inset-0 z-[70] m-0 h-dvh max-h-none w-full max-w-none border-0 bg-bg p-0 text-ink backdrop:bg-transparent open:flex open:flex-col lg:hidden"
     >
       <LoadingLine active={shown && loading} />
       <Form
