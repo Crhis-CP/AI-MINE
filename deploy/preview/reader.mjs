@@ -13,7 +13,7 @@ export function readAllowed(method, raw) {
   try {
     const path = posix.normalize(decodeURIComponent(raw.split("?")[0]).replaceAll("\\", "/")).replace(/\.data$/i, "");
     if (/[%;?#\p{Cc}]/u.test(path)) return 400;
-    if (/^\/(?:admin|sources|mcp-ops|api\/(?:admin|auth|feedback|site\/visit|mcp))(?:\/|$)/i.test(path)) return 404;
+    if (/^\/(?:admin|sources|api\/(?:admin|auth|feedback|site\/visit|mcp))(?:\/|$)/i.test(path)) return 404;
   } catch {
     return 400;
   }

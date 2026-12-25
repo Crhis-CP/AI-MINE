@@ -2,10 +2,10 @@
 // of rules they track on a board that says what has moved since they were last here (tracking/board.tsx), the articles
 // they saved (saved/articles.tsx), and the backup that carries both to another device (saved/backup.tsx). All of it lives
 // in this browser. The address is the saved page's, and so are the old addresses of one kind: `?k=story` and `?k=policy`
-// open the board, `?k=item` the articles. READER_IMPL=old:starred brings back the old page (app/routes/starred.tsx).
+// open the board, `?k=item` the articles.
 import { useEffect, useState } from "react";
 import { data, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
-import { useStarred } from "../../app/lib/local-state.ts";
+import { useStarred } from "../lib/local-state.ts";
 import { PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import { localeOf } from "../i18n/locale.ts";

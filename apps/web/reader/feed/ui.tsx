@@ -1,9 +1,9 @@
 // Small parts the news lists share (TASK-0906), the old reader's (app/components/ui/Tabs.tsx PillTabs,
 // Presence.tsx Collapse, Page.tsx EmptyState, IntentLink.tsx) with the same markup. Addresses are Chinese site paths;
 // each part puts them in the page's language.
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, type LinkProps, PrefetchPageLinks, useHref, useLocation } from "react-router";
-import { useEntrance } from "../../app/lib/hydration.ts";
+import { useEntrance } from "../../shared/hydration.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
 import type { FeedWords } from "./words.ts";
@@ -265,9 +265,4 @@ export function PillTabs({
       )}
     </div>
   );
-}
-
-/** The same address in the page's language, memoised for a component's lifetime of one locale. */
-export function useLocalized(locale: Locale) {
-  return useMemo(() => (to: string) => localizedPath(to, locale), [locale]);
 }

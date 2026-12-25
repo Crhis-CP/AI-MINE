@@ -1,18 +1,17 @@
 // The frame around every page of the rewritten reader (TASK-0793): the desktop header with the sections, search,
 // language and light/dark switches; on phones the top row and the tab bar; the footers with the filing numbers; and
 // the content guard around the page. It counts a page view for the admin's 访问概况; its error page does not, so a
-// 404 is never counted. Shell parts live in reader/shell and use nothing of the old reader (legacy-zones.json).
+// 404 is never counted. Shell parts live in reader/shell.
 import type { ReactNode } from "react";
-import { createContext, isRouteErrorResponse, Link, Outlet, redirectDocument, type ShouldRevalidateFunction, useLocation, useRouteError } from "react-router";
+import { createContext, isRouteErrorResponse, Link, Outlet, type ShouldRevalidateFunction, useLocation, useRouteError } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { schemas as publicSchemas, SiteMeta } from "@amp/contracts/http/public";
-import { markDegraded } from "../../app/lib/cache.server.ts";
-import { useVisitBeacon } from "../../app/lib/visit-beacon.ts";
-import { leavesBuild, pagesServed } from "../../reader-impl.ts";
+import { markDegraded } from "../../shared/cache.server.ts";
+import { useVisitBeacon } from "../lib/visit-beacon.ts";
 import { basePath, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { SearchProvider } from "../search/overlay.tsx";
-import { BackToTop, NavigationProgress } from "../shell/Chrome.tsx";
+import { BackToTop, ListKeys, NavigationProgress } from "../shell/Chrome.tsx";
 import { ContentGuard } from "../shell/ContentGuard.tsx";
 import { NO_FILINGS, type ServedVersion, type ShellData } from "../shell/data.ts";
 import { MobileFooter, SiteFooter } from "../shell/Footer.tsx";
@@ -56,20 +55,6 @@ export async function loader({ request, context }: Route.LoaderArgs): Promise<Sh
 
 export const shouldRevalidate: ShouldRevalidateFunction = () => false;
 
-/** The pages this server sends back to the old reader one by one (reader/root.tsx names them in the document). */
-const sentBack = () => document.querySelector('meta[name="amp-reader-sent-back"]')?.getAttribute("content")?.split(" ") ?? [];
-
-/**
- * Pages served page by page (apps/web/reader-impl.ts, TASK-0791): an address the old reader answers is loaded as a
- * whole document, so this build never reads the old reader's data or shows its own unfinished page in its place.
- */
-export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
-  ({ request }) => {
-    const to = new URL(request.url);
-    if (leavesBuild("new", window.location.pathname, to.pathname, pagesServed(sentBack()))) throw redirectDocument(to.pathname + to.search);
-  },
-];
-
 /**
  * Phones (≤ 960px): one centred column, the tab bar below. Desktop: the page fills the frame under the header.
  * `scope`: whether the switch inside 资讯 stands above the page; the home page has it in its own row.
@@ -99,6 +84,7 @@ function Shell({ scope = true, children }: { scope?: boolean; children: ReactNod
         <SiteFooter />
         <MobileTabBar />
         <BackToTop />
+        <ListKeys />
       </div>
     </SearchProvider>
   );

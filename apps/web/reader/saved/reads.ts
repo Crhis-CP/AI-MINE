@@ -2,8 +2,8 @@
 // when the list opens, every minute while it is seen, and when the reader comes back to it. Only what the API confirms is
 // shown; an article whose re-check failed keeps its last reading. What is tracked has its own read (tracking/reads.ts).
 import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "../../app/lib/http.ts";
-import type { LocalStarredItem } from "../../app/lib/local-state.ts";
+import { apiFetch } from "../../shared/http.ts";
+import type { LocalStarredItem } from "../lib/local-state.ts";
 import { siteShapes } from "../lib/shapes.ts";
 import { batches, sourceName } from "./list.ts";
 

@@ -1,8 +1,6 @@
 # 法规阅读扩展
 
-module声明既有法规列表、正文、历史版本、政策脉络及报告页面，保留全部地址和route ID；web提供原位置的桌面/手机入口及按页加载的法规收藏列表。公开页面只经HTTP读取现有内容，保留SSR首批正文、修订/撤回核验和部分完整性提示。
-
-法规列表标题下展示更新说明并链接更新日志，桌面与手机共用：默认是已确认的暂停更新说明；运营方打开下述 `POLICY_PILOT_ENABLED` 后，同一处改为“试点范围更新中”（由 `/api/site/policies/scope` 的 `updates` 决定，不按最近活动猜测）。
+法规线的后端：取原件、切条款、解读、考试、发布和公开读取。页面在 `apps/web/reader/laws`（新变化、现在的规定、全部文件、一份文件）和 `apps/web/reader/routes` 的 `policy-*.tsx`（法规周报月报、版本记录、政策脉络），只经接口取数。
 
 ## 代码分区（DEC-79，2026-11-20）
 
@@ -33,7 +31,7 @@ Owner 解除了 DEC-71 的暂停，先做不调用模型的部分。解读不设
   4. 在 worker 环境回填已有修订：先 `node scripts/policy-provisions-backfill.ts`（只统计，不写入），核对输出后执行 `node scripts/policy-provisions-backfill.ts --apply`。脚本只用已缓存的提取结果，不取页、不调模型、不改公开版本；重复执行不会重复写入。
   5. 回退：只停模型步骤时去掉 `POLICY_MODEL_STAGES_ENABLED` 并重启；全部停止时再去掉 `POLICY_PILOT_ENABLED`，存档与目录扫描停止，说明恢复为暂停文案；已存条款和对照保留。
 - **结构化**：`core/provisions.ts` 是纯函数（中文第X条/之一与编章节、西语 Artículo/Art. N°/bis/序数词/único 与 Título/Capítulo/Sección、英文 Article/Section N 与 Part/Chapter，附件/附录/ANEXO/Annex 另起编号空间；下一条接着上一条往下数的，那一行只是提到附件（“应当提交：附件1：申请表”），“附件 某某办法”这样中间只隔一个空格的、写在括号里的、句号结尾的，要下面的条又从第一条数起才算，“附件所列……”“Anexo I de la presente”这样接着说下去的一句话不算；以引号开头的修改文本和小写引用不算新条款；条号跳了几号、而跳过的那几号紧跟在它后面的，是别的法的条文或者认错的条号，也不算）。对齐先按全文相同的条款做锚点（LCS），其余按条号与文字相似度单调配对，分为新增、修改、删除、未变；修改的条款给出中文逐字、拉丁文字逐词的差异（Myers 差异算法，再做语义合并）。`core/provision-store.ts` 在 `policy.acquire` 取得原件后、公开前，把当前修订的条款按现行配方（`PROVISION_RECIPE`）存进 `policy.revision_structures` / `policy.revision_provisions`；扫描件在识别出文字之前不切分、不存（存过的结构不再重做）。工作流在模型阶段关闭时停在 `acquire / structured`，按来源复查周期继续存档。
-- **公开与读取**：`publication/policy-provisions-project.ts` 只在来源允许公开原文全文时，把条款投影到 `publication.policy_provision_sets` / `publication.policy_revision_provisions`（按原生修订）。`compare.ts` 提供 `GET /api/site/policies/{id}/compare?from=&to=`（`from`/`to` 为版本记录里的公开修订 ID，省略时比较当前版本与上一份不同的同语言版本），读取时逐次核对公开资格和原文阅读许可，结果在进程内按两边条款哈希缓存，不落库、不调模型、不写库。网页在法规页加“逐条对照”一节（`web/features/PolicyCompare.tsx`），版本记录页的历史版本带“与当前版本逐条对照”链接。
+- **公开与读取**：`publication/policy-provisions-project.ts` 只在来源允许公开原文全文时，把条款投影到 `publication.policy_provision_sets` / `publication.policy_revision_provisions`（按原生修订）。`compare.ts` 提供 `GET /api/site/policies/{id}/compare?from=&to=`（`from`/`to` 为版本记录里的公开修订 ID，省略时比较当前版本与上一份不同的同语言版本），读取时逐次核对公开资格和原文阅读许可，结果在进程内按两边条款哈希缓存，不落库、不调模型、不写库。
 - 生命周期事件沿用现有 `dates` 与 `legal_state`（公布、施行、截止、废止各带原文证据和已发生/计划），本次不新增 `lifecycle_event` 表；新来源适配器（中国 5 个机关、阿根廷公报与三省）由 Codex 按设计第 6 节第 2、3 步接入。
 
 ## 收录门槛：正式公布的法律文书，中国和阿根廷另收草案（TASK-0576、TASK-0664）
@@ -46,7 +44,6 @@ Owner 解除了 DEC-71 的暂停，先做不调用模型的部分。解读不设
   - 中国（`core/zh-lifecycle.ts`）：成文日期、“自印发/公布之日起施行”、“自某年某月某日起施行”、有效期几年（到期日是推算的，怎么推的写在 `basis`）、意见截止和怎么提。
   - 推不出日期的照原文的说法写进待核实事项（“生效时间：……，原文没有写具体日期”），不猜。草案没有效力、没有施行日：它自己写的施行安排只作“草案里写的施行安排”。
   - 修改/废止对象（Modifícase/Sustitúyese/Derógase… Ley N° X、Decreto N° Y/年；中文“关于修改《X》的决定”、同时废止的文件）记为 `relationships`；阅读时 `relations.ts resolveCitedTargets` 只在同一法域恰好一份现行文书的种类、号码与年份（或中文名称）一致时链接，否则保留文号文字。草案和同一个地方、同一个名字的正式文件由 `laws/from-policy.ts sameRule` 互相连上，各留各的页面。
-- **读者端**：`web/features/lifecycle.ts argentineStages` 给出阿根廷路径：Ley 为 国会通过（Sancionada）→ 行政颁布（Promulgada）→ 公报公布 → 施行；Decreto、Resolución、Disposición 为 签发 → 公报公布 → 施行；之后是已知的修订，废止为终点。每点写日期，推算的施行日标“（推算）”，未来日期标“（计划）”。其他法域仍用原来的阶段条（现在通过判定的文书都标“已公布”）。中英文词条在 `apps/web/app/i18n/phrases.ts`。
 - **清理已公开内容**（Codex 上线后在 worker 环境执行）：`node scripts/policy-regate.ts`（只统计：按来源、种类、原因计数，附 10 条样例）→ 核对后 `--apply`（隐藏不通过的，解除现已通过的判定隐藏；不删除版本，跳过人工撤回）→ 需要撤销时 `--restore`（只解除判定设的隐藏）。
 
 - **法规初筛**（TASK-0921，`backend/domain/triage.ts`，提示词 `industry/prompts/policy-triage.md`，模型用途 `policy_triage`）：模型阶段打开时，每个存档修订先过上面的关键词判定；结构性拒绝（公告、人事、认不出种类、缺文号、别国的草案）照旧不花钱，其余的（包括中国、阿根廷的草案，和矿业方面的个案决定：批准一个大项目享受优惠，分量不比一条规定轻）花一次调用判 `mining_instrument` / `not_mining` / `not_instrument` / `uncertain`、重要程度 1～5、中文标题、一句话和主题。引文在请求自己的段落里逐字核对，核不上或格式不对记 `uncertain`，同一修订同一配方不再买第二次（`policy.triage_results`，迁移 `policy/202612081500_policy_triage.sql`）。答案只替换关键词对“与矿业有关”的判断（`gateWithTriage`），隐藏走同一个 `instrument_gate_hold`，记录里的 `recipe` 带 `policy-triage-` 开头的配方名，可按它找出并撤销；`uncertain` 沿用关键词结论。流水线：acquire → triage（不等半价时段）→ 公开基本事实 → 重要程度 ≥3 才进 fulltext / interpret（仍只在半价时段），判“不是”或重要程度 <3 的停在 `acquire / triaged`；没有答案（初筛没跑）或 `uncertain` 照旧进完整解读，不因初筛判不了而丢解读。公开投影读该修订最新的答案（不限配方），改提示词后不会整体退回关键词判断；`policy-regate.ts --apply` 在开关打开后同样按初筛答案判，不会撤销它。从没公开过的文书等初筛答案再公开；已公开的在答案出来之前保持原样。初筛配方并入处理配方，打开开关后现有文书由复查自然补上初筛。只对全文用途获准的修订做（没有许可的只按关键词）。**先影子后生效**：`POLICY_TRIAGE_ENFORCE`（`pilot.ts`，默认关）关着时初筛照常运行并存表，公开投影完全不读它（公开与否、标题、卡片只按关键词门槛，文书照旧在 acquire 公开，初筛排在之后；唯一差别是完整解读只给重要程度 ≥3 的）。`node scripts/policy-regate.ts --triage-shadow`（只读）列出打开后会隐藏、会放行的条数与样例；通过条件见 TASK-0920 第 3 节。上面“答案替换关键词判断”“等答案再公开”都只在开关打开后生效。
@@ -106,7 +103,6 @@ Owner 解除了 DEC-71 的暂停，先做不调用模型的部分。解读不设
 - **读取层统一清洗**（`backend/reader-copy.ts`，列表、详情、版本记录、对照、报告、RSS、开放接口、MCP 都经 `read.ts` 取卡片和详情，所以只在这里做一次）：标题、原题、文号和机关名里来源遗留的标签与转义字符读作纯文本（`</br>` 在中文之间直接连上）；没有中文标题时投影写的“文书 <文号>”换成官方原题；来源时刻恰为当地零点的读作只有日期；主题名按产品七主题的正式名称；“本站取得修订 N（法定版本标签未核实）”读作“本站存档第 N 版”；“附件清单尚未完整”改为读者能懂的说法；“完整解读尚不可用”不再在待核实事项里重复。已存数据和投影内容哈希不变。
 - **主题**：经营主题只随完整解读给出，基本事实文书没有主题。国家页按该国全部文书计主题篇数（每页 50 份读取，超过 1,000 份时退回逐主题计数），没有主题的文书列在网页自有的 `theme=none`“未归入主题”下（不进 API）；没有文书的主题收成一行。
 - **详情只读本文书**：详情、版本记录和对照按 `detail` 方式读版本（正文只在数据库里数段数，不把每个版本的全文带出来）；政策脉络和关系只读与本文书有存储关系可达的文书，不再读全部现行文书；相关报道与关系并行读取。找出链接本文书官方地址的报道，`relatedNewsForPolicy` 查报道外链表 `publication.news_links`（发布时写入每篇报道正文里的明确外链，绝对 http(s) 地址、去掉 # 片段；按地址有索引），每次访问都按当前公开状态过滤（撤回立即生效），不再读报道正文，也不再在进程内缓存。外链尚未读取的报道（迁移时已有的报道在后台补读完成前，或正文刚改过）仍直接核对其正文，所以补读期间结果也完整。报道页的“相关法规文书”同样只按报道引用的地址查对应文书（`policyPublicRecordsByOriginalUrl`，按官方地址索引），不再读全部现行文书（TASK-0567）。
-- **网页**：日期、语言名、国名、版本标签和标题经 `web/features/reader.ts` 统一取得；站内链接和表单用 `@amp/web/extension` 的 `Link`/`Form`，`/en` 下不会跳回中文页；法规汇总不显示修订号和修订导航，只在当前汇编移除了文书时写一行更正说明，旧的 `edition` 链接仍能打开并提示查看当前内容。
 
 TASK0500：公开说明仅表达正文、附件、解读及资料覆盖的实际可读范围，不显示处理回执、配置、容量或采集失败明细，也不在暂停时承诺自动复查。读取历史公开版本时只转换已知系统诊断模板和匹配附件状态的旧提示；法条、人工自定义说明、历史记录和原始运行证据不改写。法规汇总保留覆盖不足提示与AI标识，既有覆盖数据字段不变，网页不再展示内部回执统计表。
 

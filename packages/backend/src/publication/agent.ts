@@ -9,8 +9,8 @@ import { v1Items, type V1ItemsResult } from "./v1.ts";
 import type { v1HotTopics, v1Story } from "./stories.ts";
 import type { machineReport, v1Daily } from "./reports.ts";
 import { serverModules } from "../modules.ts";
-import { AGENT_METALS, type AgentMetal } from "@amp/contracts/http/agent";
-export { briefPath } from "@amp/contracts/http/agent";
+import { AGENT_METALS, type AgentMetal } from "@amp/contracts/agent-brief";
+export { briefPath } from "@amp/contracts/agent-brief";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
 import { importanceRank, listPolicies, policyListDate } from "./policies.ts";
 

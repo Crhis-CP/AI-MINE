@@ -1,5 +1,4 @@
-// The topic directory's own words (TASK-0945). The English keeps the old phrase book's wording where the old page had
-// the line (apps/web/app/i18n/phrases.ts).
+// The topic directory's own words.
 import type { Locale } from "../i18n/locale.ts";
 import type { Group } from "./directory.ts";
 

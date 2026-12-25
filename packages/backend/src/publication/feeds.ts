@@ -21,7 +21,7 @@ import { attachSourcePolicies } from "./reader-context.ts";
 import { publicPostSummary } from "./post-view.ts";
 import { machineItemDetail } from "./detail.ts";
 import { briefNews, briefScope, type BriefFilter } from "./agent.ts";
-import { briefPath } from "@amp/contracts/http/agent";
+import { briefPath } from "@amp/contracts/agent-brief";
 
 // A stored translation is shown by its revision, source text and manifest, never by the current prompt (TASK-0711).
 

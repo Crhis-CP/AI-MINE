@@ -3,7 +3,7 @@
 // screen comes after its first two days on a phone. What the server reads for it is in read.server.ts.
 import { type ReactNode, useMemo, useRef } from "react";
 import { Link, useLocation } from "react-router";
-import { useReadSet } from "../../app/lib/local-state.ts";
+import { useReadSet } from "../lib/local-state.ts";
 import { hrefWith, scopePath, withoutFilters } from "../feed/address.ts";
 import { DayList } from "../feed/days.tsx";
 import { categoryOf, FeedBar } from "../feed/filters.tsx";

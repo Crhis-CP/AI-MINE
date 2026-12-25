@@ -1,8 +1,8 @@
 // How the laws' pages are read on the server (TASK-1071). A list's blocks are read each on its own, so that one the
 // service does not answer for leaves only its own place empty.
 import { data } from "react-router";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
-import { markDegraded } from "../../app/lib/cache.server.ts";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { markDegraded } from "../../shared/cache.server.ts";
 
 /** A block's answer, or null where it could not be read; no cache keeps the page without it. */
 export async function block<T>(read: Promise<{ body: T }>): Promise<T | null> {

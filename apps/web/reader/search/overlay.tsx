@@ -1,4 +1,4 @@
-// The phone search layer's opener (TASK-0908), as the old reader's (app/features/search/SearchOverlay.tsx, TASK-0715):
+// The phone search layer's opener (TASK-0715, TASK-0908):
 // the layer is no part of any page's first download; the first open loads it (./panel.tsx).
 import { createContext, type ComponentType, type ReactNode, useCallback, useContext, useRef, useState } from "react";
 

@@ -1,5 +1,4 @@
-// The words of the saved articles and of the backup (TASK-0944). The English keeps the old phrase book's wording where
-// the old page had the line (apps/web/app/i18n/phrases.ts), including the messages the browser-side store answers in Chinese.
+// The words of the saved articles and of the backup, including the messages the browser-side store answers in Chinese.
 import type { Locale } from "../i18n/locale.ts";
 import type { Period } from "./list.ts";
 
@@ -73,7 +72,7 @@ export function savedWords(locale: Locale): SavedWords {
   return locale === "en" ? EN : ZH;
 }
 
-/** What the browser-side store (app/lib/local-state.ts) says when it refuses, in English. */
+/** What the browser-side store (reader/lib/local-state.ts) says when it refuses, in English. */
 const STORE_EN: Record<string, string> = {
   "浏览器暂时无法保存收藏。": "The browser can't save this right now.",
   "这条收藏的地址无效。": "This saved item's address is invalid.",

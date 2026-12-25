@@ -1,10 +1,8 @@
-// The news lists' words in both interface languages (TASK-0906): the old list pages' Chinese lines and the English the
-// old phrase book gives them (app/i18n/phrases.ts, and zh.ts/en.ts `list`, `feed`, `hot`, `map` and `local`);
-// apps/web/tests/reader-feed-copy.test.ts holds each English line to the phrase book while the old reader exists.
+// The news lists' words in both interface languages.
 import type { Locale } from "../i18n/locale.ts";
 
 const ZH = {
-  // The page (app/routes/all.tsx).
+  // The page.
   allNews: "全部矿业动态",
   searchTitle: "搜索“{q}”",
   pageWord: "第",
@@ -23,7 +21,7 @@ const ZH = {
   firstPage: "回到第 1 页",
   invalidDate: "日期无效，请使用有效的年、月、日。",
   invalidRange: "开始日期不能晚于结束日期，请调整后再筛选。",
-  // A card (app/features/feed/FeedItem.tsx, StoryProgressLine.tsx, ReadingGroup.tsx; app/features/item/OriginalPost.tsx).
+  // A card.
   weekdays: "周日,周一,周二,周三,周四,周五,周六",
   today: "今天",
   items: "条",
@@ -63,7 +61,7 @@ const ZH = {
   playVideo: "在原文播放视频",
   viewAll: "查看全部",
   mediaItems: "项媒体",
-  // Filters and search (app/features/feed/Filters.tsx, app/components/ui/Tabs.tsx).
+  // Filters and search.
   country: "国家 / 地区",
   allCountries: "全部国家 / 地区",
   currentCountry: "当前国家条件",
@@ -114,7 +112,7 @@ const ZH = {
   scrollLeft: "{label}向左滚动",
   scrollRight: "{label}向右滚动",
   options: "选项",
-  // The hotspot board (app/features/feed/HotTopics.tsx).
+  // The hotspot board.
   hotTitle: "热点榜",
   hotFull: "完整榜单",
   hotUp: "热度上升",
@@ -126,11 +124,11 @@ const ZH = {
   hotEmpty: "还没有足够多来源共同讨论的事件。",
   heatIndex: "热度指数",
   heat: "热度",
-  // The 精选 timeline (app/features/feed/Timeline.tsx).
-  // The home page (app/routes/home.tsx).
-  // The news map (app/features/feed/WorldMap.tsx).
-  // The reader's own country (app/features/region/HomeCountry.tsx).
-  // The phone search layer (app/features/search/SearchPanel.tsx).
+  // The 精选 timeline.
+  // The home page.
+  // The news map.
+  // The reader's own country.
+  // The phone search layer.
   searchCancel: "取消",
   recentSearches: "最近搜索",
   clearRecentFailed: "浏览器暂时无法清除记录，请稍后重试。",
@@ -277,9 +275,6 @@ const EN: Record<Key, string> = {
   byMiningTopic: "Browse by mining topic",
   seeHot: "See Trending",
 };
-
-export const FEED_WORDS_ZH: Record<Key, string> = ZH;
-export const FEED_WORDS_EN: Record<Key, string> = EN;
 
 /** Said by the rewrite alone (TASK-1043). */
 const NEW_ZH = { anyPlace: "全球", category: "分类", filteredBy: "筛选：{shown}", moreFilters: "按来源、矿种或日期查找" };

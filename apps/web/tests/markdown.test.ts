@@ -2,7 +2,7 @@
 // domain it is deployed at; any other address opens in a new tab.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renderMarkdown } from "../app/lib/markdown.ts";
+import { renderMarkdown } from "../reader/copy/markdown.ts";
 
 const SITE = "https://news.example.com";
 const link = (md: string) => /<a [^>]*>/.exec(renderMarkdown(md, SITE).html)?.[0];

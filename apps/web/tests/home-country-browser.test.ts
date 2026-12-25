@@ -10,8 +10,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import { runInNewContext } from "node:vm";
 import { chromium, expect, type Browser, type Page } from "@playwright/test";
-import { HOME_COUNTRIES, HOME_COUNTRY_BOOT_SCRIPT, homeCountryOf } from "../app/lib/home-country.ts";
-import { countryOfZone } from "../app/lib/zones.ts";
+import { HOME_COUNTRY_BOOT_SCRIPT, homeCountryOf } from "../reader/lib/home-country.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { v3Origin } from "./v3-proxy.ts";
@@ -189,30 +188,15 @@ async function open(timezoneId: string, path = "/") {
   return { context, page };
 }
 
-test("a time zone names one country; a zone that is nobody's names none", () => {
-  assert.equal(countryOfZone("America/Argentina/Salta"), "AR");
-  assert.equal(countryOfZone("America/Buenos_Aires"), "AR", "the older name some browsers still report");
-  assert.equal(countryOfZone("Asia/Shanghai"), "CN");
-  assert.equal(countryOfZone("Asia/Urumqi"), "CN");
-  assert.equal(countryOfZone("Asia/Calcutta"), "IN");
-  assert.equal(countryOfZone("America/Santiago"), "CL");
-  assert.equal(countryOfZone("Australia/Perth"), "AU");
-  for (const none of ["UTC", "Etc/GMT+3", "", null, undefined]) assert.equal(countryOfZone(none), null);
-});
-
-test("before the first paint the page knows, as the time zone table does, whether there is a country to make room for", () => {
-  const zones = [
-    ...Intl.supportedValuesOf("timeZone"),
-    "America/Buenos_Aires",
-    "America/Mendoza",
-    "Asia/Chongqing",
-    "PRC",
-    "Asia/Calcutta",
-    "UTC",
-    "Etc/GMT+3",
-    "",
-  ];
-  const joined = (code: string | null) => (code && HOME_COUNTRIES.includes(code) ? code : null);
+test("before the first paint the page knows, from the time zone, whether there is a country to make room for", () => {
+  // Every zone of the two countries (IANA tz 2026a, older names included); any other zone opens with the world.
+  const AR =
+    "Argentina/Buenos_Aires Argentina/Cordoba Argentina/Salta Argentina/Jujuy Argentina/Tucuman Argentina/Catamarca Argentina/La_Rioja Argentina/San_Juan Argentina/Mendoza Argentina/San_Luis Argentina/Rio_Gallegos Argentina/Ushuaia Buenos_Aires Catamarca Cordoba Jujuy Mendoza";
+  const own = new Map<string, string>([
+    ...AR.split(" ").map((city) => [`America/${city}`, "AR"] as const),
+    ...["Asia/Shanghai", "Asia/Urumqi", "Asia/Chongqing", "Asia/Harbin", "Asia/Chungking", "Asia/Kashgar", "PRC"].map((zone) => [zone, "CN"] as const),
+  ]);
+  const zones = new Set([...own.keys(), ...Intl.supportedValuesOf("timeZone"), "Asia/Calcutta", "Asia/Hong_Kong", "UTC", "Etc/GMT+3", ""]);
   const marks = (stored: string | null, zone: string) => {
     const marked: string[] = [];
     runInNewContext(HOME_COUNTRY_BOOT_SCRIPT, {
@@ -227,8 +211,8 @@ test("before the first paint the page knows, as the time zone table does, whethe
     return marked.includes("data-expected");
   };
   for (const zone of zones) {
-    assert.deepEqual(homeCountryOf(null, zone), { code: joined(countryOfZone(zone)), chosen: false }, zone);
-    assert.equal(marks(null, zone), joined(countryOfZone(zone)) !== null, zone);
+    assert.deepEqual(homeCountryOf(null, zone), { code: own.get(zone) ?? null, chosen: false }, zone);
+    assert.equal(marks(null, zone), own.has(zone), zone);
   }
   for (const [stored, zone, expected] of [
     ["CN", "UTC", true],

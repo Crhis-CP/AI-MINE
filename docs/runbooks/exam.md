@@ -145,8 +145,6 @@ docker compose exec -T worker rm -rf /tmp/aimine-eval
 - 法规底账（`industry/laws/`，逐条对过官方原文的那些）永远进不到考试里：考的是程序自己写的。
 - 公布日期取自题卷；线上取自信源的列表。信源列表把日子写错，考试看不出来。
 
-读者端退回旧页期间（`READER_IMPL=old:policy`），读者看的不是这些字，不要考。
-
 应考走的程序在 `modules/policy/backend/exam-chain.ts`，`tests/policy-exam-chain.test.ts` 保证同一份原件、同样的模型回复，考试和线上让读者看到的一样。
 
 ### 服务器上自动考：过线公开详细解读，不过线收回

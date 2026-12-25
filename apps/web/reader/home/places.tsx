@@ -5,7 +5,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import dotsUrl from "@amp/industry/brand/world-dots.svg?url&no-inline";
 import frame from "@amp/industry/brand/world-dots.json";
-import { WORLD_POINTS as POINTS } from "../../app/lib/world-points.ts";
+import { WORLD_POINTS as POINTS } from "../../shared/world-points.ts";
 import { useRegionName } from "../feed/filters.tsx";
 import { IntentLink } from "../feed/ui.tsx";
 import { useEntryState } from "../lib/entry-state.ts";

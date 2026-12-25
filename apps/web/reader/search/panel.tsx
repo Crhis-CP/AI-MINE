@@ -1,12 +1,12 @@
-// The phone search layer itself (TASK-0908), the old one's markup and words (app/features/search/SearchPanel.tsx):
-// loaded the first time a reader opens search; native modality keeps focus and pointer events inside it. Recent
+// The phone search layer itself (TASK-0908), loaded the first time a reader opens search; native modality keeps focus and pointer events inside it. Recent
 // searches stay in this browser; the topics and the hot list come from the site's search navigation, read on each open.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Form, Link, useLocation, useNavigation } from "react-router";
 import type { z } from "zod";
-import { schemas as publicSchemas } from "@amp/contracts/http/public";
-import { apiFetch } from "../../app/lib/http.ts";
-import { addRecentSearch, clearRecentSearches, useRecentSearches } from "../../app/lib/local-state.ts";
+import type { schemas as publicSchemas } from "@amp/contracts/http/public";
+import { apiFetch } from "../../shared/http.ts";
+import { siteShapes } from "../lib/shapes.ts";
+import { addRecentSearch, clearRecentSearches, useRecentSearches } from "../lib/local-state.ts";
 import { feedWords } from "../feed/words.ts";
 import { localeOf, localizedPath } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
@@ -20,7 +20,7 @@ function readNavigation(): Promise<Suggestions> {
   shared ??= apiFetch("/api/site/search/suggestions", { signal: AbortSignal.timeout(10_000), baseUrl: window.location.origin })
     .then(async (result) => {
       if (!result.ok) throw new Error("Search navigation is unavailable");
-      return publicSchemas.SearchSuggestions.parse(await result.json());
+      return (await siteShapes()).SearchSuggestions.parse(await result.json());
     })
     .finally(() => {
       shared = null;

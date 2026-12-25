@@ -39,8 +39,7 @@ case ${1:-} in
     if [[ $1 == down ]]; then docker rm -f "$id" >/dev/null; echo 'Preview off'; exit 0; fi
     if [[ $(docker inspect --format '{{.State.Running}}' "$id") != true ]]; then echo 'Preview off'; exit 0; fi
     deadline=$(docker inspect --format '{{range .Config.Env}}{{if eq (index (split . "=") 0) "PREVIEW_EXPIRES"}}{{index (split . "=") 1}}{{end}}{{end}}' "$id")
-    reader=$(docker inspect --format '{{range .Config.Env}}{{if eq (index (split . "=") 0) "READER_IMPL"}}{{index (split . "=") 1}}{{end}}{{end}}' "$id")
-    echo "Preview running, reader=${reader:-image-default}, $((deadline - $(date +%s))) seconds remaining"
+    echo "Preview running, $((deadline - $(date +%s))) seconds remaining"
     ;;
   *) echo 'Usage: preview.sh up IMAGE [HOURS] | down | status' >&2; exit 2 ;;
 esac

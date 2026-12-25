@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
-import { apiFetch } from "../app/lib/http.ts";
-import { adminBody } from "../app/lib/admin-response.ts";
-import { apiGet, contractResult, loadOr404 } from "../app/lib/api.server.ts";
-import { adminGet } from "../app/lib/admin.server.ts";
+import { apiFetch } from "../shared/http.ts";
+import { adminBody } from "../admin/lib/admin-response.ts";
+import { apiGet, contractResult, loadOr404 } from "../shared/api.server.ts";
+import { adminGet } from "../admin/lib/admin.server.ts";
 
 test("public and admin loaders forward cancellation without turning it into a 503", async () => {
   const original = globalThis.fetch;

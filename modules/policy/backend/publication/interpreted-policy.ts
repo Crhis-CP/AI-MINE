@@ -3,7 +3,7 @@
  * of it every statement of the interpretation that stood up to the original, in the field the page has for it. What the
  * program read itself is never replaced by what a model says.
  */
-import { AGENT_METALS } from "@amp/contracts/http/agent";
+import { AGENT_METALS } from "@amp/contracts/agent-brief";
 import { Policy, type PolicyMineral } from "@amp/contracts/http/public";
 import type { z } from "zod";
 import { tidyCitation } from "../core/ar-instruments.ts";

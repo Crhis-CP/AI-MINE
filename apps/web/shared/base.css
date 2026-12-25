@@ -1,0 +1,908 @@
+@import "tailwindcss" source(none);
+
+/* Linked by every page of the site and of the admin: tokens, base styles and what both share. A page's own styles
+   live beside it and are imported by its module, so only that page links them (TASK-0715). */
+
+/* ---------------------------------------------------------------------------
+   Design tokens: warm off-white paper, ink text, one accent, hairline borders,
+   no gradients. Components use the semantic names below; values change per
+   theme only. The accent is the brand gold of the galaxy logo (DEC-78); only the
+   logotype itself (industry/brand/lockup*.svg) carries the gradient.
+   --------------------------------------------------------------------------- */
+
+/* Latin letters and figures in the brand faces (SIL OFL 1.1, self-hosted WOFF2 subsets, fonts/OFL.txt);
+   Chinese, and the punctuation Chinese text shares (· — … “ ”), falls through to the system faces, so no
+   Chinese web font is downloaded and Chinese punctuation keeps its width (DEC-78, R2). */
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/InstrumentSans_400Regular.woff2") format("woff2");
+  unicode-range: U+0000-00B6, U+00B8-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/InstrumentSans_600SemiBold.woff2") format("woff2");
+  unicode-range: U+0000-00B6, U+00B8-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/InstrumentSans_700Bold.woff2") format("woff2");
+  unicode-range: U+0000-00B6, U+00B8-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("./fonts/JetBrainsMono_500Medium.woff2") format("woff2");
+  unicode-range: U+0000-00B6, U+00B8-00FF, U+2212;
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-sans:
+    "Instrument Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Microsoft YaHei",
+    sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* Semantic colours. */
+  --color-bg: var(--bg);
+  --color-bg-sunk: var(--bg-sunk);
+  --color-bg-muted: var(--bg-muted);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-raised: var(--raised);
+  --color-sidebar: var(--sidebar);
+  --color-daybar: var(--daybar);
+  --color-field: var(--field);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-soft: var(--line-soft);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-softer: var(--accent-softer);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-note: var(--note);
+  --color-hot: var(--hot);
+  --color-hot-soft: var(--hot-soft);
+  --color-amber: var(--amber);
+  --color-amber-ink: var(--amber-ink);
+  --color-amber-soft: var(--amber-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-ink: var(--ok-ink);
+  --color-rank-1: var(--rank-1);
+  --color-rank-2: var(--rank-2);
+  --color-rank-3: var(--rank-3);
+  --color-rank-rest: var(--rank-rest);
+
+  /* Radius scale: mark 5 (inline code, kbd, tiny tags and swatches), control 8 (inputs, small
+     blocks), tile 10 (list rows, hover areas), card 12, panel 14 (wells, pictures), sheet 16 (dialogs,
+     sheets, hero shells); pills are rounded-full. Arbitrary radii are not used. */
+  --radius-mark: 5px;
+  --radius-control: 8px;
+  --radius-tile: 10px;
+  --radius-card: 12px;
+  --radius-panel: 14px;
+  --radius-sheet: 16px;
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* The original site's breakpoints: phones ≤ 640, the mobile shell up to 960, desktop above. */
+  --breakpoint-sm: 641px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 961px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+}
+
+:root {
+  /* Page widths follow the screen's shape. Lists fill the screen up to 21:9
+     and centre beyond it (32:9); reading pages fill a 16:9 screen and centre on wider ones. A browser
+     window is shorter than its screen (tabs, address bar), so a 16:9 screen gives a window of about 2:1
+     and a 21:9 screen one of about 2.7:1. 236px is the sidebar and the main area's padding. */
+  --page-max-wide: max(1200px, calc(270dvh - 56px));
+  --page-max-reading: max(1100px, calc(200dvh - 56px));
+  color-scheme: light;
+  --bg: #f9f6f0;
+  --bg-sunk: #f2eee6;
+  --bg-muted: #e9e4d9;
+  --surface: #ffffff;
+  --surface-2: #fdfbf7;
+  --raised: #ffffff;
+  --sidebar: #fcfaf5;
+  --daybar: #f1ece2;
+  --field: #eee9df;
+  --ink: #221e19;
+  --ink-2: #34302a;
+  --ink-3: #5f584e;
+  --ink-4: #6b6459;
+  --line: #e3ddd1;
+  --line-strong: #d6cfc1;
+  --line-soft: #ece7dd;
+  /* Brand gold from the galaxy logo (DEC-78, Owner 2026-11-05): the deep end of its ramp, 5.6:1 on paper. */
+  --accent: #8a5a17;
+  --accent-ink: #6e4710;
+  --accent-soft: rgba(160, 106, 30, 0.1);
+  --accent-softer: rgba(160, 106, 30, 0.06);
+  --accent-contrast: #ffffff;
+  /* The logo's bright gold: what entered the picks, where an event stands now, how many have moved. */
+  --gold: #c08a2c;
+  --note: #5f6a3c;
+  --hot: #b3402a;
+  --hot-soft: rgba(179, 64, 42, 0.08);
+  --amber: #b8873a;
+  --amber-ink: #7c5a24;
+  --amber-soft: rgba(184, 135, 58, 0.1);
+  --ok: #2f7d5c;
+  --ok-soft: rgba(47, 125, 92, 0.1);
+  --ok-ink: #2a6e51;
+  --rank-1: #b3402a;
+  --rank-2: #a3642f;
+  --rank-3: #96702e;
+  --rank-rest: #6b6459;
+  --shadow-card: 0 1px 2px rgba(34, 30, 25, 0.03);
+  --shadow-card-hover: 0 3px 12px rgba(34, 30, 25, 0.06);
+  --shadow-soft: 0 4px 12px rgba(34, 30, 25, 0.06);
+  --shadow-thumb: 0 1px 2px rgba(34, 30, 25, 0.1), 0 1px 1px rgba(34, 30, 25, 0.04);
+  --shadow-pop: 0 12px 32px rgba(34, 30, 25, 0.12);
+  --prose-ink: #2a251f;
+  --code-bg: #f5f1e9;
+  --selection: rgba(160, 106, 30, 0.18);
+  /* Source languages in the about page's flow (TASK-0654): cinnabar 中文, azurite English, malachite Español,
+     amethyst Português, graphite for the rest. */
+  --lang-zh: #bd5536;
+  --lang-en: #3d6b9e;
+  --lang-es: #2f7c5d;
+  --lang-pt: #7d5aa8;
+  --lang-other: #877f72;
+}
+
+[data-theme="dark"] {
+  /* Dark is a deep, slightly warm grey (Owner 2026-11-14 chose option A “深灰微暖”, with the gold kept as the accent): one step
+     lighter than the earlier near-black and without the brown cast of the 11-13 charcoal. Body text stays above 10:1 on the page,
+     the quietest text above 5:1. */
+  color-scheme: dark;
+  --bg: #1c1a17;
+  --bg-sunk: #211f1b;
+  --bg-muted: #2a2722;
+  --surface: #24221e;
+  --surface-2: #282521;
+  --raised: #2f2c27;
+  --sidebar: #1f1d19;
+  --daybar: #211f1b;
+  --field: rgba(255, 255, 255, 0.06);
+  --ink: #ece7dd;
+  --ink-2: #dbd5ca;
+  --ink-3: #b3ac9f;
+  --ink-4: #9a9387;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.12);
+  --line-soft: rgba(255, 255, 255, 0.06);
+  /* Brand gold, the light end of the logo ramp for dark paper (8.9:1). */
+  --accent: #e2b04f;
+  --accent-ink: #f0ca6e;
+  --accent-soft: rgba(226, 176, 79, 0.13);
+  --accent-softer: rgba(226, 176, 79, 0.07);
+  --accent-contrast: #000000;
+  --gold: #e2b04f;
+  --note: #a8b27a;
+  --hot: #d86a52;
+  --hot-soft: rgba(216, 106, 82, 0.12);
+  --amber: #d3b26a;
+  --amber-ink: #d3b26a;
+  --amber-soft: rgba(211, 178, 106, 0.12);
+  --ok: #5fc79a;
+  --ok-soft: rgba(95, 199, 154, 0.12);
+  --ok-ink: #7fd1ad;
+  --rank-1: #d86a52;
+  --rank-2: #d18a5e;
+  --rank-3: #d3b26a;
+  --rank-rest: #958d80;
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-soft: 0 6px 18px rgba(0, 0, 0, 0.35);
+  --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --prose-ink: #e0dacf;
+  --code-bg: #181613;
+  --selection: rgba(226, 176, 79, 0.22);
+  --lang-zh: #e48a6e;
+  --lang-en: #8aaedb;
+  --lang-es: #6dc39d;
+  --lang-pt: #b79de0;
+  --lang-other: #a59d8f;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  ::selection {
+    background: var(--selection);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  img {
+    max-width: 100%;
+  }
+}
+
+@layer components {
+  .feed-title:focus-visible {
+    outline: none;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border-radius: 9999px;
+    font-size: 13px;
+    color: var(--ink-4);
+    background: var(--bg-sunk);
+    border: 1px solid var(--line-soft);
+    transition:
+      color 120ms,
+      background-color 120ms,
+      border-color 120ms;
+  }
+  a.chip:hover {
+    color: var(--accent);
+    border-color: var(--line-strong);
+  }
+  .skeleton {
+    background: var(--bg-muted);
+    border-radius: var(--radius-control);
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+  /* Hide horizontal scrollbars on chip and tab rows that scroll on small screens. */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  /* Quiet scrollbars for side columns that scroll on their own. */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  /* <details> without the native marker (source lists, method notes). */
+  .disclosure > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+/* Where the browser can animate to an auto height, disclosures open and close smoothly. */
+@supports (interpolate-size: allow-keywords) {
+  .disclosure {
+    interpolate-size: allow-keywords;
+  }
+  .disclosure::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size 220ms var(--ease-out-quart),
+      content-visibility 220ms allow-discrete;
+  }
+  .disclosure[open]::details-content {
+    block-size: auto;
+  }
+}
+
+/* Cards are utilities so they take variants (lg:card: a card on desktop, a plain row on phones). */
+@utility card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+/* The well: a quiet sunk panel for what navigates or annotates rather than reads (the report's 报眼,
+   the hot lead's heat panel, notes on about and feedback). Radius is set where it is used. */
+@utility well {
+  background-color: var(--bg-sunk);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+  [data-theme="dark"] & {
+    background-color: color-mix(in srgb, var(--bg-muted) 60%, transparent);
+  }
+}
+@utility card-hover {
+  transition:
+    box-shadow 200ms var(--ease-out-quart),
+    border-color 200ms,
+    transform 200ms var(--ease-out-quart);
+  &:hover {
+    box-shadow: var(--shadow-card-hover);
+    border-color: var(--line-strong);
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The loader's dots (components/Logo.tsx LoadingDots). */
+@keyframes dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 280ms var(--ease-out-quart) both;
+}
+
+/* Enter/leave keyframes for Presence; --anim-ms overrides a default length. */
+@keyframes amp-collapse-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+@keyframes amp-collapse-out {
+  from {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@keyframes amp-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes amp-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes amp-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes amp-drop-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes amp-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes amp-slide-in-x {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+@keyframes amp-swap-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes amp-bump {
+  from {
+    transform: scale(0.7);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes amp-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes amp-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.anim-collapse-in {
+  animation: amp-collapse-in var(--anim-ms, 240ms) var(--ease-out-quart) both;
+}
+.anim-collapse-out {
+  animation: amp-collapse-out var(--anim-ms, 240ms) var(--ease-out-quart) both;
+}
+.anim-fade-in {
+  animation: amp-fade-in var(--anim-ms, 160ms) ease-out both;
+}
+.anim-fade-out {
+  animation: amp-fade-out var(--anim-ms, 160ms) ease-in both;
+}
+.anim-drop-in {
+  animation: amp-drop-in 140ms var(--ease-out-quart) both;
+}
+.anim-drop-out {
+  animation: amp-drop-out 140ms ease-in both;
+}
+.anim-notice-in {
+  animation: amp-notice-in 200ms var(--ease-out-quart) both;
+}
+.anim-slide-in-x {
+  animation: amp-slide-in-x 160ms var(--ease-out-quart) both;
+}
+.anim-swap-in {
+  animation: amp-swap-in 120ms var(--ease-out-quart) both;
+}
+.anim-bump {
+  animation: amp-bump 320ms var(--ease-out-quart) both;
+}
+.anim-pop-in {
+  animation: amp-pop-in 460ms var(--ease-out-quart) both;
+}
+.anim-draw {
+  stroke-dasharray: 1;
+  animation: amp-draw 900ms var(--ease-out-quart) both;
+}
+
+/* Cross-fade between pages; the theme switch fades the whole document. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Long-form reading (article bodies, reports, legal pages)
+   --------------------------------------------------------------------------- */
+/*
+ * Article text as Chinese long-form reading sites usually set it (16–17px at 1.63–1.88 in 680–730px): 17px on phones, 18px from xl in the 760px column, about 42 characters a
+ * line, at 1.8 with a little tracking; paragraphs a good breath apart.
+ */
+.prose {
+  color: var(--prose-ink);
+  font-size: 17px;
+  line-height: 1.8;
+  letter-spacing: 0.012em;
+  overflow-wrap: anywhere;
+  /* At most about 38 Chinese characters a line (DEC-78 reading page). */
+  max-width: 38em;
+}
+/* The reader's 宋体 choice for long reads: system serif faces only, nothing is downloaded. */
+:root[data-reading="serif"] .prose,
+:root[data-reading="serif"] .reading-serif {
+  font-family: "Songti SC", "STSong", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+  letter-spacing: 0.02em;
+}
+@media (min-width: 80rem) {
+  .prose {
+    font-size: 18px;
+  }
+}
+.prose > * + * {
+  margin-top: 1.2em;
+}
+.prose p {
+  margin: 0;
+}
+.prose p + p {
+  margin-top: 1.2em;
+}
+.prose h2,
+.prose h3,
+.prose h4,
+.prose h5 {
+  color: var(--ink);
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: 0;
+  scroll-margin-top: 88px;
+}
+.prose h2 {
+  font-size: 1.26em;
+  margin-top: 2.2em;
+}
+.prose h3 {
+  font-size: 1.1em;
+  margin-top: 1.8em;
+}
+.prose h4,
+.prose h5 {
+  font-size: 1em;
+  margin-top: 1.5em;
+}
+.prose :is(h2, h3, h4, h5) + * {
+  margin-top: 0.7em;
+}
+.prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 120ms;
+}
+.prose a:hover {
+  text-decoration-color: var(--accent);
+}
+.prose strong,
+.prose b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li {
+  margin-top: 0.35em;
+}
+.prose li::marker {
+  color: var(--ink-4);
+}
+.prose blockquote {
+  border-left: 3px solid var(--line-strong);
+  padding: 0.1em 0 0.1em 1em;
+  color: var(--ink-3);
+}
+.prose img,
+.prose video {
+  border-radius: var(--radius-tile);
+  margin-inline: auto;
+  height: auto;
+  background: var(--bg-sunk);
+}
+.prose figure {
+  margin: 1.5em 0;
+}
+.prose figcaption {
+  font-size: 13px;
+  color: var(--ink-4);
+  text-align: center;
+  margin-top: 0.6em;
+}
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--code-bg);
+  border: 1px solid var(--line-soft);
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-mark);
+}
+.prose pre {
+  position: relative;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  padding: 0.9em 1em;
+  overflow-x: auto;
+}
+.prose pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+.prose table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.prose th,
+.prose td {
+  border: 1px solid var(--line);
+  padding: 0.5em 0.75em;
+  text-align: left;
+}
+.prose th {
+  background: var(--bg-sunk);
+  font-weight: 600;
+}
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 2em 0;
+}
+
+/* Policy pages read smaller and quieter than article bodies, with numbered sections set apart. */
+.prose-compact {
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+@media (min-width: 80rem) {
+  .prose-compact {
+    font-size: 16px;
+    line-height: 1.85;
+  }
+}
+.prose-compact h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-top: 2.2em;
+  padding-top: 1.4em;
+  border-top: 1px solid var(--line);
+}
+.prose-compact h3 {
+  font-size: 16px;
+  margin-top: 1.6em;
+}
+.prose-compact table {
+  font-size: 13px;
+}
+.prose-compact td:first-child {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Report pages read on white paper in the light theme (F10); the archive column is halfway between the site sidebar and the paper. */
+:root:not([data-theme="dark"]) body:has(.report-shell) {
+  background: var(--surface);
+}
+
+/* Optional browser typography; no remote fonts or additional downloads. */
+:root[data-font="browser"] {
+  font-family: initial;
+}
+[data-font="browser"] body,
+[data-font="browser"] .font-sans {
+  font-family: inherit;
+}
+
+/* ---------------------------------------------------------------------------
+   Site frame (direction C, DEC-78): the header, the page and the footer share one centred column.
+   Phones: a 640px column with 16px gutters that respect the notch and Dynamic Island in landscape.
+   Desktop: the list width plus 28px gutters. Dual-screen and folded devices keep content off the hinge.
+   --------------------------------------------------------------------------- */
+.site-frame {
+  width: 100%;
+  margin-inline: auto;
+  max-width: 640px;
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+}
+@media (min-width: 961px) {
+  .site-frame {
+    max-width: calc(var(--page-max-wide) + 56px);
+    padding-inline: max(28px, env(safe-area-inset-left)) max(28px, env(safe-area-inset-right));
+  }
+}
+/* A page spanning two screens side by side (Surface Duo, folded-open dual screens): the frame keeps clear of the hinge. */
+@media (horizontal-viewport-segments: 2) {
+  .site-main .site-frame {
+    max-width: env(viewport-segment-width 0 0, 640px);
+    margin-inline: 0 auto;
+  }
+}
+
+/* Header contours: seven survey lines drifting slowly in the brand gold; still when motion is reduced. */
+.site-contours {
+  position: absolute;
+  inset: 0;
+  width: 200%;
+  height: 100%;
+  pointer-events: none;
+  animation: contour-drift 90s linear infinite;
+}
+.site-contours path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.11;
+  vector-effect: non-scaling-stroke;
+}
+[data-theme="dark"] .site-contours path {
+  opacity: 0.18;
+}
+@keyframes contour-drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-contours {
+    animation: none;
+  }
+}
+
+/* World map circles rise in turn once the counts arrive; still when motion is reduced. */
+.map-bubble {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: map-bubble-in 420ms var(--ease-out-quart, ease-out) both;
+}
+@keyframes map-bubble-in {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+}
+/* Each dot keeps sending out a soft ring, out of step with its neighbours, so the map reads as live; a dot
+   grows a little under the pointer or keyboard focus, and its name fades in beside it. */
+.map-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  pointer-events: none;
+  opacity: 0;
+  animation: map-pulse 3.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+}
+@keyframes map-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  70%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+.map-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 180ms var(--ease-out-quart, ease-out);
+}
+.map-dot-link:hover .map-dot,
+.map-dot-link:focus-visible .map-dot {
+  transform: scale(1.3);
+}
+.map-label {
+  animation: amp-fade-in 140ms ease-out both;
+}
+/* The shell's phone top row stands in only where a page has no top bar of its own (TASK-0568). */
+.site-main:has([data-phone-bar]) [data-phone-fallback-bar] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-bubble,
+  .map-pulse,
+  .map-label {
+    animation: none;
+  }
+  .map-dot {
+    transition: none;
+  }
+}
+
+/* New items on 精选, 全部动态 and 热点 fade and slide in where they appear (TASK-0587, Owner 2026-11-07). */
+@keyframes amp-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+[data-arrived] {
+  animation: amp-arrive 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-arrived] {
+    animation: none;
+  }
+}

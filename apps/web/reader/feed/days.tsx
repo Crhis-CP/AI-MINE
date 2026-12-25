@@ -4,7 +4,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { monthDay } from "@amp/contracts/time";
-import { beijingDate, beijingTime, beijingWeekday, NO_TIME } from "../../app/lib/format.ts";
+import { beijingDate, beijingTime, beijingWeekday, NO_TIME } from "../../shared/format.ts";
 import type { QuotedText } from "../item/body.ts";
 import type { ItemWords } from "../item/words.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";

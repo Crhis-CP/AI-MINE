@@ -4,8 +4,8 @@
 import { data, redirect, useLocation } from "react-router";
 import { canonicalCategoryFilter } from "@amp/contracts/taxonomy";
 import { SITE } from "@amp/industry/site";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
-import { markDegraded } from "../../app/lib/cache.server.ts";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { markDegraded } from "../../shared/cache.server.ts";
 import { Home } from "../home/page.tsx";
 import { readHome } from "../home/read.server.ts";
 import { localeOf, localizedPath } from "../i18n/locale.ts";

@@ -118,35 +118,11 @@ function inspect(source: ast.SourceFile, file: string): ModuleSyntax {
       }
     }
   }
-  const member = (node: ast.Node, name: string, kind: Kind) => {
+  const _member = (node: ast.Node, name: string, kind: Kind) => {
     const access = property(node);
     return access?.name === name && known(access.owner, kind);
   };
-  const compiledEntries = new Set<ast.Node>();
-  // One existing runtime import loads the web build, relative to this root; it cannot choose another package.
-  if (file === "apps/web/server.ts")
-    for (const statement of source.statements) {
-      if (!ast.isVariableStatement(statement)) continue;
-      for (const declaration of statement.declarationList.declarations) {
-        const init = declaration.initializer;
-        const call = init && ast.isAwaitExpression(init) ? init.expression : init;
-        if (!call || !ast.isCallExpression(call) || call.expression.kind !== ast.SyntaxKind.ImportKeyword) continue;
-        const arg = call.arguments[0];
-        if (!arg || !ast.isCallExpression(arg) || !member(arg.expression, "resolve", "path") || arg.arguments.length !== 2) continue;
-        const dir = arg.arguments[0];
-        if (
-          dir &&
-          ast.isPropertyAccessExpression(dir) &&
-          dir.name.text === "dirname" &&
-          ast.isMetaProperty(dir.expression) &&
-          dir.expression.keywordToken === ast.SyntaxKind.ImportKeyword &&
-          literal(arg.arguments[1]) === "build/server/index.js"
-        )
-          compiledEntries.add(call);
-      }
-    }
   const add = (argument: ast.Node | undefined, call?: ast.Node) => {
-    if (call && compiledEntries.has(call)) return void imports.add("./build/server/index.js");
     argument = unwrap(argument);
     let spec = literal(argument);
     // Cache-busting in the query does not change the imported module's path.

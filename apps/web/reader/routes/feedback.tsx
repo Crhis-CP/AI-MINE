@@ -1,0 +1,317 @@
+import { PhoneBar } from "../lists/PhoneBar.tsx";
+import { useTr } from "../i18n/index.ts";
+import { FEEDBACK_LIMITS } from "@amp/contracts/feedback-limits";
+import { SITE } from "@amp/industry/site";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
+import { Link } from "../i18n/navigation.tsx";
+import { Presence } from "../lists/Presence.tsx";
+import { pageMeta } from "../lib/seo.ts";
+import { localFeedbackOrigin } from "../lib/feedback-origin.ts";
+import { readDraft, writeDraft, type Draft } from "../copy/feedback-draft.ts";
+import { IconCheck, IconClose, IconImage } from "../lists/icons.tsx";
+import { LoadingDots } from "../../shared/Logo.tsx";
+import { AsideCard, ReadingLayout } from "../lists/Page.tsx";
+
+/** Shared caches may keep this page for five minutes. */
+export function headers() {
+  return { "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600" };
+}
+
+export function meta() {
+  return pageMeta({
+    title: "反馈",
+    description: `告诉 ${SITE.name} 哪里可以做得更好：内容、功能、接入或来源方的更正与下架请求。`,
+    descriptionEn: "Tell AI-MINE what could be better: content, features, integrations, or a correction or takedown request from a source.",
+    path: "/feedback",
+    image: "/og/pages/feedback.png",
+    noindex: true,
+  });
+}
+
+const TIPS = ["出问题的页面或文章链接", "你看到了什么，原本想做什么", "有截图更好，记得先遮盖敏感信息"];
+
+function FeedbackAside() {
+  const tr = useTr();
+  return (
+    <>
+      <AsideCard title={tr("写清楚这几点，处理更快")}>
+        <ol className="space-y-2.5">
+          {TIPS.map((t, i) => (
+            <li key={t} className="flex gap-2.5 text-[13px] leading-[1.6] text-ink-3">
+              <span className="mono mt-px text-[11px] font-bold text-accent">{String(i + 1).padStart(2, "0")}</span>
+              {tr.maybe(t)}
+            </li>
+          ))}
+        </ol>
+      </AsideCard>
+      <AsideCard title={tr("来源方")}>
+        <p className="text-[13px] leading-[1.75] text-ink-3">{tr("如果你是来源方，希望更正、下架或调整展示方式，写明对应的文章链接和你的诉求即可。")}</p>
+      </AsideCard>
+    </>
+  );
+}
+
+const { screenshotBytes: MAX_IMAGE, minText: MIN_TEXT, maxText: MAX_TEXT } = FEEDBACK_LIMITS;
+
+export default function FeedbackPage() {
+  const tr = useTr();
+  const [params] = useSearchParams();
+  const from = localFeedbackOrigin(params.get("from"));
+  const [draft, setDraft] = useState<Draft>({ content: "", email: "", pageUrl: from });
+  const restored = useRef(false);
+  const [shot, setShot] = useState<{ file: File; url: string } | null>(null);
+  const [state, setState] = useState<{ kind: "idle" | "sending" | "done" | "error"; message?: string; id?: number }>({ kind: "idle" });
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!restored.current) {
+      restored.current = true;
+      const saved = readDraft();
+      if (saved) setDraft((d) => ({ ...saved, pageUrl: from || d.pageUrl || saved.pageUrl }));
+      else if (!from && document.referrer.startsWith(`${location.origin}/`)) setDraft((d) => ({ ...d, pageUrl: document.referrer }));
+    }
+    if (from) setDraft((d) => ({ ...d, pageUrl: from }));
+  }, [from]);
+  useEffect(() => {
+    const t = setTimeout(() => writeDraft(draft.content || draft.email ? draft : null), 400);
+    return () => clearTimeout(t);
+  }, [draft]);
+
+  useEffect(() => {
+    if (!shot) return;
+    return () => URL.revokeObjectURL(shot.url);
+  }, [shot]);
+
+  const pick = (file: File | null | undefined) => {
+    if (!file) return;
+    if (file.type && !/^image\/(png|jpeg|jpg|webp|gif)$/.test(file.type))
+      return setState({ kind: "error", message: tr("截图需要是 PNG、JPEG、WebP 或 GIF。") });
+    if (file.size > MAX_IMAGE) return setState({ kind: "error", message: tr("截图原图不超过 8 MB。") });
+    setShot({ file, url: URL.createObjectURL(file) });
+    setState({ kind: "idle" });
+  };
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      if (file) pick(file);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (draft.content.trim().length < MIN_TEXT || draft.content.trim().length > MAX_TEXT)
+      return setState({ kind: "error", message: tr("反馈内容需要 2–5000 字。") });
+    setState({ kind: "sending" });
+    try {
+      const { FeedbackSubmissionFields } = await import("@amp/contracts/http/public");
+      if (!FeedbackSubmissionFields.safeParse({ content: draft.content, email: draft.email }).success)
+        return setState({ kind: "error", message: tr("请填写有效邮箱（最多200字符），或留空。") });
+      const pageUrl = draft.pageUrl ? new URL(draft.pageUrl, location.origin).href : "";
+      const screenshotHash = shot
+        ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", await shot.file.arrayBuffer()))].map((value) => value.toString(16).padStart(2, "0")).join("")
+        : null;
+      const signature = JSON.stringify([draft.content, draft.email, pageUrl, shot?.file.type ?? null, screenshotHash]);
+      const submission = draft.submission?.signature === signature ? draft.submission : { key: crypto.randomUUID(), signature };
+      const pendingDraft = { ...draft, submission };
+      setDraft(pendingDraft);
+      writeDraft(pendingDraft);
+      const form = new FormData();
+      form.set("content", draft.content);
+      form.set("email", draft.email);
+      form.set("pageUrl", pageUrl);
+      if (shot) form.set("screenshot", shot.file);
+      const res = await fetch("/api/site/feedback", { method: "POST", headers: { "Idempotency-Key": submission.key }, body: form });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) return setState({ kind: "error", message: body.detail ?? tr("提交失败，请稍后再试。") });
+      writeDraft(null);
+      setState({ kind: "done", id: body.id });
+      setDraft({ content: "", email: "", pageUrl: "" });
+      setShot(null);
+    } catch {
+      setState({ kind: "error", message: tr("暂时无法确认是否提交成功，请保留当前内容，稍后重试。") });
+    }
+  };
+
+  if (state.kind === "done") {
+    return (
+      <ReadingLayout phoneBar={<PhoneBar back={{ to: "/" }} title={tr("反馈")} />}>
+        <div className="card px-6 py-14 text-center">
+          <div className="anim-pop-in mx-auto flex size-14 items-center justify-center rounded-full bg-accent text-accent-contrast">
+            <IconCheck size={26} />
+          </div>
+          <h1 data-page-title="" className="mt-6 text-[22px] font-semibold text-ink">
+            {tr("收到了，谢谢你")}
+          </h1>
+          <p className="mt-2 text-[14px] text-ink-3">
+            {tr("反馈编号")} <span className="mono font-semibold text-ink">#{state.id}</span>
+            {tr("，需要回复时我们会引用这个编号。")}
+          </p>
+          <button type="button" onClick={() => setState({ kind: "idle" })} className="mt-6 mr-4 text-[14px] text-accent">
+            {tr("再写一条")}
+          </button>
+          <Link
+            to="/"
+            className="mt-8 inline-flex h-10 items-center rounded-full bg-ink px-6 text-[14px] font-medium text-bg transition-opacity hover:opacity-90"
+          >
+            {tr("回到精选")}
+          </Link>
+        </div>
+      </ReadingLayout>
+    );
+  }
+
+  const field =
+    "w-full rounded-card bg-bg-sunk text-ink outline-none ring-1 ring-inset ring-line-soft transition-[background-color,box-shadow] placeholder:text-ink-4 hover:ring-line-strong focus:bg-surface focus:shadow-[0_0_0_3px_var(--accent-soft)] focus:ring-accent dark:bg-bg-muted/60 dark:focus:bg-surface";
+  const label = "mb-2 block text-[13px] font-semibold text-ink";
+  const contentLength = draft.content.trim().length;
+  const remaining = Math.max(0, MIN_TEXT - contentLength);
+  const canSend = contentLength >= MIN_TEXT && contentLength <= MAX_TEXT && state.kind !== "sending";
+  return (
+    <ReadingLayout phoneBar={<PhoneBar back={{ to: "/" }} title={tr("反馈")} />} aside={<FeedbackAside />}>
+      <header>
+        <h1 data-page-title="" className="text-[24px] font-semibold leading-[1.3] text-ink">
+          {tr("说说你的想法")}
+        </h1>
+        <p className="mt-2 text-[14.5px] leading-relaxed text-ink-3">{tr("发现 bug、想要的功能、看不顺眼的地方，都可以告诉我，我都会看到。")}</p>
+      </header>
+
+      <form
+        onSubmit={submit}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          pick(e.dataTransfer.files[0]);
+        }}
+        className={`card mt-6 overflow-hidden transition-shadow ${dragging ? "shadow-[0_0_0_3px_var(--accent-soft)] ring-1 ring-accent" : ""}`}
+      >
+        <div className="space-y-5 p-5 sm:p-6">
+          <div>
+            <label htmlFor="fb-content" className={label}>
+              {tr("想说点什么？")}
+            </label>
+            <div className="relative">
+              <textarea
+                id="fb-content"
+                aria-describedby="fb-content-hint"
+                required
+                rows={9}
+                minLength={MIN_TEXT}
+                maxLength={MAX_TEXT}
+                value={draft.content}
+                onChange={(e) => setDraft({ ...draft, content: e.target.value })}
+                placeholder={tr("例如：我在搜索“紫金矿业”时遇到……我原本想……")}
+                className={`${field} block resize-y px-4 pb-8 pt-3.5 text-[16px] sm:text-[14.5px] leading-relaxed`}
+              />
+              <span className="mono pointer-events-none absolute bottom-3 right-4 text-[11px] text-ink-4">
+                {draft.content.length} / {MAX_TEXT}
+              </span>
+            </div>
+            <p id="fb-content-hint" aria-live="polite" className="mt-2 text-[12px] text-ink-3">
+              {tr("至少填写")}
+              {MIN_TEXT}
+              {tr("字")}
+              {remaining > 0 && tr("，还差 {remaining} 字可发送", { remaining })}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="fb-email" className={label}>
+              {tr("邮箱")} <span className="font-normal text-ink-4">{tr("（选填）")}</span>
+            </label>
+            <input
+              id="fb-email"
+              type="email"
+              maxLength={FEEDBACK_LIMITS.maxEmail}
+              value={draft.email}
+              onChange={(e) => setDraft({ ...draft, email: e.target.value })}
+              placeholder={tr("方便接收回复的邮箱")}
+              className={`${field} h-11 px-4 text-[16px] sm:text-[14.5px]`}
+            />
+          </div>
+
+          <div>
+            <span className={label}>
+              {tr("截图")} <span className="font-normal text-ink-4">{tr("（选填）")}</span>
+            </span>
+            {shot ? (
+              <div className="flex items-center gap-4 well rounded-card p-3">
+                <img src={shot.url} alt={tr("截图预览")} className="h-16 w-24 shrink-0 rounded-control border border-line bg-surface object-cover" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-medium text-ink-2">{shot.file.name}</div>
+                  <div className="mono mt-0.5 text-[11.5px] text-ink-4">{(shot.file.size / 1024 / 1024).toFixed(2)} MB</div>
+                </div>
+                <button
+                  type="button"
+                  aria-label={tr("移除截图")}
+                  onClick={() => setShot(null)}
+                  className="grid size-8 shrink-0 place-items-center rounded-full text-ink-4 transition-colors hover:bg-surface hover:text-ink"
+                >
+                  <IconClose size={15} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className={`group flex w-full items-center gap-3.5 rounded-card border border-dashed px-4 py-3.5 text-left transition-colors ${dragging ? "border-accent bg-accent-softer" : "border-line-strong hover:border-ink-4 hover:bg-bg-sunk/60"}`}
+              >
+                <span className="grid size-10 shrink-0 place-items-center well rounded-tile text-ink-3 transition-colors group-hover:text-accent">
+                  <IconImage size={19} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[13.5px] font-semibold text-ink-2">{tr("添加一张问题截图")}</span>
+                  <span className="mt-0.5 block text-[12px] leading-relaxed text-ink-4">
+                    {tr("粘贴或拖到这里也可以 · 请先遮盖敏感信息；PNG、JPEG、WebP 或 GIF，原图不超过 8 MB")}
+                  </span>
+                </span>
+              </button>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="sr-only"
+              onChange={(e) => pick(e.target.files?.[0])}
+            />
+          </div>
+
+          <Presence show={state.kind === "error"} enter="anim-notice-in" exit="anim-fade-out" duration={160}>
+            <p role="alert" className="rounded-tile bg-hot-soft px-3.5 py-2.5 text-[13px] text-hot">
+              {state.kind === "error" ? state.message : ""}
+            </p>
+          </Presence>
+        </div>
+
+        <div className="flex flex-col-reverse gap-4 border-t border-line-soft bg-bg-sunk/50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:bg-bg-muted/30">
+          <p className="text-[12px] leading-relaxed text-ink-4 sm:max-w-[400px]">
+            {tr("反馈正文、选填联系方式、页面信息和截图将保存在本站，并转发至私有飞书群“AI矿策－读者反馈”供授权人员处理。请勿提交无关敏感信息，详情见")}
+            <Link to="/privacy" className="text-accent hover:underline">
+              {tr("隐私说明")}
+            </Link>
+            {tr("。")}
+          </p>
+          <button
+            type="submit"
+            disabled={!canSend}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-full bg-accent px-6 text-[14px] font-medium text-accent-contrast transition-[background-color,opacity] hover:bg-accent-ink disabled:bg-line-strong disabled:text-ink-4 sm:self-auto"
+          >
+            {state.kind === "sending" && <LoadingDots className="text-[14px]" />}
+            {tr("发送反馈")}
+          </button>
+        </div>
+      </form>
+    </ReadingLayout>
+  );
+}

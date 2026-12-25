@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { apiBaseFor, apiForwardHeaders, isPrivateApiPath, privateHostHeaders } from "../api-target.ts";
-import { adminGet } from "../app/lib/admin.server.ts";
+import { adminGet } from "../admin/lib/admin.server.ts";
 import { devEdge } from "../vite.config.ts";
 import { privateWebHostname, webHostPolicy } from "../host-policy.ts";
 import { fetchWithHost } from "../http-probe.ts";
@@ -23,7 +23,7 @@ test("web dev and start commands share one API target even with a stale private 
   // Observe the environment actually delivered by each package command, without starting a second web server.
   const probe = `#!/bin/sh\nexec "$FIXTURE_NODE" -e 'process.stdout.write(JSON.stringify({API_BASE_URL:process.env.API_BASE_URL,PRIVATE_API_BASE_URL:process.env.PRIVATE_API_BASE_URL,WEB_ROUTE_GROUP:process.env.WEB_ROUTE_GROUP}))'\n`;
   for (const name of ["react-router", "node"]) writeFileSync(path.join(bin, name), probe, { mode: 0o700 });
-  for (const name of ["dev", "dev:private", "dev:reader", "start"]) {
+  for (const name of ["dev", "dev:private", "start"]) {
     for (const target of [undefined, "http://127.0.0.1:49002"]) {
       const result = spawnSync("/bin/sh", ["-c", scripts[name]!], {
         env: { PATH: bin, FIXTURE_NODE: process.execPath, API_BASE_URL: env.API_BASE_URL, ...(target ? { PRIVATE_API_BASE_URL: target } : {}) },
@@ -33,7 +33,7 @@ test("web dev and start commands share one API target even with a stale private 
       assert.equal(result.error, undefined);
       assert.equal(result.status, 0, result.stderr);
       const supplied = JSON.parse(result.stdout);
-      assert.equal(supplied.WEB_ROUTE_GROUP, { dev: "public", "dev:private": "private", "dev:reader": "reader", start: undefined }[name]);
+      assert.equal(supplied.WEB_ROUTE_GROUP, { dev: undefined, "dev:private": "private", start: undefined }[name]);
       assert.equal(apiBaseFor(supplied), env.API_BASE_URL);
     }
   }
@@ -89,43 +89,45 @@ test("Vite devEdge ignores the retired target while preserving path, Host and co
     await once(api, "listening");
   }
   const local = apis.map((api) => `http://127.0.0.1:${(api.address() as AddressInfo).port}`);
-  let middleware!: (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
-  const configure = devEdge({ API_BASE_URL: local[0], PRIVATE_API_BASE_URL: local[1], PRIVATE_HOST: "private.localhost" }).configureServer;
-  assert.equal(typeof configure, "function");
-  await (configure as (server: unknown) => void)({
-    middlewares: {
-      use(handler: typeof middleware) {
-        middleware = handler;
-      },
-    },
-  });
-  const edge = createServer((req, res) =>
-    middleware(req, res, () => {
-      res.statusCode = 404;
-      res.end();
-    }),
-  );
+  type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+  /** The dev server of one build: the reader's (no group named) or the admin's. */
+  const edgeOf = async (group?: "private") => {
+    let middleware!: Middleware;
+    const env = { API_BASE_URL: local[0], PRIVATE_API_BASE_URL: local[1], PRIVATE_HOST: "private.localhost", ...(group ? { WEB_ROUTE_GROUP: group } : {}) };
+    const configure = devEdge(env).configureServer as (server: unknown) => void;
+    configure({ middlewares: { use: (handler: Middleware) => void (middleware = handler) } });
+    const server = createServer((req, res) =>
+      middleware(req, res, () => {
+        res.statusCode = 404;
+        res.end();
+      }),
+    );
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    return { server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  };
+  const reader = await edgeOf(),
+    admin = await edgeOf("private");
   t.after(async () => {
-    for (const server of [edge, ...apis]) {
+    for (const server of [reader.server, admin.server, ...apis]) {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
-  edge.listen(0, "127.0.0.1");
-  await once(edge, "listening");
-  const origin = `http://127.0.0.1:${(edge.address() as AddressInfo).port}`;
   for (const path of ["/api/auth/options?a=%2F&a=", "/api/admin/sources?x=1"]) {
-    const response = await fetchWithHost(origin + path, PRIVATE_HOST, { headers: { "X-Forwarded-Host": "spoofed.invalid" } });
+    const headers = { "X-Forwarded-Host": "spoofed.invalid" };
+    const response = await fetchWithHost(admin.origin + path, PRIVATE_HOST, { headers });
     assert.deepEqual(await response.json(), { target: "public", path, forwarded: PRIVATE_HOST });
+    assert.equal((await fetchWithHost(reader.origin + path, PRIVATE_HOST, { headers })).status, 404, `the reader's dev server: ${path}`);
   }
   for (const path of ["/api/auth/options", "/admin/login", "/%61dmin/login.data", "/sources/old"]) {
-    const response = await fetch(origin + path, { redirect: "manual", headers: { "X-Forwarded-Host": PRIVATE_HOST } });
+    const response = await fetch(reader.origin + path, { redirect: "manual", headers: { "X-Forwarded-Host": PRIVATE_HOST } });
     assert.equal(response.status, 404, path);
     assert.equal(response.headers.get("Set-Cookie"), null);
     await response.text();
   }
   const path = "/api/site/items?q=/api/auth/options";
-  assert.deepEqual(await (await fetch(origin + path)).json(), { target: "public", path, forwarded: null });
+  assert.deepEqual(await (await fetch(reader.origin + path)).json(), { target: "public", path, forwarded: null });
 });
 
 test("private Host configuration shares API normalization and permits the public site", () => {

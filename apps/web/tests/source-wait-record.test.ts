@@ -7,7 +7,7 @@ import { createServer } from "vite";
 
 const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom" });
 after(() => server.close());
-const { SourceWaitRecord } = await server.ssrLoadModule(fileURLToPath(new URL("../app/routes/admin/source.tsx", import.meta.url)));
+const { SourceWaitRecord } = await server.ssrLoadModule(fileURLToPath(new URL("../admin/routes/source.tsx", import.meta.url)));
 const render = (detail: Record<string, unknown> | null) => renderToStaticMarkup(createElement(SourceWaitRecord, { detail }));
 
 test("source waiting records explain the historical reason and planned time without claiming current recovery", () => {

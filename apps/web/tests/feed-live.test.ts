@@ -1,7 +1,7 @@
 // Which reader lists show arriving news as it comes, and which new cards fade in (TASK-0587, Owner 2026-11-07).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrivalKeys, liveList, markArrivals, onHotList } from "../app/features/feed/live.ts";
+import { arrivalKeys, liveList, markArrivals, onHotList } from "../reader/lib/live.ts";
 
 test("精选, the first page of 全部动态 and 热点 are live; deeper pages and other lists wait for the reader", () => {
   assert.equal(liveList("/", ""), true);

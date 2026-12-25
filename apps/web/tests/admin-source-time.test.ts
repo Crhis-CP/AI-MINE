@@ -4,7 +4,7 @@
 // Pure functions; no web build needed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bj, bjSource } from "../app/features/admin/format.ts";
+import { bj, bjSource } from "../admin/parts/format.ts";
 
 const dayStart = "2026-09-23T16:00:00.000Z"; // 2026-09-24 00:00:00 in Beijing
 

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NEWS_COUNTRIES } from "@amp/industry/jurisdictions";
-import { WORLD_POINTS } from "../app/lib/world-points.ts";
+import { WORLD_POINTS } from "../shared/world-points.ts";
 import type { Card } from "../reader/feed/card.tsx";
 import {
   blocksOf,

@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { RouteConfigEntry } from "@react-router/dev/routes";
-import type { ModulePage } from "@amp/contracts/modules";
-import { MODULES } from "@amp/site/modules";
-import rewrittenReaderRoutes from "../apps/web/reader/routes.ts";
+import adminRoutes from "../apps/web/admin/routes.ts";
+import readerRoutes from "../apps/web/reader/routes.ts";
 import {
   COUNTRY_PAGES,
   deviceClass,
@@ -116,29 +115,10 @@ const sample = (path: string) =>
     .replace(/:page/g, "2")
     .replace(/:[A-Za-z]+/g, "x-1")}`;
 
-test("every public reader route, Chinese and English, is counted under its own pattern; no private page is", () => {
-  const routes = readFileSync(new URL("../apps/web/app/routes.ts", import.meta.url), "utf8");
-  const publicPart = routes.slice(routes.indexOf("const publicRoutes"), routes.indexOf("const privateRoutes"));
-  const core = [...publicPart.matchAll(/route\(en\("([^"]+)"\)/g)].map((m) => m[1]!);
-  const modulePages = MODULES.flatMap((m) => (m.pages ?? []).flatMap((p) => ("layout" in p ? p.pages : [p as ModulePage]))).map((p) => p.path);
-  const adminPages = MODULES.flatMap((m) => m.adminPages ?? []).map((p) => p.path);
-  assert.ok(core.length >= 20 && modulePages.length >= 6, "route list read");
-  for (const path of ["", ...core, ...modulePages]) {
-    for (const address of [sample(path), `/en${sample(path) === "/" ? "" : sample(path)}`]) {
-      const page = readerPage(address);
-      assert.ok(page, `not counted: ${address}`);
-      assert.equal(page.route, `/${path}`.replace(/:publicId/, ":id").replace(/^\/$/, "/"), address);
-      assert.equal(page.english, address.startsWith("/en"));
-    }
-  }
-  for (const path of [...adminPages, ...[...routes.slice(routes.indexOf("const privateRoutes")).matchAll(/route\("([^"]+)"/g)].map((m) => m[1]!)])
-    assert.equal(readerPage(sample(path)), null, path);
-});
-
-test("every page of the rewritten reader answers in both languages and is counted under its own pattern", () => {
+test("every reader page answers in both languages and is counted under its own pattern; no admin page is", () => {
   const paths = (entries: readonly RouteConfigEntry[]): string[] =>
     entries.flatMap((entry) => [...(entry.path ? [entry.path] : []), ...paths(entry.children ?? [])]);
-  const pages = paths(rewrittenReaderRoutes).filter((path) => path !== "*");
+  const pages = paths(readerRoutes).filter((path) => path !== "*");
   assert.ok(pages.includes("en?"), "route list read");
   for (const page of pages) {
     // One optional static segment gives every page its English address (DEC-78), so the beacon sees both.
@@ -151,6 +131,9 @@ test("every page of the rewritten reader answers in both languages and is counte
       assert.equal(counted.english, address.startsWith("/en"));
     }
   }
+  const admin = paths(adminRoutes);
+  assert.ok(admin.includes("admin/policies"), admin.join());
+  for (const path of admin) assert.equal(readerPage(sample(path)), null, path);
 });
 
 test("referring sites are kept as a bare host, never this site's own, never a path or query", () => {
@@ -237,7 +220,7 @@ test("an IPv6 visitor is its /64 network: the part a phone changes on its own do
 });
 
 test("a country page counts only for a country that has one, the list the web app uses (TASK-0634)", () => {
-  const web = readFileSync(new URL("../apps/web/app/lib/home-country.ts", import.meta.url), "utf8");
+  const web = readFileSync(new URL("../apps/web/reader/lib/home-country.ts", import.meta.url), "utf8");
   const listed = /HOME_COUNTRIES[^=]*=\s*\[([^\]]*)\]/.exec(web)?.[1];
   assert.ok(listed, "HOME_COUNTRIES read");
   assert.deepEqual(

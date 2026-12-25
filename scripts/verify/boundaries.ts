@@ -53,15 +53,15 @@ export const ALLOWED_EDGES: Record<string, readonly string[]> = {
   ...Object.fromEntries(PLATFORM.map((name) => [name, L0.filter((other) => other !== name)])),
   ...Object.fromEntries(Object.entries(DOMAIN_EDGES).map(([name, deps]) => [`@amp/${name}`, [...L0, ...amp(deps)]])),
   "@amp/industry": ["@amp/site"],
-  "@amp/site": ["@amp/policy", "@amp/contracts", "@amp/metals", "@amp/site-admin", "@amp/web"],
-  "@amp/policy": [...L0, ...amp(DOMAIN_EDGES.policy!), "@amp/backend", "@amp/web", "@amp/industry"],
-  "@amp/site-admin": ["@amp/metals", "@amp/backend", "@amp/contracts", "@amp/web", "@amp/industry"],
-  "@amp/metals": ["@amp/backend", "@amp/contracts", "@amp/web"],
+  "@amp/site": ["@amp/policy", "@amp/metals", "@amp/site-admin"],
+  "@amp/policy": [...L0, ...amp(DOMAIN_EDGES.policy!), "@amp/backend", "@amp/industry"],
+  "@amp/site-admin": ["@amp/metals", "@amp/backend", "@amp/contracts", "@amp/industry"],
+  "@amp/metals": ["@amp/backend", "@amp/contracts"],
   "@amp/contracts": [],
   "@amp/backend": ["@amp/policy", "@amp/contracts", "@amp/industry", "@amp/config", "@amp/site", "@amp/metals", "@amp/site-admin"],
   "@amp/api": ["@amp/backend", "@amp/industry", "@amp/site", ...L0, ...DOMAINS],
   "@amp/worker": ["@amp/backend", "@amp/industry", "@amp/site", ...L0, ...DOMAINS],
-  "@amp/web": amp(["contracts", "industry", "site"]),
+  "@amp/web": amp(["contracts", "industry"]),
   "@amp/testkit": L0,
 };
 
@@ -203,6 +203,10 @@ export function checkBoundaries(root: string, files: readonly string[], backendB
       if (spec.startsWith(".")) {
         const target = path.posix.normalize(path.posix.join(path.posix.dirname(f), spec));
         if (!target.startsWith(`${w.dir}/`)) problems.push(`${f}: imports ${spec}, outside ${w.dir}; use the other package's public entry`);
+        // The site and the admin are two builds that share shared/ and nothing else.
+        const [from, to] = [f, target].map((file) => /^apps\/web\/(admin|reader|shared)\//.exec(file)?.[1]);
+        if (from && to && to !== from && to !== "shared")
+          problems.push(`${f}: imports ${spec}; what the reader's pages and the admin both use belongs in apps/web/shared`);
         continue;
       }
       if (spec.startsWith("node:")) continue;
@@ -263,7 +267,7 @@ export function checkBoundaries(root: string, files: readonly string[], backendB
   };
   const web = spaces.find((space) => space.name === "@amp/web");
   if (web) {
-    const pending = [...sourceFiles].filter((file) => file.startsWith(`${web.dir}/`) || /^modules\/[^/]+\/web(?:\/|\.[cm]?[jt]sx?$)/.test(file));
+    const pending = [...sourceFiles].filter((file) => file.startsWith(`${web.dir}/`));
     const visited = new Set<string>();
     while (pending.length) {
       const file = pending.pop()!;

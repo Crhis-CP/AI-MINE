@@ -4,7 +4,7 @@
 // reader has opened in list.ts.
 import { memo, type ReactNode } from "react";
 import { beijingDate, beijingTime } from "@amp/contracts/time";
-import { markRead } from "../../app/lib/local-state.ts";
+import { markRead } from "../lib/local-state.ts";
 import { type Card, categoryName, dayOnly, foldsReports, soleCredit } from "../feed/card.tsx";
 import { type GroupFilters, GroupSources } from "../feed/groups.tsx";
 import { PostMedia, QuotedPost } from "../feed/post.tsx";

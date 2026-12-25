@@ -3,33 +3,23 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./module": "./module.ts",
-    "./web": "./web.ts",
     "./server": "./server.ts",
     "./read": "./backend/read.ts",
     "./laws": "./backend/laws/read.ts",
     "./reports": "./backend/reports.ts",
-    "./language": "./backend/language.ts",
-    "./relations": "./backend/relations.ts",
     "./fallback-quality": "./backend/domain/fallback-quality.ts",
     "./model-evidence": "./backend/domain/model-evidence.ts"
   },
   "dependencies": {
-    "@amp/contracts": "*",
-    "@amp/web": "*",
-    "react": "19.3.1",
-    "react-router": "8.5.3",
     "@amp/backend": "*",
-    "fastify": "5.12.8",
-    "zod": "4.6.7",
+    "@amp/contracts": "*",
     "@amp/industry": "*",
     "cheerio": "1.2.0",
     "domhandler": "5.0.3",
+    "fastify": "5.12.8",
     "pdfjs-dist": "6.4.299",
     "pg-boss": "12.34.0",
-    "sanitize-html": "2.18.1"
-  },
-  "devDependencies": {
-    "@types/react": "19.3.0"
+    "sanitize-html": "2.18.1",
+    "zod": "4.6.7"
   }
 }

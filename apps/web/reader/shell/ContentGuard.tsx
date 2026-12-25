@@ -17,7 +17,7 @@
 // Policy pages and module pages are left alone, as before.
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigation, useNavigationType, useRevalidator } from "react-router";
-import { apiFetch } from "../../app/lib/http.ts";
+import { apiFetch } from "../../shared/http.ts";
 import { basePath, fill, localeOf, wordsFor } from "../i18n/locale.ts";
 import { arrivalKeys, LIVE_TOP, liveList, markArrivals } from "../lib/live.ts";
 import { type ListSnapshot, readSnapshot, restoreAnchor, saveSnapshot } from "../lib/restore.ts";

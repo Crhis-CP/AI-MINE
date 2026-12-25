@@ -1,4 +1,5 @@
-import { FEEDBACK_LIMITS, FeedbackSubmissionFields } from "@amp/contracts/http/public";
+import { FEEDBACK_LIMITS } from "@amp/contracts/feedback-limits";
+import { FeedbackSubmissionFields } from "@amp/contracts/http/public";
 // Feedback: content, optional email, page URL, one optional screenshot. It stays on the server and is
 // forwarded only by the worker to the approved private feedback chat; admin pages keep the screenshot. Abuse control
 // uses an unreadable network identifier, persistent hourly limits and moderator bans.

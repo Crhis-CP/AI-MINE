@@ -35,7 +35,7 @@ async function freePort() {
 }
 
 export async function takeDemoShots(outDir = mkdtempSync(path.join(os.tmpdir(), "aimine-shots-"))) {
-  if (!existsSync(path.join(ROOT, "apps/web/build/public/server/index.js"))) throw new Error("Build the web first: npm run build --workspace @amp/web");
+  if (!existsSync(path.join(ROOT, "apps/web/build/reader/server/index.js"))) throw new Error("Build the web first: npm run build --workspace @amp/web");
   mkdirSync(outDir, { recursive: true });
   const api = await startDemoReaderApi(await freePort());
   const port = await freePort();

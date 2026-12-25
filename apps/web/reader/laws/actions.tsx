@@ -2,9 +2,9 @@
 // phones a bar at the foot of the screen with the first two, and a sheet with the page's sections and the rest.
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { copyText } from "../../app/lib/clipboard.ts";
-import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { noteMoved, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
+import { copyText } from "../lib/clipboard.ts";
+import { feedbackPath } from "../lib/feedback-origin.ts";
+import { noteMoved, toggleTracked, useIsTracked } from "../lib/tracking.ts";
 import { Menu, MenuItem, Sheet, shareOrCopy } from "../item/tools.tsx";
 import { itemWords } from "../item/words.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
@@ -40,7 +40,7 @@ const TRACK_LOOK = {
   /** In words, under a row of a list. */
   text: () => `${TEXT_BUTTON} !my-0 !gap-1.5`,
 };
-/** Kept in this browser only (app/lib/tracking.ts). */
+/** Kept in this browser only (reader/lib/tracking.ts). */
 export function TrackButton({
   id,
   olderId,

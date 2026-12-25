@@ -1,5 +1,5 @@
 // Days as the event page, the home page and the tracking board name them (TASK-1043).
-import { dateFormatFor } from "../../app/lib/format.ts";
+import { dateFormatFor } from "../../shared/format.ts";
 
 const DAY_MS = 86_400_000;
 /** Whole days from one ISO date to another; negative when it is behind. */

@@ -3,7 +3,7 @@
 // how much of the ring is drawn. The page is checked in reader-saved.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { LocalStarredItem } from "../app/lib/local-state.ts";
+import type { LocalStarredItem } from "../reader/lib/local-state.ts";
 import { backupName, batches, groupSaved, periodOf, ringOffset, savedArticles, sourceName } from "../reader/saved/list.ts";
 
 // Wednesday 2026-12-09, a quarter past three in the afternoon on the reader's device.

@@ -11,98 +11,92 @@
   "apps/api/src/routes/static.ts": {
     "lint/suspicious/noImplicitAnyLet": 1
   },
-  "apps/web/app/app.css": {
-    "lint/complexity/noImportantStyles": 5
-  },
-  "apps/web/app/components/shell/ThemeSwitch.tsx": {
-    "lint/a11y/useSemanticElements": 1
-  },
-  "apps/web/app/components/ui/IntentLink.tsx": {
-    "lint/correctness/useExhaustiveDependencies": 3
-  },
-  "apps/web/app/components/ui/Score.tsx": {
-    "lint/a11y/useAriaPropsSupportedByRole": 1
-  },
-  "apps/web/app/features/admin/ui.tsx": {
+  "apps/web/admin/parts/ui.tsx": {
     "lint/a11y/noStaticElementInteractions": 1,
     "lint/a11y/useKeyWithClickEvents": 1,
     "lint/suspicious/noArrayIndexKey": 1,
     "lint/suspicious/noConfusingVoidType": 1
   },
-  "apps/web/app/features/changelog/text.tsx": {
-    "lint/suspicious/noArrayIndexKey": 1
-  },
-  "apps/web/app/features/copy/CopyPage.tsx": {
+  "apps/web/admin/root.tsx": {
     "lint/security/noDangerouslySetInnerHtml": 1
   },
-  "apps/web/app/features/feed/ReadingGroup.tsx": {
-    "lint/correctness/useExhaustiveDependencies": 3
-  },
-  "apps/web/app/features/item/ArticleBody.tsx": {
-    "lint/security/noDangerouslySetInnerHtml": 1
-  },
-  "apps/web/app/features/report/Halftone.tsx": {
-    "lint/a11y/noAriaHiddenOnFocusable": 1
-  },
-  "apps/web/app/features/report/IssueDots.tsx": {
-    "lint/a11y/noAriaHiddenOnFocusable": 1
-  },
-  "apps/web/app/features/report/ReportNav.tsx": {
-    "lint/correctness/useExhaustiveDependencies": 1
-  },
-  "apps/web/app/features/report/ReportPaper.tsx": {
-    "lint/suspicious/noArrayIndexKey": 2
-  },
-  "apps/web/app/features/story/HeatChart.tsx": {
-    "lint/a11y/noNoninteractiveTabindex": 1
-  },
-  "apps/web/app/lib/api.server.ts": {
-    "lint/suspicious/useIterableCallbackReturn": 1
-  },
-  "apps/web/app/lib/local-state.ts": {
-    "lint/suspicious/noAssignInExpressions": 1
-  },
-  "apps/web/app/lib/markdown.ts": {
-    "lint/correctness/noUnusedFunctionParameters": 1
-  },
-  "apps/web/app/root.tsx": {
-    "lint/security/noDangerouslySetInnerHtml": 1
-  },
-  "apps/web/app/routes/admin-login.tsx": {
-    "lint/a11y/noAutofocus": 1
-  },
-  "apps/web/app/routes/admin/content-item.tsx": {
+  "apps/web/admin/routes/content-item.tsx": {
     "lint/correctness/useJsxKeyInIterable": 1,
     "lint/suspicious/noArrayIndexKey": 4,
     "lint/suspicious/noExplicitAny": 1
   },
-  "apps/web/app/routes/admin/selectbench-run.tsx": {
+  "apps/web/admin/routes/login.tsx": {
+    "lint/a11y/noAutofocus": 1
+  },
+  "apps/web/admin/routes/selectbench-run.tsx": {
     "lint/a11y/useButtonType": 1
   },
-  "apps/web/app/routes/admin/source.tsx": {
+  "apps/web/admin/routes/source.tsx": {
     "lint/a11y/useButtonType": 1,
     "lint/suspicious/noArrayIndexKey": 1
   },
-  "apps/web/app/routes/agent.tsx": {
+  "apps/web/reader/changelog/text.tsx": {
     "lint/suspicious/noArrayIndexKey": 1
   },
-  "apps/web/app/routes/changelog.tsx": {
-    "lint/suspicious/noArrayIndexKey": 3
+  "apps/web/reader/copy/CopyPage.tsx": {
+    "lint/security/noDangerouslySetInnerHtml": 1
   },
-  "apps/web/app/routes/feedback.tsx": {
-    "lint/correctness/useExhaustiveDependencies": 1
+  "apps/web/reader/copy/markdown.ts": {
+    "lint/correctness/noUnusedFunctionParameters": 1
   },
-  "apps/web/app/routes/home.tsx": {
-    "lint/complexity/useOptionalChain": 1
+  "apps/web/reader/lib/local-state.ts": {
+    "lint/suspicious/noAssignInExpressions": 1
   },
-  "apps/web/app/routes/hot.tsx": {
+  "apps/web/reader/lists/ArticleBody.tsx": {
+    "lint/security/noDangerouslySetInnerHtml": 1
+  },
+  "apps/web/reader/lists/IntentLink.tsx": {
+    "lint/correctness/useExhaustiveDependencies": 3
+  },
+  "apps/web/reader/lists/ReadingGroup.tsx": {
+    "lint/correctness/useExhaustiveDependencies": 3
+  },
+  "apps/web/reader/lists/Score.tsx": {
     "lint/a11y/useAriaPropsSupportedByRole": 1
   },
-  "apps/web/app/routes/story.tsx": {
-    "lint/correctness/useExhaustiveDependencies": 5
+  "apps/web/reader/lists/ThemeSwitch.tsx": {
+    "lint/a11y/useSemanticElements": 1
+  },
+  "apps/web/reader/report/Halftone.tsx": {
+    "lint/a11y/noAriaHiddenOnFocusable": 1
+  },
+  "apps/web/reader/report/IssueDots.tsx": {
+    "lint/a11y/noAriaHiddenOnFocusable": 1
+  },
+  "apps/web/reader/report/ReportNav.tsx": {
+    "lint/correctness/useExhaustiveDependencies": 1
+  },
+  "apps/web/reader/report/ReportPaper.tsx": {
+    "lint/suspicious/noArrayIndexKey": 2
   },
   "apps/web/reader/root.tsx": {
     "lint/security/noDangerouslySetInnerHtml": 1
+  },
+  "apps/web/reader/routes/changelog.tsx": {
+    "lint/suspicious/noArrayIndexKey": 3
+  },
+  "apps/web/reader/routes/feedback.tsx": {
+    "lint/correctness/useExhaustiveDependencies": 1
+  },
+  "apps/web/reader/routes/hot.tsx": {
+    "lint/a11y/useAriaPropsSupportedByRole": 1
+  },
+  "apps/web/shared/api.server.ts": {
+    "lint/suspicious/useIterableCallbackReturn": 1
+  },
+  "apps/web/shared/base.css": {
+    "lint/complexity/noImportantStyles": 5
+  },
+  "apps/web/tests/api-target.test.ts": {
+    "lint/suspicious/noAssignInExpressions": 1
+  },
+  "apps/web/tests/reader-laws.test.ts": {
+    "lint/suspicious/noAssignInExpressions": 1
   },
   "apps/worker/src/main.ts": {
     "lint/style/noProcessEnv": 1
@@ -194,6 +188,9 @@
   },
   "scripts/eval-selection.ts": {
     "lint/suspicious/noAssignInExpressions": 1
+  },
+  "scripts/verify/boundary-imports.ts": {
+    "lint/correctness/noUnusedFunctionParameters": 1
   },
   "tests/analyze-shutdown.test.ts": {
     "lint/suspicious/noExplicitAny": 1

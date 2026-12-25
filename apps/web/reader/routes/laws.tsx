@@ -1,7 +1,6 @@
 // 法律法规, what is new (TASK-1071): what changed, what it was before, what must be done soon
 // (docs/DESIGN.md). Read on the server from /api/v3/policies/{changes,dates,rule-sets}, each on
-// its own. The old page is modules/policy/web/policies.tsx. The five pages of the laws link to one another and the old
-// reader has only two of them, so they are sent back together (docs/runbooks/reader-impl.md).
+// its own.
 import { redirect, useLocation } from "react-router";
 import { V3LawChanges, V3LawDates, V3LawRuleSets } from "@amp/contracts/http/laws";
 import { beijingDate } from "@amp/contracts/time";

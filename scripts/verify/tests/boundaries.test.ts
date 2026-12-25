@@ -133,18 +133,7 @@ test("transparent TS wrappers and static module/loader aliases preserve dependen
   }
 });
 
-test("only the existing top-level web build import can use the fixed path resolver", () => {
-  const source = 'import path from "node:path"; const build = await import(path.resolve(import.meta.dirname, "build/server/index.js"));';
-  const valid = workspace({ "apps/web/server.ts": source });
-  assert.deepEqual(checkBoundaries(valid.dir, valid.files), []);
-  for (const [file, text] of [
-    ["apps/web/other.ts", source],
-    ["apps/web/server.ts", source.replace("build/server/index.js", "../../packages/backend/src/db.ts")],
-    ["apps/web/server.ts", source.replace("const build = await", "async function nested(path: any) { return await").concat("}")],
-  ]) {
-    const invalid = workspace({ [file!]: text! });
-    assert.ok(checkBoundaries(invalid.dir, invalid.files).some((p) => p.includes("must be statically known")));
-  }
+test("module URLs, absolute paths and package-import aliases are refused", () => {
   for (const spec of ["file:///tmp/backend.ts", "/tmp/backend.ts", "data:text/javascript,export default 1", "#backend"]) {
     const invalid = workspace({ "apps/web/probe.ts": `import ${JSON.stringify(spec)};` });
     assert.ok(checkBoundaries(invalid.dir, invalid.files).some((p) => p.includes("not public workspace entries")));
@@ -294,28 +283,17 @@ test("a site helper cannot carry backend code into a reader import closure", () 
   );
 });
 
-test("module route files are reader roots even when route registration uses only a filename", () => {
-  const base = {
-    "package.json": JSON.stringify({ workspaces: ["apps/*", "packages/*", "industry", "modules/*"] }),
-    "modules/metals/package.json": pkg("@amp/metals", ["@amp/backend", "@amp/contracts"]),
-    "modules/metals/module.ts": 'export default {name:"metals",pages:[{path:"metals",file:"web/prices.tsx"}]};',
-  };
-  for (const entry of ["web/prices.tsx", "web.ts"]) {
-    const fixture = workspace({
-      ...base,
-      [`modules/metals/${entry}`]: 'import { read } from "../backend/read.ts";',
-      "modules/metals/backend/read.ts": 'import { dbOf } from "@amp/backend/db"; export const read = dbOf;',
-      // The web.ts entry has a different relative path from files inside web/.
-      ...(entry === "web.ts" ? { "modules/metals/web.ts": 'import { read } from "./backend/read.ts";' } : {}),
-    });
-    assert.ok(
-      checkBoundaries(fixture.dir, fixture.files).some((problem) => problem.includes("web import closure reaches server-only dependency @amp/backend/db")),
-    );
-  }
-  const safe = workspace({ ...base, "modules/metals/web/prices.tsx": 'import type { ModulePage } from "@amp/contracts/modules";' });
-  // The synthetic contract package must export the entry as real workspaces do.
-  write(safe.dir, { "packages/contracts/package.json": pkg("@amp/contracts", [], { "./modules": "./src/modules.ts" }) });
-  assert.deepEqual(checkBoundaries(safe.dir, safe.files), []);
+test("the reader's pages and the admin share apps/web/shared and nothing else", () => {
+  const fixture = workspace({
+    "apps/web/shared/format.ts": 'import "../reader/lib/dates.ts";',
+    "apps/web/reader/lib/dates.ts": 'import "../../shared/format.ts"; import "../../api-target.ts";',
+    "apps/web/admin/routes/reports.tsx": 'import "../../reader/lib/dates.ts"; import "../parts/ui.tsx"; import "../../shared/format.ts";',
+  });
+  const problems = checkBoundaries(fixture.dir, fixture.files);
+  assert.deepEqual(problems.map((problem) => problem.split(";")[0]).sort(), [
+    "apps/web/admin/routes/reports.tsx: imports ../../reader/lib/dates.ts",
+    "apps/web/shared/format.ts: imports ../reader/lib/dates.ts",
+  ]);
 });
 
 test("business producers cannot import or re-export the raw queue sender", () => {

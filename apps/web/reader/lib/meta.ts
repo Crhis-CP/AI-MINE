@@ -1,18 +1,16 @@
-// A page's search and share tags (TASK-0901), as the old pages write them (app/lib/seo.ts pageMeta, breadcrumbLd):
-// each language is its own page (canonical) and both versions point at each other (hreflang), Chinese standing for
-// every other language. The site address comes from the loader (SITE_URL on the server), never from the browser, so
-// a page reads the same after a client navigation. apps/web/tests/reader-item-copy.test.ts holds this to the old helper
-// while the old reader exists.
+// A page's search and share tags: each language is its own page (canonical) and both versions point at each other
+// (hreflang), Chinese standing for every other language. The site address comes from the loader (SITE_URL on the
+// server), never from the browser, so a page reads the same after a client navigation.
 import type { MetaDescriptor } from "react-router";
 import { SITE } from "@amp/industry/site";
-import { LOGO_PATH } from "../../app/lib/icons.ts";
+import { LOGO_PATH } from "../../shared/icon-links.ts";
 import { basePath, type Locale, localizedPath } from "../i18n/locale.ts";
 
-/** The English interface's description in search results (TASK-0590), as in app/lib/seo.ts. */
+/** The English interface's description in search results (TASK-0590). */
 export const SITE_DESCRIPTION_EN =
   "AI-MINE follows global metal mining: companies and projects, markets and technology, laws and policies by country, and metal prices, with story timelines and daily, weekly and monthly reports.";
 
-/** The home page's title in English, the old phrase book's for SITE.homeTitle (reader-feed-copy.test.ts holds it there). */
+/** The home page's title in English. */
 export const HOME_TITLE_EN = "AI-MINE (AI Mining Policy) — Global mining news, policy and metal prices";
 
 /** The address crawlers read. Server only: loaders pass it to the page. */

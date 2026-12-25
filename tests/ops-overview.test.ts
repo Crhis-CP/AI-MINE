@@ -9,14 +9,14 @@ import { sql, closeDb } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { getBoss, recordRun, stopBoss } from "@amp/backend/jobs/queue";
 import { checkAlerts, checkedFindings } from "@amp/backend/operations/alerts";
-import { overviewVerdict } from "../modules/site-admin/web/admin/overview-verdict.ts";
-import { troubledSources } from "../modules/site-admin/web/admin/overview-sources-read.ts";
+import { overviewVerdict } from "../apps/web/admin/parts/overview-verdict.ts";
+import { troubledSources } from "../apps/web/admin/parts/overview-sources-read.ts";
 import { beijingDate } from "@amp/contracts/time";
 import { OpsOverview } from "@amp/contracts/http/private";
 import { buildApp } from "./site-app.ts";
 import { opsOverview } from "../modules/site-admin/backend/overview.ts";
 import { addBalanceReadings, balanceDayComplete, readAccountBalances, type BalanceDays } from "../packages/backend/src/providers/account-balance.ts";
-import { agrees, spendSummary } from "../modules/site-admin/web/admin/overview-spend-read.ts";
+import { agrees, spendSummary } from "../apps/web/admin/parts/overview-spend-read.ts";
 
 before(async () => void (await getBoss())); // the alert check reads the job tables
 const original = { admin: config.devAdmin, host: config.privateHost };

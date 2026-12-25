@@ -2,8 +2,8 @@
 import { startTransition, StrictMode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { HydratedRouter } from "react-router/dom";
-import "../app/lib/older-browsers.ts";
-import { createRenderErrorHandler } from "../app/lib/render-recovery.ts";
+import "../shared/older-browsers.ts";
+import { createRenderErrorHandler } from "../shared/render-recovery.ts";
 
 const documentRelease = document.querySelector('meta[name="amp-release"]')?.getAttribute("content") ?? null;
 const onCaughtError = createRenderErrorHandler(documentRelease);

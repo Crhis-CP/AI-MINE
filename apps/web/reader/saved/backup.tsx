@@ -1,9 +1,9 @@
 // Where what is saved lives, how much of it there is, and the way to take it to another device (TASK-0944, TASK-1043):
 // one file out, one file in. A card at the foot of the page on a phone; behind the “备份” button on a wide screen.
 import { useEffect, useId, useRef, useState } from "react";
-import { exportBundle, IMPORT_MAX_CHARS, importBundle } from "../../app/lib/backup.ts";
-import { STARRED_LIMIT } from "../../app/lib/local-state.ts";
-import { scrollBehavior } from "../../app/lib/motion.ts";
+import { exportBundle, IMPORT_MAX_CHARS, importBundle } from "../lib/backup.ts";
+import { STARRED_LIMIT } from "../lib/local-state.ts";
+import { scrollBehavior } from "../lib/motion.ts";
 import { fill, type Locale } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
 import { backupName, ringOffset } from "./list.ts";

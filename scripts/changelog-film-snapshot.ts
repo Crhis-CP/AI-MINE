@@ -4,7 +4,7 @@
 // to the site's public API, nothing written anywhere but the output file. Keeps only public fields the film draws:
 // each home-page country's newest titles (Chinese and English as served) with source name and time, the published
 // price points of the metals drawn, and the hot list's count. No item ids or links: the recording does not link items.
-//   node scripts/changelog-film-snapshot.ts --out apps/web/app/features/changelog/films/<date>/snapshot.json
+//   node scripts/changelog-film-snapshot.ts --out apps/web/reader/changelog/films/<date>/snapshot.json
 //   [--base https://aiminingpolicy.com] [--countries CN,AR] [--metals copper,gold] [--points 66]
 // Then format it (npx biome format --write <file>) and commit it beside the film's scenes. docs/changelog.md.
 import { mkdirSync, writeFileSync } from "node:fs";

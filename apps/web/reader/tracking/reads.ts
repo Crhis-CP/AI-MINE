@@ -2,8 +2,8 @@
 // reader's browser: when the page opens, every minute while it is seen, and when the reader comes back to it. A read that
 // fails keeps what the last one said and says so (reader pages, PG-10); what is not public any more goes at once.
 import { useEffect, useRef, useState } from "react";
-import { noteVisit, type TrackedRef, type TrackedType } from "../../app/lib/tracking.ts";
-import { noteReading, readTracked, type TrackedThing } from "../../app/lib/tracking-check.ts";
+import { noteVisit, type TrackedRef, type TrackedType } from "../lib/tracking.ts";
+import { noteReading, readTracked, type TrackedThing } from "../lib/tracking-check.ts";
 
 export interface TrackedReading {
   /** Each by the id it was saved under. */

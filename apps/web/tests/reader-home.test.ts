@@ -2,8 +2,7 @@
 // (fixtures/reader-home, made by tests/reader-home-fixtures.test.ts), in Chromium on a wide screen and a phone and in
 // both languages: what leads, the picks as one row per event with a day's highest score first, what opens in place, what
 // stands beside the list, and what a reader finds when there is nothing today, nothing here, no pick yet, no answer, half
-// an answer or no scripts. It is meant to differ from the old page, so nothing here compares the two but the navigation
-// around them and what they tell search engines.
+// an answer or no scripts; and the navigation around it. What it tells search engines has search-tags.test.ts.
 // The rules of the list have reader-home-model.test.ts, the reader's own country home-country-browser.test.ts, and coming
 // back, arrivals and withdrawals reader-browser.test.ts. Run after `npm run build --workspace @amp/web`.
 import assert from "node:assert/strict";
@@ -53,25 +52,6 @@ afterEach(() => {
   state.failing.clear();
 });
 
-/** The old pages' own lists, empty: only the navigation around them is looked at here. */
-const GENERATED = { generatedAt: `${QUIET}T08:00:00.000Z`, cards: [] };
-const NARROWED = { channel: "all", category: null, tag: null, topic: null };
-const OLD_LISTS = {
-  "/api/site/timeline": { ...GENERATED, dayCounts: {}, nextCursor: null, refreshAt: null, filters: NARROWED, hot: [] },
-  "/api/site/pool": {
-    ...GENERATED,
-    filters: { ...NARROWED, source: null, mineral: null, on: null, from: null, to: null, selected: false, q: null, tab: "time" },
-    items: [],
-    reportTotal: 0,
-    facets: { sources: [], minerals: [] },
-    page: 1,
-    pageCount: 1,
-    total: 0,
-    todayCount: 0,
-    freshness: GENERATED.generatedAt,
-  },
-};
-
 const api = createServer((req, res) => {
   const { pathname: path, searchParams: query } = new URL(req.url!, "http://fixture");
   if (req.method === "POST") {
@@ -88,7 +68,6 @@ const api = createServer((req, res) => {
   if (state.failing.has(path)) return send({ code: "internal" }, 500);
   if (path === "/api/site/meta") return send({ changelogVersion: null, filings: { icp: null, publicSecurity: null, newsLicense: null } });
   if (path === "/api/site/content-version") return send({ version: "1", withdrawalVersion: "1" });
-  if (path in OLD_LISTS) return send(OLD_LISTS[path as keyof typeof OLD_LISTS]);
   if (path === "/api/v3/timeline") {
     if (state.picks !== "some") return send({ ...(waiting[path] as z.infer<typeof V3Timeline>), featured_started: state.picks === "unknown" ? null : false });
     const category = query.get("category");
@@ -100,14 +79,13 @@ const api = createServer((req, res) => {
   send({ code: "not_found", message: "not found", request_id: "fixture" }, 404);
 });
 
-let webs: { old: Web; new: Web };
+let web: Web;
 let browser: Browser;
 before(async () => {
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
   const at = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-  const [old, rewritten] = await Promise.all((["old", "new"] as const).map((impl) => startWeb(at, { impl, release: "reader-home-test" })));
-  webs = { old: old!, new: rewritten! };
+  web = await startWeb(at, { release: "reader-home-test" });
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -116,7 +94,7 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  for (const web of Object.values(webs ?? {})) await web.stop();
+  await web?.stop();
   api.closeAllConnections();
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
@@ -125,7 +103,7 @@ const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
 /** One page on a screen this wide, and what went wrong on it. */
 async function onScreen(width: number, options: BrowserContextOptions, use: (page: Page, context: BrowserContext) => Promise<void>) {
   const context = await browser.newContext({ viewport: { width, height: width < 700 ? 844 : 1000 }, timezoneId: "Asia/Tokyo", ...options });
-  await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
+  await isolateBrowser(context, [web.origin]);
   await context.route("**/media/**", (route) => route.fulfill({ contentType: "image/png", body: PIXEL }));
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
@@ -140,7 +118,7 @@ async function onScreen(width: number, options: BrowserContextOptions, use: (pag
 }
 const PHONE: BrowserContextOptions = { isMobile: true, hasTouch: true };
 const END = "已经到底了";
-const open = (page: Page, address: string, web = webs.new) => page.goto(`${web.origin}${address}`, { waitUntil: "load" });
+const open = (page: Page, address: string) => page.goto(`${web.origin}${address}`, { waitUntil: "load" });
 
 /** One of the cards beside the list. */
 const card = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
@@ -331,7 +309,7 @@ test("a list narrowed to a place names it in the first answer, without the site'
     ["/all?jurisdiction=EU", "欧盟"],
     ["/en/all?jurisdiction=EU", "European Union"],
   ] as const) {
-    const answer = await fetch(`${webs.new.origin}${path}`);
+    const answer = await fetch(`${web.origin}${path}`);
     assert.equal(answer.status, 200, path);
     assert.ok((await answer.text()).includes(name), path);
   }
@@ -356,7 +334,7 @@ test("a list narrowed to something shows what it has, or says that it has nothin
     const beside = narrowed.headings.filter((heading) => !narrowed.days.some(({ day }) => day === heading));
     assert.deepEqual(beside, ["按国家看", "热点榜"]);
     await page.getByRole("link", { name: "清除筛选" }).click();
-    await page.waitForURL(`${webs.new.origin}/`);
+    await page.waitForURL(`${web.origin}/`);
 
     await open(page, "/?category=safety_environment");
     await expect(page.getByText("这个范围最近没有入选的资讯")).toBeVisible();
@@ -404,7 +382,7 @@ test("a list that cannot be read says so and is not kept; the rest of the page s
     await expect(page.getByRole("alert").filter({ hasText: "The news couldn’t be loaded" })).toBeVisible();
   });
   for (const path of ["/api/v3/milestones", "/api/site/hot"]) state.failing.add(path);
-  const nothing = await fetch(`${webs.new.origin}/`);
+  const nothing = await fetch(`${web.origin}/`);
   await nothing.arrayBuffer();
   assert.equal(nothing.status, 503);
 });
@@ -599,24 +577,7 @@ test("a day folded away from part-way down keeps its name where it was, and the 
     });
 });
 
-test("search engines are told what the old page told them", async () => {
-  const headOf = async (url: string) => {
-    const html = await (await fetch(url)).text();
-    const head = html.slice(0, html.indexOf("</head>"));
-    return (
-      head.match(
-        /<title>.*?<\/title>|<meta (?:name|property)="(?!amp-reader)[^>]*>|<link rel="(?:canonical|alternate)"[^>]*>|<script type="application\/ld\+json">.*?<\/script>/g,
-      ) ?? []
-    ).toSorted();
-  };
-  for (const address of ["/", "/en", "/?category=capital_ma", "/en?category=capital_ma"]) {
-    const head = await headOf(`${webs.new.origin}${address}`);
-    assert.ok(head.length > 5, address);
-    assert.deepEqual(head, await headOf(`${webs.old.origin}${address}`), address);
-  }
-});
-
-test("five sections, 追踪 and the menu; the news is named once and switched inside, in both builds (TASK-0946)", { timeout: 60_000 }, async () => {
+test("five sections, 追踪 and the menu; the news is named once and switched inside (TASK-0946)", { timeout: 60_000 }, async () => {
   /** The navigation as a reader finds it: what is shown, where it leads and what is lit. */
   const shell = (page: Page) =>
     page.evaluate(() => {
@@ -639,78 +600,75 @@ test("five sections, 追踪 and the menu; the news is named once and switched in
       };
     });
   /** Loaded, and running: the first check of what is still public is made by the page's scripts. */
-  const ready = async (page: Page, address: string, web: Web) => {
+  const ready = async (page: Page, address: string) => {
     const checked = page.waitForResponse((response) => response.url().endsWith("/api/site/content-version"));
-    await open(page, address, web);
+    await open(page, address);
     await checked;
   };
   const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  for (const [name, web] of Object.entries(webs)) {
-    await onScreen(1440, {}, async (page) => {
-      await ready(page, "/", web);
-      const zh = await shell(page);
-      assert.deepEqual(zh.header, ["资讯 / *", "法律法规 /policies", "日报 /daily", "金属价格 /metals", "分类 /topics"], name);
-      assert.equal(zh.tracking, "追踪 /starred", name);
-      assert.deepEqual(zh.scope, ["精选 / *", "全部 /all", "热点榜 /hot"], name);
-      assert.equal(zh.footer, "English /en", name);
-      assert.equal(zh.toggles, 0, `${name}: appearance is a row of the menu`);
-      // The menu: the remaining pages, then the language and the appearance.
-      const menu = page.locator('details[data-more-menu=""]');
-      assert.equal(await menu.locator("summary").getAttribute("aria-label"), "更多", name);
-      await menu.locator("summary").click();
-      assert.deepEqual(
-        await menu.locator("a").evaluateAll((all) => all.map((a) => `${(a.textContent ?? "").trim()} ${a.getAttribute("href")}`)),
-        ["Agent 接入 /agent", "关于 /about", "更新日志 /changelog", "反馈 /feedback?from=%2F", "设置 /more", "English /en"],
-        name,
-      );
-      assert.deepEqual(await menu.locator("div > div > span:first-child").allInnerTexts(), ["语言", "外观"], name);
-      const toggle = menu.locator("[data-theme-toggle]");
-      const label = await toggle.getAttribute("aria-label");
-      await toggle.click();
-      await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, label === "切换到深色" ? "dark" : "light");
-      await page.keyboard.press("Escape");
-      assert.equal(await menu.getAttribute("open"), null, `${name}: Escape closes the menu`);
-      // 全部 keeps 资讯 lit and moves the switch; English names everything in English and stays under /en.
-      await ready(page, "/all", web);
-      const all = await shell(page);
-      assert.equal(all.header[0], "资讯 / *", name);
-      assert.deepEqual(all.scope, ["精选 /", "全部 /all *", "热点榜 /hot"], name);
-      await ready(page, "/en", web);
-      const en = await shell(page);
-      assert.deepEqual(
-        en.header,
-        ["News /en *", "Laws & regulations /en/policies", "Daily brief /en/daily", "Metal prices /en/metals", "Topics /en/topics"],
-        name,
-      );
-      assert.equal(en.tracking, "Tracking /en/starred", name);
-      assert.deepEqual(en.scope, ["Picks /en *", "All /en/all", "Trending /en/hot"], name);
-      assert.equal(en.footer, "中文 /", name);
-      assert.ok((await sideways(page)) <= 1, `${name}: no sideways scroll at 1440`);
-    });
-    await onScreen(390, {}, async (page) => {
-      await ready(page, "/", web);
-      const zh = await shell(page);
-      assert.deepEqual(zh.tabs, ["资讯 / *", "法律法规 /policies", "日报 /daily", "金属价格 /metals", "追踪 /starred"], name);
-      // On phones the list carries the switch in a row under its top bar; the strip above the page is for desktops.
-      assert.deepEqual(zh.scope, [], name);
-      assert.deepEqual(zh.phoneBar, ["精选 / *", "全部 /all", "热点榜 /hot"], name);
-      assert.equal(zh.toggles, 1, name);
-      // Every control of the top bar and of the switch can be pressed: none covers another (at 390 and at 344).
-      for (const width of [390, 344]) {
-        await page.setViewportSize({ width, height: 844 });
-        const covered = await page.evaluate(() => {
-          // What the closed "更多" menu holds has a place but is not shown.
-          const boxes = [...document.querySelectorAll(":is([data-phone-bar], [data-feed-scope]) :is(a, button, summary)")]
-            .filter((el) => el.checkVisibility({ contentVisibilityAuto: true }))
-            .map((el) => el.getBoundingClientRect());
-          const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
-          return boxes.some((a, i) => a.right > innerWidth + 1 || boxes.some((b, j) => i < j && !apart(a, b)));
-        });
-        assert.equal(covered, false, `${name}: the phone bar and the switch at ${width}px`);
-      }
-      assert.ok((await sideways(page)) <= 1, `${name}: no sideways scroll on a phone`);
-    });
-  }
+  await onScreen(1440, {}, async (page) => {
+    await ready(page, "/");
+    const zh = await shell(page);
+    assert.deepEqual(zh.header, ["资讯 / *", "法律法规 /policies", "日报 /daily", "金属价格 /metals", "分类 /topics"]);
+    assert.equal(zh.tracking, "追踪 /starred");
+    assert.deepEqual(zh.scope, ["精选 / *", "全部 /all", "热点榜 /hot"]);
+    assert.equal(zh.footer, "English /en");
+    assert.equal(zh.toggles, 0, "appearance is a row of the menu");
+    // The menu: the remaining pages, then the language and the appearance.
+    const menu = page.locator('details[data-more-menu=""]');
+    assert.equal(await menu.locator("summary").getAttribute("aria-label"), "更多");
+    await menu.locator("summary").click();
+    assert.deepEqual(await menu.locator("a").evaluateAll((all) => all.map((a) => `${(a.textContent ?? "").trim()} ${a.getAttribute("href")}`)), [
+      "Agent 接入 /agent",
+      "关于 /about",
+      "更新日志 /changelog",
+      "反馈 /feedback?from=%2F",
+      "设置 /more",
+      "English /en",
+    ]);
+    assert.deepEqual(await menu.locator("div > div > span:first-child").allInnerTexts(), ["语言", "外观"]);
+    const toggle = menu.locator("[data-theme-toggle]");
+    const label = await toggle.getAttribute("aria-label");
+    await toggle.click();
+    await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, label === "切换到深色" ? "dark" : "light");
+    await page.keyboard.press("Escape");
+    assert.equal(await menu.getAttribute("open"), null, "Escape closes the menu");
+    // 全部 keeps 资讯 lit and moves the switch; English names everything in English and stays under /en.
+    await ready(page, "/all");
+    const all = await shell(page);
+    assert.equal(all.header[0], "资讯 / *");
+    assert.deepEqual(all.scope, ["精选 /", "全部 /all *", "热点榜 /hot"]);
+    await ready(page, "/en");
+    const en = await shell(page);
+    assert.deepEqual(en.header, ["News /en *", "Laws & regulations /en/policies", "Daily brief /en/daily", "Metal prices /en/metals", "Topics /en/topics"]);
+    assert.equal(en.tracking, "Tracking /en/starred");
+    assert.deepEqual(en.scope, ["Picks /en *", "All /en/all", "Trending /en/hot"]);
+    assert.equal(en.footer, "中文 /");
+    assert.ok((await sideways(page)) <= 1, "no sideways scroll at 1440");
+  });
+  await onScreen(390, {}, async (page) => {
+    await ready(page, "/");
+    const zh = await shell(page);
+    assert.deepEqual(zh.tabs, ["资讯 / *", "法律法规 /policies", "日报 /daily", "金属价格 /metals", "追踪 /starred"]);
+    // On phones the list carries the switch in a row under its top bar; the strip above the page is for desktops.
+    assert.deepEqual(zh.scope, []);
+    assert.deepEqual(zh.phoneBar, ["精选 / *", "全部 /all", "热点榜 /hot"]);
+    assert.equal(zh.toggles, 1);
+    // Every control of the top bar and of the switch can be pressed: none covers another (at 390 and at 344).
+    for (const width of [390, 344]) {
+      await page.setViewportSize({ width, height: 844 });
+      const covered = await page.evaluate(() => {
+        // What the closed "更多" menu holds has a place but is not shown.
+        const boxes = [...document.querySelectorAll(":is([data-phone-bar], [data-feed-scope]) :is(a, button, summary)")]
+          .filter((el) => el.checkVisibility({ contentVisibilityAuto: true }))
+          .map((el) => el.getBoundingClientRect());
+        const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
+        return boxes.some((a, i) => a.right > innerWidth + 1 || boxes.some((b, j) => i < j && !apart(a, b)));
+      });
+      assert.equal(covered, false, `the phone bar and the switch at ${width}px`);
+    }
+    assert.ok((await sideways(page)) <= 1, "no sideways scroll on a phone");
+  });
 });
 
 test("old links move: a search goes to 全部动态, the channel switch is dropped, a retired category goes to its successor", async () => {
@@ -719,7 +677,7 @@ test("old links move: a search goes to 全部动态, the channel switch is dropp
     ["/?channel=news&tag=%E9%94%82", 301, "/?tag=%E9%94%82"],
     ["/?category=safety_incident", 301, "/?category=safety_environment"],
   ] as const) {
-    const answer = await fetch(`${webs.new.origin}${from}`, { redirect: "manual" });
+    const answer = await fetch(`${web.origin}${from}`, { redirect: "manual" });
     assert.deepEqual([answer.status, answer.headers.get("location")], [status, to]);
   }
 });

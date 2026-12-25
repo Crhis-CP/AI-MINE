@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { redact } from "../app/features/changelog/films/redact.ts";
+import { redact } from "../reader/changelog/films/redact.ts";
 
-const recording = JSON.parse(await readFile(new URL("../app/features/changelog/films/2026-11-15/snapshot.json", import.meta.url), "utf8"));
+const recording = JSON.parse(await readFile(new URL("../reader/changelog/films/2026-11-15/snapshot.json", import.meta.url), "utf8"));
 
 test("a listed headline leaves the data; the others and every figure stay as recorded", () => {
   const first = recording.countries[0].items[0];
@@ -21,6 +21,6 @@ test("a listed headline leaves the data; the others and every figure stay as rec
 });
 
 test("every film's takedown list is a list of headlines", async () => {
-  const list: unknown = JSON.parse(await readFile(new URL("../app/features/changelog/films/2026-11-15/redactions.json", import.meta.url), "utf8"));
+  const list: unknown = JSON.parse(await readFile(new URL("../reader/changelog/films/2026-11-15/redactions.json", import.meta.url), "utf8"));
   assert.ok(Array.isArray(list) && list.every((one) => typeof one === "string" && one.trim()));
 });

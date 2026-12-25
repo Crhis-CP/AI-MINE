@@ -1,8 +1,8 @@
 // Keeping something of the home page to come back to (TASK-1043): an event is tracked, a report that stands alone is
-// saved. Both are kept in this browser only (app/lib/tracking.ts, local-state.ts).
+// saved. Both are kept in this browser only (reader/lib/tracking.ts, local-state.ts).
 import { useState } from "react";
-import { type SaveResult, toggleStar, useIsStarred } from "../../app/lib/local-state.ts";
-import { type Place, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
+import { type SaveResult, toggleStar, useIsStarred } from "../lib/local-state.ts";
+import { type Place, toggleTracked, useIsTracked } from "../lib/tracking.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { storeMessage } from "../saved/words.ts";

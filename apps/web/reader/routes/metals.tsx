@@ -8,8 +8,8 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { data, Link, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
 import { type MetalPrices, schemas as publicSchemas } from "@amp/contracts/http/public";
-import { markDegraded } from "../../app/lib/cache.server.ts";
-import { apiFetch } from "../../app/lib/http.ts";
+import { markDegraded } from "../../shared/cache.server.ts";
+import { apiFetch } from "../../shared/http.ts";
 import { EmptyState } from "../feed/ui.tsx";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";

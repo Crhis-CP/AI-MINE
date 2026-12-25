@@ -43,9 +43,8 @@ export async function serve(file: string, env: Record<string, string | undefined
 export const startDemo = () =>
   serve("../../../e2e/demo-api.ts", { PATH: process.env.PATH, DEMO_API_PORT: "0" }, /Demo reader API .* at http:\/\/127\.0\.0\.1:(\d+)/);
 
-/** `impl` is READER_IMPL: which pages the rewritten reader answers. */
-export async function startWeb(api: string, { impl, release }: { impl: string; release: string }): Promise<Web> {
-  for (const group of ["public", "reader"])
+export async function startWeb(api: string, { release }: { release: string }): Promise<Web> {
+  for (const group of ["reader", "private"])
     assert.ok(existsSync(fileURLToPath(new URL(`../build/${group}/server/index.js`, import.meta.url))), `apps/web/build/${group} is missing: build first`);
   return serve(
     "../server.ts",
@@ -59,7 +58,6 @@ export async function startWeb(api: string, { impl, release }: { impl: string; r
       PRIVATE_HOST: "private.localhost",
       API_BASE_URL: api,
       PRIVATE_API_BASE_URL: api,
-      READER_IMPL: impl,
     }),
     /"msg":"web started","port":(\d+)/,
   );
