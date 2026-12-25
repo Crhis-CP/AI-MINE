@@ -797,6 +797,76 @@ test("a long list opens with its first eight, a press shows the rest, and one wh
   assert.deepEqual(await counts(), [8, 8, 9, 38]);
 });
 
+test("what stands beside a page goes along with it and is back in its place at the top; what is pressed there moves nothing above it", async (t) => {
+  const page = await pageAt(t, WIDE);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  /** Goes to a place as a wheel does, a part at a time. */
+  const go = (to: number) =>
+    page.evaluate(async (to) => {
+      const frame = () => new Promise(requestAnimationFrame);
+      while (Math.abs(to - window.scrollY) > 1) {
+        window.scrollBy(0, Math.max(-300, Math.min(300, to - window.scrollY)));
+        await frame();
+      }
+      await frame();
+    }, to);
+  for (const path of ["/policies", "/policies/rules/ar-rigi"]) {
+    await page.goto(`${web.origin}${path}`);
+    const cards = page.locator("[data-side] > *");
+    const button = (await cards.getByRole("button", { name: /^再看/ }).last().elementHandle())!,
+      row = (await button.$("xpath=preceding::li[1]"))!;
+    // Once nothing moves any more.
+    const stand = () =>
+      page.evaluate(
+        async ([cards, button, row]) => {
+          await Promise.allSettled(cards.getAnimations({ subtree: true }).map((moving) => moving.finished));
+          await new Promise(requestAnimationFrame);
+          const [at, pressed, above] = [cards, button, row].map((el) => Math.round(el!.getBoundingClientRect().top));
+          return { y: Math.round(window.scrollY), page: document.documentElement.scrollHeight, cards: at!, button: pressed!, row: above! };
+        },
+        [cardsEl, button, row] as const,
+      );
+    const cardsEl = (await cards.elementHandle())!;
+    const first = await stand();
+    const end = first.page - 900;
+    assert.ok(end > 1000 && (await cardsEl.boundingBox())!.height > 900, `${path}: a long page, with more beside it than the window holds`);
+    for (const stop of [end, end / 2, end / 2 + 200, 0]) await go(stop);
+    assert.deepEqual(await stand(), first, `${path}: back at the top`);
+    // At the end of the page there is no room to open into but what the page makes.
+    await go(end);
+    const before = await stand();
+    await button.click();
+    const { page: longer, button: lower, ...rest } = await stand();
+    assert.ok(longer > before.page && lower > before.button);
+    assert.deepEqual(rest, { y: before.y, cards: before.cards, row: before.row }, `${path}: opened`);
+    await button.evaluate((el) => (el as HTMLElement).click());
+    assert.deepEqual(await stand(), before, `${path}: folded`);
+    await go(0);
+    assert.deepEqual(await stand(), first, `${path}: back at the top, after the presses`);
+  }
+});
+
+test("a sheet comes up from the foot of the screen every time it is opened", async (t) => {
+  const page = await pageAt(t, PHONE);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`${web.origin}/policies`);
+  // Nothing moves while the page is still being put together.
+  await page.waitForFunction(() => !("settling" in document.documentElement.dataset));
+  for (const time of ["first", "second"]) {
+    // Where its movement starts.
+    const from = await page.getByRole("button", { name: zh.anyPlace }).evaluate(async (button) => {
+      (button as HTMLElement).click();
+      await new Promise(requestAnimationFrame);
+      const panel = document.querySelector("dialog[open]")!.lastElementChild!;
+      for (const moving of panel.getAnimations()) moving.currentTime = 0;
+      return Math.round(panel.getBoundingClientRect().top);
+    });
+    assert.equal(from, 900, time);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  }
+});
+
 test("a set of rules reads as it did on the day the address names, and turns to another with the keyboard", async (t) => {
   const { items } = await asked("/api/v3/policies/rule-sets", V3LawRuleSets);
   const busiest = items.toSorted((a, b) => b.changed_months.length - a.changed_months.length)[0]!;

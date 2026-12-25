@@ -1,6 +1,9 @@
 // What was pressed stays under the finger (TASK-1043), whatever the press opens or folds away above it or under it.
 import { flushSync } from "react-dom";
 
+/** How far from the edges of the window what stands beside the page stops (parts/columns.tsx). */
+export const MARGIN = 24;
+
 /**
  * Called as a name that stays at the top of the screen, such as a day over its reports, is pressed to fold its rows
  * away. Pressed part-way down, it would leave the page wherever the days below moved up to; the page goes back to where
@@ -14,10 +17,25 @@ export function holdPlace(name: HTMLElement): number {
   return past;
 }
 
-/** Makes `change`, which may open or close things above `pressed` as well, and leaves `pressed` where it was on the screen. */
-export function keepPlace(pressed: Element, change: () => void): void {
+/**
+ * Makes `change`, which may open or close things above `pressed` as well, and leaves `pressed` where it was on the
+ * screen: the page goes along, or, for what stands beside it, that column alone, as far as there is room for it. Says
+ * whether anything went.
+ */
+export function keepPlace(pressed: Element, change: () => void): boolean {
   const { top } = pressed.getBoundingClientRect();
+  const was = window.scrollY;
   flushSync(change);
-  const moved = pressed.getBoundingClientRect().top - top;
-  if (moved) window.scrollBy({ top: moved, behavior: "instant" });
+  const side = pressed.closest<HTMLElement>("[data-side]");
+  // It no longer reaches further down than the page beside it.
+  if (side) side.style.minHeight = "";
+  const by = top - pressed.getBoundingClientRect().top;
+  if (!side?.offsetHeight) {
+    if (by) window.scrollBy({ top: -by, behavior: "instant" });
+    return window.scrollY !== was;
+  }
+  const [column, cards] = [side.getBoundingClientRect(), side.firstElementChild!.getBoundingClientRect()];
+  const goes = Math.min(by, MARGIN - cards.top, column.bottom - cards.bottom);
+  side.style.setProperty("--at", `${Math.max(0, cards.top - column.top + goes)}px`);
+  return goes !== 0 || window.scrollY !== was;
 }

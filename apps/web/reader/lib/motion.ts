@@ -28,29 +28,42 @@ export function holdPage(): () => void {
   };
 }
 
+const ROOM = "room";
+/** The height `el` has at this moment, on its way or at rest. It goes no further: what is measured next is its own height. */
+export function heightNow(el: HTMLElement | null | undefined): number {
+  const height = el?.offsetHeight ?? 0;
+  for (const running of el?.getAnimations() ?? []) if (running.id === ROOM) running.cancel();
+  return height;
+}
+
 /**
- * Lets `el` go from one height to another, on the page's curve. What is below the screen takes no part, however long it
- * is: the reader sees the room open or close, not a page rushing past. Null when there is nothing to see.
+ * Lets `el` go from a height to its own, or `to` another, on the page's curve; what it was still doing gives way. What is
+ * below the screen takes no part, however long it is: the reader sees the room open or close, not a page rushing past.
+ * Null when there is nothing to see.
  */
-export function openTo(el: HTMLElement, from: number, to: number, duration: number = TIME.move): Animation | null {
-  const seen = Math.max(0, window.innerHeight - el.getBoundingClientRect().top);
-  const [start, end] = [Math.min(from, seen), Math.min(to, seen)];
-  if (still() || Math.abs(start - end) < 1) return null;
+export function openTo(el: HTMLElement, from: number, duration: number = TIME.move, to?: number): Animation | null {
+  heightNow(el);
+  const end = to ?? el.offsetHeight;
+  const { top } = el.getBoundingClientRect();
+  if (top + Math.max(from, end) <= 0) return null;
+  const seen = Math.max(0, window.innerHeight - top);
+  const [start, stop] = [Math.min(from, seen), Math.min(end, seen)];
+  if (still() || Math.abs(start - stop) < 1) return null;
   const clipped = { overflowY: "clip" };
   return el.animate(
     [
       { ...clipped, height: `${start}px` },
-      { ...clipped, height: `${end}px` },
+      { ...clipped, height: `${stop}px` },
     ],
-    { duration, easing: EASE },
+    { duration, easing: EASE, id: ROOM },
   );
 }
 
 /** Makes `change`, which shows more in `el` or less, and lets the page follow. */
 export function grow(el: HTMLElement | null, change: () => void): void {
-  const before = el?.offsetHeight ?? 0;
+  const before = heightNow(el);
   flushSync(change);
-  if (el && before) openTo(el, before, el.offsetHeight);
+  if (el && before) openTo(el, before);
 }
 
 const GLIDE = "glide";

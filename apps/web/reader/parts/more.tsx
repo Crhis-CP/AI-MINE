@@ -1,11 +1,11 @@
 // A list that shows its first rows and offers the others (TASK-1043): one button for the whole site, which stays where it
 // was pressed and takes back what it did. Coming back to the page finds the list as it was left.
 import { type ReactNode, type RefObject, useRef } from "react";
-import { flushSync } from "react-dom";
 import { useLocation } from "react-router";
 import { localeOf } from "../i18n/locale.ts";
 import { useEntryState } from "../lib/entry-state.ts";
-import { appear, openTo, TIME } from "../lib/motion.ts";
+import { keepPlace } from "../lib/hold-place.ts";
+import { appear, grow, heightNow, openTo, TIME } from "../lib/motion.ts";
 import { Icon } from "../shell/icons.tsx";
 import { TEXT_BUTTON } from "./buttons.ts";
 import { Swap } from "./motion.tsx";
@@ -40,27 +40,22 @@ export function useMore<T extends HTMLElement>({
   const shown = !folds || asked + 1 >= total ? total : Math.max(first, asked);
   const whole = shown === total;
   const show = () => {
-    const el = list.current;
-    const before = el?.offsetHeight ?? 0;
-    flushSync(() => setAsked(Math.min(total, shown + step)));
-    if (!el) return;
-    openTo(el, before, el.offsetHeight);
-    const added = [...el.children].slice(shown);
+    grow(list.current, () => setAsked(Math.min(total, shown + step)));
+    const added = [...(list.current?.children ?? [])].slice(shown);
     for (const row of added) if (row.getBoundingClientRect().top < window.innerHeight) appear(row);
     // The keyboard goes on with the first of them; the page itself does not move.
     added[0]?.querySelector<HTMLElement>("a[href], button")?.focus({ preventScroll: true });
   };
   const fold = () => {
-    const el = button.current!;
-    const { top } = el.getBoundingClientRect();
-    const [was, before] = [window.scrollY, list.current?.offsetHeight ?? 0];
-    flushSync(() => setAsked(first));
+    let before = 0;
     // The button stays under the finger, and what is above it is the beginning of the list again. At the top of the page
     // there is nowhere to go: the rows stay where they are and the room under them closes.
-    window.scrollBy({ top: el.getBoundingClientRect().top - top, behavior: "instant" });
-    if (!list.current) return;
-    if (window.scrollY !== was) appear(list.current);
-    else openTo(list.current, before, list.current.offsetHeight, TIME.leave);
+    const went = keepPlace(button.current!, () => {
+      before = heightNow(list.current);
+      setAsked(first);
+    });
+    if (went) appear(list.current);
+    else if (list.current) openTo(list.current, before, TIME.leave);
   };
   return {
     list,

@@ -63,7 +63,7 @@ export function Collapse({ open, children, className = "", past }: { open: boole
       if (!open) setKept(false);
     };
     const duration = open ? TIME.move : TIME.leave;
-    const room = openTo(el, from, open ? el.offsetHeight : 0, duration);
+    const room = openTo(el, from, duration, open ? undefined : 0);
     if (!room) return settled();
     // What it holds has to be off the page before it could show again.
     room.effect?.updateTiming({ fill: open ? "none" : "forwards" });
@@ -96,21 +96,13 @@ export function Bookmark({ on, size }: { on: boolean; size: number }) {
   return <Faces on={on} off={<Icon name="bookmark" size={size} />} lit={<Icon name="bookmark" size={size} filled />} />;
 }
 
-/** Lets `el` go on from the size it has now, or from `from` when it stands still, to the size of what it holds. */
-function resize(el: HTMLElement, running: RefObject<Animation | null>, side: "width" | "height", from: number) {
-  const moving = running.current?.playState === "running";
-  const start = moving ? el.getBoundingClientRect()[side] : from;
+/** Lets `el` go on from the width it has now, or from `from` when it stands still, to the width of what it holds. */
+function widen(el: HTMLElement, running: RefObject<Animation | null>, from: number) {
+  const start = running.current?.playState === "running" ? el.getBoundingClientRect().width : from;
   running.current?.cancel();
-  const end = el.getBoundingClientRect()[side];
+  const end = el.getBoundingClientRect().width;
   if (!start || !end || Math.abs(start - end) < 1) return;
-  const clipped = side === "height" ? { overflowY: "clip" } : {};
-  running.current = el.animate(
-    [
-      { ...clipped, [side]: `${start}px` },
-      { ...clipped, [side]: `${end}px` },
-    ],
-    { duration: TIME.move, easing: EASE },
-  );
+  running.current = el.animate([{ width: `${start}px` }, { width: `${end}px` }], { duration: TIME.move, easing: EASE });
 }
 
 /**
@@ -132,7 +124,7 @@ export function Swap({ id, roll = false, className = "", children }: { id: strin
   if (shown.id !== id) setShown({ id, old: last.current, up: !(id < shown.id), turn: shown.turn + 1, quiet: still() });
   useLayoutEffect(() => {
     if (!shown.turn) return;
-    if (box.current && left.current && !still()) resize(box.current, room, "width", left.current.getBoundingClientRect().width);
+    if (box.current && left.current && !still()) widen(box.current, room, left.current.getBoundingClientRect().width);
     const timer = setTimeout(() => setShown((now) => (now.turn === shown.turn ? { ...now, old: null } : now)), still() ? 0 : TIME.move);
     return () => clearTimeout(timer);
   }, [shown.turn]);
@@ -156,14 +148,13 @@ export function Swap({ id, roll = false, className = "", children }: { id: strin
 /** A block whose height follows when what it holds becomes something else (`id`), such as grey lines the text they stood for. */
 export function Settle({ id, className = "", children }: { id: string | number; className?: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const room = useRef<Animation>(null);
   const last = useRef({ id, height: 0 });
   // What it held is still on the page while the next is drawn: this is its size, whatever has opened in it since.
-  if (last.current.id !== id && box.current) last.current.height = (box.current.firstElementChild as HTMLElement).offsetHeight;
+  if (last.current.id !== id && box.current) last.current.height = box.current.offsetHeight;
   useLayoutEffect(() => {
     if (last.current.id === id) return;
     last.current.id = id;
-    if (!still()) resize(box.current!, room, "height", last.current.height);
+    if (last.current.height) openTo(box.current!, last.current.height);
   }, [id]);
   return (
     <div ref={box} className={className}>
