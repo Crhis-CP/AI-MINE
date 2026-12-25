@@ -201,7 +201,7 @@ test("the home page fixtures are what the v3 reads answer for the seeded reports
       { code: "AR", label: "阿根廷", kind: "country", news_scope: true, policy_scope: false, news_count: 5, policy_count: 0 },
       { code: "CL", label: "智利", kind: "country", news_scope: true, policy_scope: false, news_count: 2, policy_count: 0 },
     ],
-    ...Object.fromEntries(POSTS.map((id) => [`/api/site/items/${id}`, { id, x: { quoted: QUOTED } }])),
+    "/api/site/items/saved": { items: POSTS.map((id) => ({ id, x: { quoted: QUOTED } })), unavailableIds: [] },
     "/api/v3/stories": { ...stories, ...ENVELOPE },
     "/api/v3/milestones": { ...milestones, ...ENVELOPE },
     "/api/v3/feed?jurisdiction=AR": { ...lean, ...ENVELOPE, freshness: FRESHNESS },

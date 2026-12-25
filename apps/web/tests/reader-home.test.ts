@@ -46,6 +46,8 @@ const NOW = beijingDate(new Date());
 const state = { today: QUIET, picks: "some" as "some" | "waiting" | "unknown", newer: 0, failing: new Set<string>() };
 const moved = (day: string) => addDays(day, daysBetween(state.today, NOW));
 const reads: string[] = [];
+/** The reports whose quoted posts were asked for, one entry a read. */
+const quotesAsked: Array<string | null> = [];
 afterEach(() => {
   state.today = QUIET;
   state.picks = "some";
@@ -71,6 +73,7 @@ const api = createServer((req, res) => {
     return void res.end();
   }
   reads.push(path);
+  if (path === "/api/site/items/saved") quotesAsked.push(query.get("ids"));
   res.setHeader("content-type", "application/json");
   // As the API says of its v3 answers; the page made of them may be shared all the same.
   res.setHeader("cache-control", "no-store");
@@ -232,9 +235,10 @@ test("the event that leads, then the picks by day, one row per event, a day's hi
 
     // Everything but the ranking and a quoted post comes from the public v3 reads.
     const wanted = ["/api/v3/timeline", "/api/v3/stories", "/api/v3/milestones", "/api/v3/news-map", "/api/v3/feed", "/api/site/hot"];
-    // A quoted post's text: the server reads it for the first page, the browser for the one it loads.
-    for (const path of [...wanted, `/api/site/items/${id(10)}`, `/api/site/items/${id(25)}`]) assert.ok(reads.includes(path), `${path}: ${reads.join(",")}`);
+    for (const path of wanted) assert.ok(reads.includes(path), `${path}: ${reads.join(",")}`);
     for (const path of ["/api/site/timeline", "/api/site/pool", "/api/site/news-map", "/api/site/stats"]) assert.ok(!reads.includes(path), path);
+    // A quoted post's text: the server reads it for the first page, the browser for the one it loads.
+    assert.deepEqual([...new Set(quotesAsked)], [id(10), id(25)]);
   });
 });
 

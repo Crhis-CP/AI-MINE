@@ -206,7 +206,7 @@ test("the 全部动态 fixtures are what the site and v3 reads answer for the se
   check("side", {
     "/api/site/hot": SITE_HOT,
     "/api/site/policies": { ...policies, generated_at: ENVELOPE.generated_at, content_version: ENVELOPE.content_version },
-    [`/api/site/items/${POST_ID}`]: { id: POST_ID, x: { ...POST, quoted: { ...POST.quoted, url: "https://x.com/mineriacl/status/1" } } },
+    "/api/site/items/saved": { items: [{ id: POST_ID, x: POST }], unavailableIds: [] },
     "/api/site/jurisdictions": [
       { code: "CL", label: "智利", kind: "country", news_scope: true, policy_scope: false, news_count: 12, policy_count: 0 },
       { code: "PE", label: "秘鲁", kind: "country", news_scope: true, policy_scope: false, news_count: 3, policy_count: 0 },
