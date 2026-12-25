@@ -31,6 +31,17 @@ test("an answer is given again until something public changes, or its time is up
   assert.equal(said(await brief("/a")), "make it");
 });
 
+test("a cache on the way holds an answer given again only for what is left of its time", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const ask = keptAnswers({ version: async () => "1", ms: 15_000, bytes: 1000 });
+  await make(ask, "/a", { body: Buffer.from("a"), headers: { "cache-control": "public, max-age=5, s-maxage=30, stale-while-revalidate=60", etag: "a" } });
+  now = 11_200;
+  const asked = await ask("/a");
+  assert.ok("answer" in asked);
+  assert.deepEqual(asked.answer.headers, { "cache-control": "public, max-age=0, s-maxage=18, stale-while-revalidate=60", etag: "a", age: 0 });
+});
+
 test("a version that cannot be read keeps nothing and refuses nobody", async () => {
   let broken = false;
   const ask = keptAnswers({
@@ -75,6 +86,34 @@ test("when the one who makes it gives up, the next makes it and the rest wait fo
   assert.ok("keep" in next);
   next.keep(page("made after all"));
   assert.deepEqual((await Promise.all(others.slice(1))).map(said), ["made after all", "made after all"]);
+});
+
+test("those released together by one who gives up still leave the making to one", async () => {
+  const readings: Array<() => void> = [];
+  const ask = keptAnswers({ version: () => new Promise((resolve) => readings.push(() => resolve("1"))), ms: 60_000, bytes: 1000 });
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) {
+      for (const read of readings.splice(0)) read();
+      await new Promise(setImmediate);
+    }
+  };
+  const [first, elsewhere] = [ask("/a"), ask("/b")];
+  await settle();
+  const [making, other] = [await first, await elsewhere];
+  assert.ok("keep" in making && "keep" in other);
+  other.keep(page("b"));
+  const others = Array.from({ length: 20 }, () => ask("/a"));
+  await settle();
+  // The version is being read, for another address, as the making is given up.
+  void ask("/b");
+  making.keep();
+  let made = 0;
+  for (const other of others)
+    void other.then((asked) => {
+      if ("keep" in asked) made++;
+    });
+  await settle();
+  assert.equal(made, 1);
 });
 
 test("one who never says what became of it holds nobody up for good", async (t) => {
@@ -144,11 +183,11 @@ test("whoever asks while the version is being read waits for the next reading: n
 });
 
 test("the oldest go when there is no more room; one that would fill it alone is not kept", async () => {
-  const ask = keptAnswers({ version: async () => "1", ms: 60_000, bytes: 80 });
+  const ask = keptAnswers({ version: async () => "1", ms: 60_000, bytes: 88 });
   for (const key of ["a", "b", "c", "d", "e", "f", "g", "h"]) await make(ask, key, page(key.repeat(10)));
   await make(ask, "i", page("i".repeat(10)));
   assert.equal(said(await ask("a")), "make it");
   assert.equal(said(await ask("b")), "b".repeat(10));
-  await make(ask, "big", page("x".repeat(11)));
+  await make(ask, "big", page("x".repeat(12)));
   assert.equal(said(await ask("big")), "make it");
 });

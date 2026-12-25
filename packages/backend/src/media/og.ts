@@ -6,6 +6,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { SITE } from "@amp/industry/site";
 import { config, REPO_ROOT } from "@amp/backend/config";
+import { turns } from "../lib/turns.ts";
 import { pictures } from "./sharp.ts";
 
 export const OG_TEMPLATE_VERSION = "og-2026-11-05.1";
@@ -134,6 +135,9 @@ export function ogEtag(card: OgCard): string {
   return createHash("sha256").update(OG_TEMPLATE_VERSION).update(SITE.name).update(SITE_HOST).update(JSON.stringify(card)).digest("hex").slice(0, 24);
 }
 
+/** Laying out text takes the whole process, so new pictures never crowd out the pages. */
+const drawing = turns({ atOnce: 2, waiting: 8, ms: 10_000, busy: () => Object.assign(new Error("too many new pictures at once"), { statusCode: 503 }) });
+
 /** Coalesce identical image requests and atomically cache their completed bytes. */
 const inflight = new Map<string, Promise<Buffer>>();
 export function renderPng(name: string, size: { width: number; height: number }, view: () => Promise<Node>): Promise<Buffer> {
@@ -151,9 +155,11 @@ async function render(file: string, size: { width: number; height: number }, vie
   } catch {
     /* Not cached yet. */
   }
-  const [{ default: satori }, sharp] = await Promise.all([import("satori"), pictures()]);
-  const svg = await satori((await view()) as never, { ...size, fonts: await fonts() });
-  const png = await sharp(Buffer.from(svg)).png(OG_PNG).toBuffer();
+  const png = await drawing(async () => {
+    const [{ default: satori }, sharp] = await Promise.all([import("satori"), pictures()]);
+    const svg = await satori((await view()) as never, { ...size, fonts: await fonts() });
+    return sharp(Buffer.from(svg)).png(OG_PNG).toBuffer();
+  });
   await mkdir(CACHE_DIR, { recursive: true });
   const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(tmp, png);

@@ -162,10 +162,10 @@ type PasswordRow = {
   temporary_expires_at: Date | null;
   temporary_used_at: Date | null;
 };
-export async function namedPasswordLogin(loginName: string, password: string, returnTo: string, userAgent: string | undefined, source: string) {
+export async function namedPasswordLogin(loginName: string, password: string, returnTo: string, userAgent: string | undefined, source: string, known = false) {
   const submitted = AccountLoginName.safeParse(loginName);
   const name = submitted.success ? submitted.data : "invalid-login-name";
-  await consumeAccountAttempt("login", name, source);
+  await consumeAccountAttempt("login", name, source, known);
   const [stored] = await sql<
     PasswordRow[]
   >`SELECT user_id,login_name,password_hash,credential_revision,one_use,temporary_expires_at,temporary_used_at FROM identity.password_accounts WHERE login_name=${name}`;
@@ -193,6 +193,7 @@ export async function namedPasswordLogin(loginName: string, password: string, re
     if (current?.one_use && (current.temporary_used_at || !current.temporary_expires_at || current.temporary_expires_at.getTime() <= Date.now()))
       throw new LoginRejected(INVALID);
     if (current?.one_use) await tx`UPDATE identity.password_accounts SET temporary_used_at=now() WHERE user_id=${userId}`;
+    await clearAccountLoginAttempts(tx, name, source);
     const token = await createAccountSession(userId, userAgent, tx);
     await audit(`admin:${userId}`, "auth.login", null, null, null, { method: stored ? "named_password" : "legacy_password" }, undefined, tx);
     return {

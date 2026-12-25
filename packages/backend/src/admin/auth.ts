@@ -13,6 +13,8 @@ export const LOGIN_NONCE_COOKIE = isProduction ? "__Host-amp_login_nonce" : "amp
 export const STATE_COOKIE = "amp_oauth_state";
 /** Administrator sessions and their cookies last 30 days. */
 export const SESSION_DAYS = 30;
+/** One that nobody used for this long is over before that. */
+const IDLE_DAYS = 7;
 /** Register this callback in the Feishu open platform when Feishu sign-in is used. */
 export const CALLBACK_URL = `${config.siteUrl}/api/auth/callback`;
 
@@ -169,9 +171,22 @@ export async function completeLogin(code: string, state: string, stateCookie: st
 }
 
 /** Legacy callers retain the reserved login name; explicit accounts never fall back to its environment password. */
-export async function passwordLogin(password: string, returnTo: string, userAgent: string | undefined, loginName = "admin@local", source = "internal") {
+export async function passwordLogin(
+  password: string,
+  returnTo: string,
+  userAgent: string | undefined,
+  loginName = "admin@local",
+  source = "internal",
+  known = false,
+) {
   const { namedPasswordLogin } = await import("./accounts.ts");
-  return namedPasswordLogin(loginName, password, returnTo, userAgent, source);
+  return namedPasswordLogin(loginName, password, returnTo, userAgent, source, known);
+}
+
+/** Whether this browser was signed in here before: it holds a session we gave, live or lapsed. */
+export async function knownBrowser(cookieHeader: string | undefined): Promise<boolean> {
+  const token = parseCookies(cookieHeader)[SESSION_COOKIE];
+  return !!token && (await sql`SELECT 1 FROM admin_sessions WHERE id_hash=${sha256(token)}`).length > 0;
 }
 
 export async function sessionPrincipal(cookieHeader: string | undefined): Promise<AdminPrincipal | null> {
@@ -182,7 +197,7 @@ export async function sessionPrincipal(cookieHeader: string | undefined): Promis
     >`
       WITH live AS (
        UPDATE admin_sessions s SET last_seen_at=now()
-       WHERE s.id_hash=${sha256(token)} AND s.expires_at>now()
+       WHERE s.id_hash=${sha256(token)} AND s.expires_at>now() AND coalesce(s.last_seen_at,s.created_at)>now()-${IDLE_DAYS} * interval '1 day'
         AND NOT EXISTS(SELECT 1 FROM identity.account_access a WHERE a.user_id=s.user_id AND NOT a.active)
        RETURNING s.user_id,s.csrf_token
       ) SELECT s.user_id, s.csrf_token, u.display_name AS name, u.email,access.revision AS access_revision,access.must_change_password FROM live s JOIN admin_users u ON u.id = s.user_id

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rateLimitClient } from "@amp/contracts/http-policy";
+import { visitorNetwork } from "@amp/contracts/http-policy";
 import { publicReadLimiter } from "../apps/api/src/http/public-limits.ts";
 test("anonymous read limits are per client and recover at the next window", () => {
   let now = 1_000;
@@ -14,13 +14,14 @@ test("anonymous read limits are per client and recover at the next window", () =
 });
 
 test("IPv6 clients count by their /64; IPv4, mapped IPv4 and non-addresses count as given", () => {
-  assert.equal(rateLimitClient("2001:db8:1:2::1"), "2001:db8:1:2::/64");
-  assert.equal(rateLimitClient("2001:0DB8:0001:0002:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::/64");
-  assert.equal(rateLimitClient("::1"), "0:0:0:0::/64");
-  assert.equal(rateLimitClient("fe80::1%eth0"), "fe80:0:0:0::/64");
-  assert.equal(rateLimitClient("::ffff:203.0.113.7"), "203.0.113.7");
-  assert.equal(rateLimitClient("203.0.113.7"), "203.0.113.7");
-  for (const odd of ["", "1:2:3", "zz::1"]) assert.equal(rateLimitClient(odd), odd);
+  assert.equal(visitorNetwork("2001:db8:1:2::1"), "2001:db8:1:2::/64");
+  assert.equal(visitorNetwork("2001:0DB8:0001:0002:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::/64");
+  assert.equal(visitorNetwork("::1"), "0:0:0:0::/64");
+  assert.equal(visitorNetwork("fe80::1%eth0"), "fe80:0:0:0::/64");
+  assert.equal(visitorNetwork("::ffff:203.0.113.7"), "203.0.113.7");
+  assert.equal(visitorNetwork("203.0.113.7"), "203.0.113.7");
+  for (const mapped of ["0:0:0:0:0:ffff:c000:0207", "::FFFF:c000:207", "::ffff:192.0.2.7%test"]) assert.equal(visitorNetwork(mapped), "192.0.2.7");
+  for (const odd of ["", "1:2:3", "zz::1", "2001:::1"]) assert.equal(visitorNetwork(odd), odd);
   const now = 0;
   const limited = publicReadLimiter("synthetic-key", 2, () => now);
   assert.equal(limited("2001:db8:1:2::1"), 0);

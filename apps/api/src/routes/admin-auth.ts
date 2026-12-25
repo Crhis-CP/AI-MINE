@@ -3,7 +3,7 @@ import { routes as contracts } from "@amp/contracts/http/private";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { config } from "@amp/backend/config";
 import { adminHandler } from "@amp/backend/admin/http";
-export { adminHandler, type AdminHandler } from "@amp/backend/admin/http";
+export { adminHandler, LARGE_BODY, type AdminHandler } from "@amp/backend/admin/http";
 import {
   completeLogin,
   currentCapability,
@@ -20,6 +20,7 @@ import {
   endSession,
   feishuLoginConfigured,
   LoginRejected,
+  knownBrowser,
   loginRedirect,
   parseCookies,
   passwordLogin,
@@ -39,6 +40,10 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.char
 const secure = () => config.siteUrl.startsWith("https://");
 
 const loginPage = (returnTo: string, error?: string) => `/admin/login?${new URLSearchParams({ return: safeReturn(returnTo), ...(error ? { error } : {}) })}`;
+
+/** The session this browser had before is over. Failing at that costs nobody the new one, which may have used up a password. */
+const endFormerSession = (req: FastifyRequest) =>
+  endSession(req.headers.cookie).catch((error) => req.log.error({ err: error }, "the former session was not ended"));
 
 function accountKey(req: FastifyRequest) {
   const key = req.headers["idempotency-key"];
@@ -96,7 +101,9 @@ export function registerAdminAuth(app: FastifyInstance) {
         req.headers["user-agent"],
         postedName || "admin@local",
         String(req.ip),
+        await knownBrowser(req.headers.cookie),
       );
+      await endFormerSession(req);
       reply.header("Set-Cookie", [cookie(SESSION_COOKIE, token, SESSION_DAYS * 86400, secure()), cookie(LOGIN_NONCE_COOKIE, "", 0, secure())]);
       return reply.redirect(target, 303);
     } catch (error) {
@@ -128,6 +135,7 @@ export function registerAdminAuth(app: FastifyInstance) {
         parseCookies(req.headers.cookie)[STATE_COOKIE],
         req.headers["user-agent"],
       );
+      await endFormerSession(req);
       reply.header("Set-Cookie", [cookie(SESSION_COOKIE, token, SESSION_DAYS * 86400, secure()), cookie(STATE_COOKIE, "", 0, secure())]);
       return reply.redirect(returnTo, 302);
     } catch (error) {

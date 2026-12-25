@@ -28,7 +28,7 @@ export function parseRobots(body: string, token: string): RobotsRules {
   const groups: { agents: string[]; rules: RobotsRules["rules"]; delays: string[]; started: boolean }[] = [];
   let group: (typeof groups)[number] | undefined;
   for (const line of body.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
-    const pair = /^\s*([^:#]+):\s*([^#]*)/.exec(line);
+    const pair = /^([^:#]+):([^#]*)/.exec(line);
     if (!pair) continue;
     const name = pair[1]!.trim().toLowerCase(),
       value = pair[2]!.trim();

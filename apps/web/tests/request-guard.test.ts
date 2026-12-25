@@ -90,6 +90,8 @@ test("the visitor address: the proxy's record only when trusted; private address
   assert.equal(clientAddress(request("172.18.0.5", "10.0.0.4"), true).distinct, false, "the server's own checks through the proxy");
   assert.equal(clientAddress(request("172.18.0.5", "::1"), true).distinct, false);
   assert.equal(clientAddress(request("172.18.0.5", "2001:db8::1"), true).distinct, true);
+  assert.equal(clientAddress(request("203.0.113.10", "198.51.100.1"), true).address, "203.0.113.10", "whoever comes past the proxy names nobody else");
+  assert.equal(clientAddress(request("172.18.0.5", "not an address"), true).address, "172.18.0.5");
 });
 
 test("limiting is on only when the deployment says where the visitor address comes from (Codex review #379)", () => {

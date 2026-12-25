@@ -85,7 +85,7 @@ import {
 } from "@amp/backend/admin/sources";
 import { sql } from "@amp/backend/db";
 import { sendProblem } from "../http/respond.ts";
-import { adminHandler } from "./admin-auth.ts";
+import { adminHandler, LARGE_BODY } from "./admin-auth.ts";
 import { managedReports, requestManagedReport } from "@amp/backend/reports/compose";
 
 const AuditQuery = z.object({ subject: z.string().optional(), action: z.string().optional(), page: z.coerce.number().int().positive().default(1) });
@@ -367,6 +367,7 @@ export function registerAdmin(app: FastifyInstance) {
   );
   app.post(
     "/api/admin/content/:id/override",
+    LARGE_BODY,
     adminHandler(async (req, _reply, admin) => overrideFields(param(req, "id"), body(req) as never, actorOf(admin))),
   );
   app.post(
@@ -552,6 +553,7 @@ export function registerAdmin(app: FastifyInstance) {
   );
   app.post(
     "/api/admin/selectbench/import",
+    LARGE_BODY,
     adminHandler(async (req, _reply, admin) => {
       const b = body<{ label: string; report: unknown }>(req);
       return withSelectionTool(admin, (tx) => importSelectBenchRun(b.report, String(b.label || "导入的对比运行"), actorOf(admin), tx));

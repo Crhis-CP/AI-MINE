@@ -85,11 +85,14 @@ export function readable(html: string, url: string, rules: { preserve?: Preserve
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function markdownToHtml(md: string): string {
+// Brackets without an address, or never closed, are matched too and left as they are: what has been read is not read again.
+const MD_IMAGE = /!\[([^\]]*)(?:\](?:\((https?:[^)\s]{1,4000})\))?|$)/g;
+const MD_LINK = /\[([^\]]+)(?:\](?:\((https?:[^)\s]{1,4000})\))?|$)/g;
+export function markdownToHtml(md: string): string {
   const inline = (s: string) =>
     esc(s)
-      .replace(/!\[([^\]]*)\]\((https?:[^)\s]+)\)/g, '<img src="$2" alt="$1">')
-      .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>')
+      .replace(MD_IMAGE, (as, alt, url) => (url ? `<img src="${url}" alt="${alt}">` : as))
+      .replace(MD_LINK, (as, label, url) => (url ? `<a href="${url}">${label}</a>` : as))
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/`([^`]+)`/g, "<code>$1</code>");
   const blocks = md.split(/\n{2,}/);
@@ -98,7 +101,7 @@ function markdownToHtml(md: string): string {
       const t = b.trim();
       if (!t) return "";
       if (/^```/.test(t)) return `<pre><code>${esc(t.replace(/^```\w*\n?|```$/g, ""))}</code></pre>`;
-      const h = /^(#{1,4})\s+(.+)$/.exec(t);
+      const h = /^(#{1,4})\s+(\S.*)$/.exec(t);
       if (h) return `<h${Math.min(h[1]!.length + 1, 4)}>${inline(h[2]!)}</h${Math.min(h[1]!.length + 1, 4)}>`;
       if (/^[-*]\s/.test(t))
         return `<ul>${t

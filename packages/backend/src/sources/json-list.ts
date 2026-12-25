@@ -135,11 +135,13 @@ function embeddedJson(html: string, source: SourceRow): unknown {
   }
   // html_json_key: scan JSON script blocks (e.g. __NEXT_DATA__) for the key.
   const key = String(source.config.jsonKey);
-  for (const m of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)) {
-    const body = m[1]!.trim();
+  for (const block of html.split(/<\/script>/i).slice(0, -1)) {
+    const opening = /<script[^<>]*>/i.exec(block);
+    if (!opening) continue;
+    const body = block.slice(opening.index + opening[0].length).trim();
     // Flight payloads carry the key escaped inside a string (\"items\").
     if (!body.includes(`"${key}"`) && !body.includes(`\\"${key}\\"`)) continue;
-    const candidates = [body, body.replace(/^[^{[]*/, "").replace(/;?\s*$/, "")];
+    const candidates = [body, body.replace(/^[^{[]*/, "").replace(/;$/, "")];
     for (const c of candidates) {
       try {
         const parsed = parseSourceJson(c);

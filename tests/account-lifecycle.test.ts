@@ -12,7 +12,14 @@ import {
   changeAdministrator,
   listAccounts,
 } from "../packages/backend/src/admin/accounts.ts";
-import { issueLoginNonce, consumeLoginNonce, consumeAccountAttempt } from "../packages/backend/src/admin/account-login.ts";
+import {
+  clearAccountLoginAttempts,
+  consumeAccountAttempt,
+  consumeLoginNonce,
+  issueLoginNonce,
+  loginAccountHash,
+} from "../packages/backend/src/admin/account-login.ts";
+import { sha256 } from "@amp/backend/lib/ids";
 import { publicRoleFixture } from "./public-role-fixture.ts";
 import { denied } from "./role-db-fixture.ts";
 
@@ -131,6 +138,15 @@ test("named accounts, forced password changes, role revocation, capacity race an
   await denied(dbs.public_read, "SELECT * FROM identity.login_nonces");
   await dbs.auth`UPDATE admin_sessions SET last_seen_at=now()-interval '31 minutes' WHERE user_id=${setup.userId}`;
   assert.ok(await sessionPrincipal(`${SESSION_COOKIE}=${token}`));
+  for (const [days, live] of [
+    [6, true],
+    [8, false],
+  ] as const) {
+    await dbs.auth`UPDATE admin_sessions SET last_seen_at=now()-${days} * interval '1 day' WHERE user_id=${setup.userId}`;
+    assert.equal(!!(await sessionPrincipal(`${SESSION_COOKIE}=${token}`)), live, `unused for ${days} days`);
+  }
+  await dbs.auth`UPDATE admin_sessions SET last_seen_at=null WHERE user_id=${setup.userId}`;
+  assert.ok(await sessionPrincipal(`${SESSION_COOKIE}=${token}`), "one from before that was written down counts from the day it began");
   const recovered = await recoverOwnerPassword("isolated synthetic recovery drill");
   assert.equal(await sessionPrincipal(`${SESSION_COOKIE}=${token}`), null);
   const recovery = await namedPasswordLogin(recovered.loginName, recovered.temporaryPassword, "/admin", undefined, "synthetic-recovery");
@@ -151,12 +167,22 @@ test("single-use login nonce and per-account/source rate controls are persistent
   await assert.rejects(consumeLoginNonce(n.token, "wrong", "other-source"));
   await consumeLoginNonce(n.token, n.token, "other-source");
   await assert.rejects(consumeLoginNonce(n.token, n.token, "source-a"));
-  for (let i = 0; i < 5; i++) await consumeAccountAttempt("login", "same-user", `source-${i}`);
-  await assert.rejects(consumeAccountAttempt("login", "same-user", "source-next"), (e) => (e as { statusCode: number }).statusCode === 429);
+  // Whoever keeps trying one account is refused; its owner, elsewhere, is not, however many try.
+  for (let i = 0; i < 5; i++) await consumeAccountAttempt("login", "same-user", `2001:db8:0:1::${i}`);
+  await assert.rejects(consumeAccountAttempt("login", "same-user", "2001:db8:0:1::9"), (e) => (e as { statusCode: number }).statusCode === 429);
+  await consumeAccountAttempt("login", "same-user", "203.0.113.7");
+  await clearAccountLoginAttempts(dbs.auth, "same-user", "203.0.113.7");
+  const left = await dbs.auth`SELECT count(*)::int AS n FROM identity.auth_attempts WHERE kind='login' AND account_hash=${loginAccountHash("same-user")}`;
+  assert.equal(left[0]!.n, 5, "a login that succeeds forgives only its own tries");
+  await assert.rejects(consumeAccountAttempt("login", "same-user", "2001:db8:0:ffff::1"), "65,536 networks of one line are one");
   for (let i = 0; i < 20; i++) await consumeAccountAttempt("login", `account-${i}`, "same-source");
   await assert.rejects(consumeAccountAttempt("login", "other-account", "same-source"));
   await dbs.auth`INSERT INTO identity.auth_attempts(id,kind,account_hash,source_hash) SELECT 'synthetic-load-'||n,'login','other-'||n,'else-'||n FROM generate_series(1,31)n`;
   await consumeAccountAttempt("login", "unaffected-user", "unaffected-source");
+  // Tried from everywhere at once, the account is left to the browsers that were signed in here before.
+  await dbs.auth`INSERT INTO identity.auth_attempts(id,kind,account_hash,source_hash) SELECT 'synthetic-guess-'||n,'login',${loginAccountHash("wanted")},'from-'||n FROM generate_series(1,100)n`;
+  await assert.rejects(consumeAccountAttempt("login", "wanted", "198.51.100.9"), (e) => (e as { statusCode: number }).statusCode === 429);
+  await consumeAccountAttempt("login", "wanted", "198.51.100.9", true);
 });
 
 test("private HTTP binds one-use login nonce, forced-change scope, Owner account routes and CSRF; outage retains cookie", async (t) => {
@@ -215,6 +241,43 @@ test("private HTTP binds one-use login nonce, forced-change scope, Owner account
   assert.equal((await app.inject({ url: "/api/admin/me", headers: sessionHeaders })).statusCode, 401);
   assert.equal((await publicApp.inject({ url: "/api/admin/accounts", headers })).statusCode, 401, "the unified reader client still needs a session");
   assert.equal((await publicApp.inject({ url: "/api/admin/accounts" })).statusCode, 404, "admin Host remains required");
+
+  // Signing in again ends the session this browser had, and no other.
+  const signInAnswer = async (had?: string) => {
+    const nonce = await app.inject({ url: "/api/auth/password-nonce", headers });
+    return app.inject({
+      method: "POST",
+      url: "/api/auth/password",
+      headers: { ...headers, cookie: [String(nonce.headers["set-cookie"]).split(";")[0], had].filter(Boolean).join("; ") },
+      payload: { login_name: setup.loginName, password: change.new_password, login_nonce: nonce.json().token, return: "/admin" },
+    });
+  };
+  const signIn = async (had?: string) => {
+    const answer = await signInAnswer(had);
+    assert.equal(answer.headers.location, "/admin", answer.body);
+    return String(answer.headers["set-cookie"]).split(";")[0]!;
+  };
+  const [first, elsewhere] = [await signIn(), await signIn()];
+  const again = await signIn(first);
+  for (const [session, status] of [
+    [first, 401],
+    [elsewhere, 200],
+    [again, 200],
+  ] as const)
+    assert.equal((await app.inject({ url: "/api/admin/me", headers: { ...headers, cookie: session } })).statusCode, status);
+
+  // While the account is being guessed at, a browser it was used in before still gets in, its session lapsed or not.
+  await dbs.auth`UPDATE admin_sessions SET expires_at=now() WHERE id_hash=${sha256(elsewhere.split("=")[1]!)}`;
+  await dbs.auth`INSERT INTO identity.auth_attempts(id,kind,account_hash,source_hash) SELECT 'synthetic-storm-'||n,'login',${loginAccountHash(setup.loginName)},'far-'||n FROM generate_series(1,100)n`;
+  assert.match((await signInAnswer()).headers.location!, /error=too-many/);
+  assert.match(await signIn(elsewhere), /=/);
+
+  // A large body is not read for someone who has not signed in, and most requests may not send one at all.
+  const large = { title: "x".repeat(1_000_000) };
+  const send = (url: string, more = {}) => app.inject({ method: "POST", url, headers: { ...headers, ...more }, payload: large });
+  assert.equal((await send("/api/admin/content/none/override")).statusCode, 401);
+  assert.equal((await send("/api/admin/content/none/override", { cookie: again })).statusCode, 403, "read, and then without the CSRF token");
+  assert.equal((await send("/api/admin/sources/preview", { cookie: again })).statusCode, 413);
   dispose();
   const fail = installTestConnections((() => {
     throw new Error("synthetic unavailable");

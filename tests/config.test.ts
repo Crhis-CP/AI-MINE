@@ -116,6 +116,17 @@ test("split roles use their assigned addresses without connecting during constru
   await publicAccess.close();
 });
 
+test("a statement that runs away gives its connection back, in the programs that run all the time only", async () => {
+  const said: Partial<Record<ProcessRole, unknown>> = {};
+  for (const processRole of ["api", "worker", "migrate"] as const) {
+    const access = createDatabaseAccess(processRole, { DATABASE_URL: url }, () => {});
+    const role = { api: "private_ops", worker: "worker", migrate: "migrate" } as const;
+    said[processRole] = access.dbFor(role[processRole]).options.connection.statement_timeout;
+    await access.close();
+  }
+  assert.deepEqual(said, { api: 60_000, worker: 900_000, migrate: undefined });
+});
+
 test("queue access follows the process role and keeps the validated addresses until closed", async () => {
   for (const processRole of Object.keys(PROCESS_DATABASE_ROLES) as ProcessRole[]) {
     const env = PROCESS_DATABASE_ROLES[processRole].length ? { DATABASE_URL: url } : {};

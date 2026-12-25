@@ -148,7 +148,7 @@ test("a fact found holding two seats goes back to one, and its members share the
     joined = await material("T2", f);
   for (const id of [kept, joined]) await publishArticle(id);
   const early = new Date(Date.now() - 3 * 3600000);
-  await sql`UPDATE publications SET timeline_at=${early},sort_at=${early},seat=true WHERE article_id=${joined}`;
+  await sql`UPDATE publications SET timeline_at=${early},sort_at=now(),seat=true WHERE article_id=${joined}`;
   assert.deepEqual(await seats([kept, joined]), [kept, joined].sort());
   await publishArticle(kept);
   assert.deepEqual(await seats([kept, joined]), [kept]);

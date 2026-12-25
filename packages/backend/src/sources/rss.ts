@@ -70,9 +70,12 @@ function atomLink(links: unknown): string {
   return typeof first === "string" ? first : (first?.["@href"] ?? "");
 }
 
-function imagesFrom(html: string, base: string): Array<{ kind: "image"; url: string }> {
+export function imagesFrom(html: string, base: string): Array<{ kind: "image"; url: string }> {
   const out: Array<{ kind: "image"; url: string }> = [];
-  for (const m of html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/gi)) {
+  // Tag by tag, so that a page of "<img " is read once.
+  for (const [tag] of html.matchAll(/<img\b[^>]*/gi)) {
+    const m = /^<img\b[^>]*\bsrc="([^"]+)"/i.exec(tag);
+    if (!m) continue;
     try {
       out.push({ kind: "image", url: new URL(m[1]!, base).toString() });
     } catch {

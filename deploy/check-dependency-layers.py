@@ -5,9 +5,9 @@ import json
 import subprocess
 from pathlib import Path
 
-DEPENDENCIES = "COPY --from=production-dependencies --chown=node:node /app /app"
-SOURCE = "COPY --chown=node:node . ."
-BUILT = "COPY --from=build --chown=node:node /built /app"
+DEPENDENCIES = "COPY --from=production-dependencies /app /app"
+SOURCE = "COPY . ."
+BUILT = "COPY --from=build /built /app"
 
 
 def layers(manifest):

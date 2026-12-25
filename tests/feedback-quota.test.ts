@@ -51,7 +51,10 @@ test("three distinct reports pause only that source; expiry, moderator email pau
   t.mock.timers.tick(3600001);
   assert.ok((await submitFeedback({ ...input, idempotencyKey: randomUUID(), content: "窗口恢复之后的新反馈" })).id);
   await banFeedbackEmail(first.id, "确认滥用", "test");
-  await assert.rejects(submitFeedback({ ...request("email-source"), email: input.email }), limited);
+  await assert.rejects(
+    submitFeedback({ ...request("email-source"), email: input.email }),
+    (error) => limited(error) && (error as { retryAfter?: number }).retryAfter === 48 * 3600,
+  );
   t.mock.timers.tick(48 * 3600000 + 1);
   assert.ok((await submitFeedback({ ...request("email-source"), email: input.email })).id);
   await banSource(feedbackSourceHash(input.ip, input.userAgent), "人工长期暂停", "test");

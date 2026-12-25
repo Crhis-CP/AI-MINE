@@ -28,6 +28,7 @@ import { publicationTextMatches, poolDirectTextMatches, bodyTextMatches, searchP
 import { termExpands, readMatcherValues, searchScoreValues, type ReadMatcherValues } from "./mentions.ts";
 import { loadTimeline } from "./timeline.ts";
 import { MINERAL_TAGS } from "@amp/industry/taxonomy";
+import { turns } from "../lib/turns.ts";
 
 export const POOL_PAGE_SIZE = 20;
 /** A lean read (the home page's country block): the newest few items, without source facets (TASK-0714). */
@@ -41,36 +42,16 @@ export class SearchBusyError extends Error {
   }
 }
 
-// Search capacity guard: bounded concurrency with a short queue. Overflow answers 503 + Retry-After
-// instead of letting machine traffic drag list browsing down.
-const MAX_CONCURRENT_SEARCHES = Number(process.env.SEARCH_MAX_CONCURRENCY || 4);
-const MAX_QUEUED_SEARCHES = Number(process.env.SEARCH_MAX_QUEUE || 8);
-let running = 0;
-const waiters: Array<() => void> = [];
+const searching = turns({
+  atOnce: Number(process.env.SEARCH_MAX_CONCURRENCY || 4),
+  waiting: Number(process.env.SEARCH_MAX_QUEUE || 8),
+  ms: 3000,
+  busy: () => new SearchBusyError(5),
+});
 
-export async function withSearchCapacity<T>(fn: (db: Db) => Promise<T>): Promise<T> {
-  if (running >= MAX_CONCURRENT_SEARCHES) {
-    if (waiters.length >= MAX_QUEUED_SEARCHES) throw new SearchBusyError(5);
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const i = waiters.indexOf(go);
-        if (i >= 0) waiters.splice(i, 1);
-        reject(new SearchBusyError(5));
-      }, 3000);
-      const go = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      waiters.push(go);
-    });
-  }
-  running += 1;
-  try {
-    return await withCustomPlans(fn);
-  } finally {
-    running -= 1;
-    waiters.shift()?.();
-  }
+/** Overflow answers 503 + Retry-After instead of letting machine traffic drag list browsing down. */
+export function withSearchCapacity<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  return searching(() => withCustomPlans(fn));
 }
 
 /** Search terms: whitespace separated, lower-cased, LIKE metacharacters escaped. */

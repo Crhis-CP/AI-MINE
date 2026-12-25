@@ -55,9 +55,10 @@ FROM base
 # Node keeps what it no longer uses until its limits near: these fit a server that holds the database too. Fewer malloc
 # arenas leave fewer gaps behind the picture and PDF libraries.
 ENV NODE_ENV=production NODE_OPTIONS="--max-old-space-size=1024 --max-semi-space-size=8" MALLOC_ARENA_MAX=2
-COPY --from=production-dependencies --chown=node:node /app /app
-COPY --chown=node:node . .
-COPY --from=build --chown=node:node /built /app
+# The program belongs to root: whoever gets hold of it from outside cannot rewrite it. It writes to /data and /backups only.
+COPY --from=production-dependencies /app /app
+COPY . .
+COPY --from=build /built /app
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/server.ts"]

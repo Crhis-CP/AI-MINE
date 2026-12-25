@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { rateLimitClient } from "@amp/contracts/http-policy";
+import { visitorNetwork } from "@amp/contracts/http-policy";
 
 /**
  * Bounded anonymous-read rate guard. Only keyed digests stay in memory; raw client addresses are never logged.
@@ -23,7 +23,7 @@ export function publicReadLimiter(secret: string, limit = 600, now: () => number
       current = new Map();
       previous = new Map();
     }
-    const key = createHmac("sha256", secret).update(rateLimitClient(client)).digest("hex");
+    const key = createHmac("sha256", secret).update(visitorNetwork(client)).digest("hex");
     let seen = current.get(key);
     if (seen === undefined) {
       seen = previous.get(key) ?? 0;
