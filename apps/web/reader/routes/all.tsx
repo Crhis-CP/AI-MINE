@@ -30,6 +30,7 @@ import { HotTopics } from "../feed/hot.tsx";
 import { namedPlace, readHot, readQuotes } from "../feed/reads.server.ts";
 import { PillTabs } from "../feed/ui.tsx";
 import { feedWords, lawSearchWords } from "../feed/words.ts";
+import { toFilters } from "../parts/filters.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
 import { Retry } from "../parts/retry.tsx";
@@ -164,7 +165,7 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
   return pageMeta({
     base: loaderData.base,
     locale,
-    title: f.q ? `搜索：${f.q}` : allTitle(locale),
+    title: !f.q ? allTitle(locale) : locale === "en" ? fill(feedWords("en").searchTitle, { q: f.q }) : `搜索：${f.q}`,
     description:
       locale === "en"
         ? "Every mining story on AI-MINE, filtered by country, region, category and tag, searchable in Chinese and English."
@@ -193,11 +194,12 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
   const words = feedWords(locale),
     found = lawSearchWords(locale);
   const [params] = useSearchParams();
-  const { pending } = useAsked();
+  const { params: asked, pending } = useAsked();
   const list = useRef<HTMLDivElement>(null);
   const to = (path: string) => localizedPath(path, locale);
-  const clear = isNarrowed(params) && (
-    <Link to={to(withoutFilters("/all", params))} className={TEXT_BUTTON}>
+  const narrowed = isNarrowed(params);
+  const clear = narrowed && (
+    <Link to={to(withoutFilters("/all", asked))} onClick={toFilters} className={TEXT_BUTTON}>
       {words.clearAll}
     </Link>
   );
@@ -218,7 +220,7 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
   const shown = new URLSearchParams(params);
   if (inText) shown.set("tab", "relevance");
   const sortHref = (tab: "time" | "relevance") => {
-    const sp = new URLSearchParams(params);
+    const sp = new URLSearchParams(asked);
     sp.delete("page");
     if (tab === "relevance") sp.set("tab", "relevance");
     else sp.delete("tab");
@@ -283,23 +285,27 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
           </section>
         )}
         <div ref={list} className="scroll-mt-12 lg:scroll-mt-0">
-          {f.q && feed.cards.length > 0 && (
-            <div className="my-2 flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[15px] leading-[22px] text-ink-3">
+          {(f.q || narrowed) && feed.cards.length > 0 && (
+            <div
+              className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[15px] leading-[22px] text-ink-3 ${f.q ? "my-2 min-h-11" : "mb-2 mt-1"}`}
+            >
               {inText ? (
                 <p>{words.onlyInText}</p>
               ) : (
-                <PillTabs
-                  size="lg"
-                  layoutId="all-search-sort"
-                  label={words.searchSort}
-                  active={f.tab}
-                  locale={locale}
-                  words={words}
-                  items={[
-                    { key: "time", label: words.latest, to: sortHref("time") },
-                    { key: "relevance", label: words.mostRelevant, to: sortHref("relevance") },
-                  ]}
-                />
+                f.q && (
+                  <PillTabs
+                    size="lg"
+                    layoutId="all-search-sort"
+                    label={words.searchSort}
+                    active={f.tab}
+                    locale={locale}
+                    words={words}
+                    items={[
+                      { key: "time", label: words.latest, to: sortHref("time") },
+                      { key: "relevance", label: words.mostRelevant, to: sortHref("relevance") },
+                    ]}
+                  />
+                )
               )}
               <span className="num">{fill(words.foundCount, { count: feed.total })}</span>
             </div>

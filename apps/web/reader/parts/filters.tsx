@@ -4,10 +4,25 @@ import type { ReactNode } from "react";
 import { Icon } from "../shell/icons.tsx";
 import { Link } from "./link.tsx";
 
+/**
+ * For what takes itself away as it is pressed, such as the way out of a condition: a keyboard goes on from the
+ * conditions (`data-filters`), those of this width.
+ */
+export const toFilters = ({ detail }: { detail: number }): void => {
+  if (!detail) for (const control of document.querySelectorAll<HTMLElement>("[data-filters]")) control.focus();
+};
+
 /** What is chosen now, in the bar; pressing it opens the sheet. `chosen`: whether anything narrows the list. */
 export function FilterCapsule({ shown, chosen, label, open, onOpen }: { shown: string; chosen: boolean; label: string; open: boolean; onOpen: () => void }) {
   return (
-    <button type="button" aria-label={label} aria-expanded={open} onClick={onOpen} className="press flex h-11 min-w-0 items-center text-[15px] font-semibold">
+    <button
+      type="button"
+      data-filters=""
+      aria-label={label}
+      aria-expanded={open}
+      onClick={onOpen}
+      className="press flex h-11 min-w-0 items-center text-[15px] font-semibold"
+    >
       <span
         className={`flex h-[38px] min-w-0 items-center gap-1 rounded-full pl-[13px] pr-2.5 max-[359px]:gap-0.5 max-[359px]:pl-2.5 max-[359px]:pr-1.5 ${chosen ? "bg-accent-soft text-accent-ink" : "bg-surface text-ink-2 shadow-[var(--shadow-card)]"}`}
       >

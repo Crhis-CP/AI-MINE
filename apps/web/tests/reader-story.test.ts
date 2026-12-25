@@ -464,7 +464,7 @@ async function headOf(url: string) {
   return tags.sort();
 }
 
-/** Everything the page can be made to say: each fold opened, each tab of its lists read. */
+/** Everything the page can be made to say: each fold opened, each of its lists read. */
 async function readAll(page: Page) {
   const main = page.locator("main");
   const read = async () => {
@@ -473,9 +473,9 @@ async function readAll(page: Page) {
     return (await main.innerText()).replace(/\s+/g, " ");
   };
   let text = await read();
-  const tabs = main.getByRole("tab");
-  for (let i = 0; i < (await tabs.count()); i++) {
-    await tabs.nth(i).click();
+  const lists = main.getByRole("group", { name: /^(经过|How it unfolded)$/ }).getByRole("button");
+  for (let i = 0; i < (await lists.count()); i++) {
+    await lists.nth(i).click();
     text += await read();
   }
   return text;
@@ -555,7 +555,7 @@ test("a crowded event shows a few of everything and the way to the rest, and say
   assert.ok(first <= 8, `${first} steps at first`);
   await page.getByRole("button", { name: /再看 \d+ 步/ }).click();
   await expect.poll(() => steps.count()).toBeGreaterThan(first);
-  await page.getByRole("tab", { name: "412 篇报道" }).click();
+  await page.getByRole("button", { name: "412 篇报道" }).click();
   await expect(page.locator("#event-storyline")).toContainText("共 412 篇，这里列最近 100 篇。");
   assert.ok((await page.locator("main *").count()) < 900, "a crowded page stays light");
   // The official report is older than the hundred listed: the original documents and their filter still have it.
