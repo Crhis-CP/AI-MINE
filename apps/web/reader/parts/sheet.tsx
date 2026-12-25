@@ -198,7 +198,7 @@ export function Sheet({
         beside.current = event.target === event.currentTarget;
       }}
       onClick={(event) => beside.current && event.target === event.currentTarget && onClose()}
-      className="fixed inset-0 z-[70] m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-ink backdrop:bg-transparent open:flex open:items-end open:justify-center sm:open:items-center"
+      className="fixed inset-0 z-[70] m-0 h-dvh max-h-none w-full max-w-none overflow-clip border-0 bg-transparent p-0 text-ink backdrop:bg-transparent open:flex open:items-end open:justify-center sm:open:items-center"
     >
       <div ref={shade} aria-hidden="true" className="pointer-events-none absolute inset-0 bg-black/35" />
       <div
