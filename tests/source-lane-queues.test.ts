@@ -7,7 +7,7 @@ import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
 import { getBoss, stopBoss, enqueue } from "@amp/backend/jobs/queue";
 import { enqueueJob } from "@amp/backend/jobs/typed-queue";
-import { SOURCE_QUEUES, ensureSourceQueues, sourceFetchQueue, type CollectionLane } from "../packages/backend/src/jobs/source-queues.ts";
+import { SOURCE_QUEUES, enqueueSourceFetch, ensureSourceQueues, sourceFetchQueue, type CollectionLane } from "../packages/backend/src/jobs/source-queues.ts";
 import { registerSourceJobs } from "@amp/backend/jobs/sources";
 import { scheduleDueSources } from "@amp/backend/sources/collect";
 import { fetchNow } from "@amp/backend/admin/sources";
@@ -81,6 +81,20 @@ test("lane batches are independent and policy countries rotate before a second s
   assert.equal(scheduled.filter((r) => ids.slice(0, 2).includes(r.data.sourceId)).length, 1);
   assert.equal((await sql`SELECT 1 FROM pgboss.job WHERE name=${SOURCE_QUEUES.news} AND data->>'sourceId'=${news}`).length, 1);
   assert.equal((await scheduleDueSources(2, "policy")).enqueued, 1);
+});
+
+test("a source with an open fetch under any key gets no second one, and a finished fetch does not hold it", async () => {
+  const id = await source("news");
+  await enqueue(SOURCE_QUEUES.news, { sourceId: id, lane: "news" }, { singletonKey: `${id}:1:later`, startAfter: 3600 });
+  for (const [state, refused] of [
+    ["created", true],
+    ["retry", true],
+    ["active", true],
+    ["completed", false],
+  ] as const) {
+    await sql`UPDATE pgboss.job SET state=${state} WHERE name=${SOURCE_QUEUES.news} AND data->>'sourceId'=${id}`;
+    assert.equal((await enqueueSourceFetch("news", { sourceId: id })) === null, refused, state);
+  }
 });
 
 test("a blocked news host cannot occupy a different policy host capacity, and an active source gets no second fetch", async () => {
