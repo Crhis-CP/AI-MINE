@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  between,
   type ChartFrame,
   chartGeometry,
   nearestMark,
@@ -170,6 +171,23 @@ test("the scale: a small move is not blown up to fill the chart, and guide lines
     assert.equal(new Set(steps).size, 1, "evenly spaced");
   }
   assert.deepEqual(valueTicks(5, 5), []);
+});
+
+test("going over from one window to another, every period travels to where the other has it", () => {
+  for (const points of [DAILY, PERIODS]) {
+    const [all, few] = [chartGeometry(points, FRAME), chartGeometry(points.slice(-3), FRAME)];
+    for (const [from, to, shift, other] of [
+      [few, all, points.length - 3, points.slice(-3)],
+      [all, few, 3 - points.length, points],
+    ] as const) {
+      const [a, , , d, e, f] = between(other, from, to);
+      from.marks.forEach((mark, index) => {
+        const there = to.marks[index + shift];
+        if (!there) return;
+        assert.ok(Math.abs(a * mark.x + e - there.x) < 1e-6 && Math.abs(d * mark.y + f - there.y) < 1e-6, `${other[index]!.label}`);
+      });
+    }
+  }
 });
 
 test("ranges and their summary come from the same published periods", () => {

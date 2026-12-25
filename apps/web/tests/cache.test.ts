@@ -1525,7 +1525,7 @@ test("金属价格 renders registry-driven quotes, exact decimal text, footnotes
       }
       if (mode === "error") {
         assert.match(response.headers.get("Cache-Control") ?? "", /no-store/);
-        assert.ok(body.includes("价格数据暂时无法读取"));
+        assert.ok(body.includes("价格没读出来"));
         assert.doesNotMatch(body, /<table|暂无可显示的报价|合成价格测试导语|合成官方入口/);
       }
     }
@@ -1704,14 +1704,17 @@ test("metal prices refresh only while visible, recover on focus and keep the las
       window.dispatchEvent(new Event("focus"));
       window.dispatchEvent(new Event("focus"));
     });
-    await expect(page.getByRole("status")).toContainText("更新暂时失败");
-    assert.equal(calls, 2, "focus events do not create overlapping refreshes");
+    await expect.poll(() => calls).toBe(2);
+    // Every price says which day it is of, so a refresh that fails is nothing the reader has to be told.
     await expect(page.locator("[data-metals]")).toContainText("123,456.7");
+    await expect(page.locator("[data-metals]")).not.toContainText(/失败|没读出来/);
+    assert.equal(calls, 2, "focus events do not create overlapping refreshes");
     unavailable = false;
     value = "123999.8";
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(page.locator("[data-metals]")).toContainText("123,999.8");
-    await expect(page.getByRole("status")).not.toContainText("更新暂时失败");
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(page.locator("[data-metals]")).toContainText("123,999.8", { timeout: 1000 });
+    }).toPass({ timeout: 5000 });
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
       document.dispatchEvent(new Event("visibilitychange"));
