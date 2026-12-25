@@ -8,8 +8,9 @@ import { PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import { basePath, wordsFor } from "../i18n/locale.ts";
 import { useAskedPath } from "../lib/asked.ts";
-import { appear, TIME } from "../lib/motion.ts";
+import { TIME } from "../lib/motion.ts";
 import { jumpTo } from "../lib/scroll.ts";
+import { arrive } from "../parts/awaited.tsx";
 import { BackButton } from "../parts/back.tsx";
 import { PhoneBar } from "../parts/back-bar.tsx";
 import { IntentLink } from "../parts/link.tsx";
@@ -120,8 +121,8 @@ export function ReportShell({
 export const PAST = "report-history";
 const CHIP = "press hit inline-flex h-[38px] shrink-0 items-center rounded-full px-4 text-[15px] ring-1 ring-inset";
 
-/** Where the reader had the column, and the row of the issue in it: with some issues it is made anew, and stays as it was. */
-const column = { kind: "", at: 0, lit: null as string | null, row: 0 };
+/** Where the reader had the column, the row of the issue in it, and when it last went elsewhere: with some issues it is made anew, and goes on as it was. */
+const column = { kind: "", at: 0, lit: null as string | null, row: 0, since: Number.NEGATIVE_INFINITY };
 /** The row of the issue being read; the month it was chosen from may still show another as it folds. */
 const rowIn = (list: Element) => [...list.querySelectorAll<HTMLElement>("[aria-current]")].find((row) => !row.closest("[inert]"));
 
@@ -133,7 +134,7 @@ function Column({ kind, index, lit, children }: { kind: ReportKind; index: Repor
     column.kind = kind;
     if (!before || before === kind) return;
     column.at = 0;
-    appear(list.current!);
+    arrive(list.current);
   }, [kind]);
   // The issue being read is in view in the column; the page itself does not move for it.
   useLayoutEffect(() => {
@@ -142,15 +143,18 @@ function Column({ kind, index, lit, children }: { kind: ReportKind; index: Repor
     const top = () => (rowIn(el)?.getBoundingClientRect().top ?? 0) - el.getBoundingClientRect().top;
     const height = rowIn(el)?.offsetHeight;
     if (!height) return;
-    const out = (at: number) => at < 0 || at + height > el.clientHeight;
-    let at = column.lit === lit ? column.row : top();
-    if (out(at)) {
+    const anew = column.lit === lit;
+    let at = anew ? column.row : top();
+    if (!anew && (at <= -height || at >= el.clientHeight)) {
       // Too far for the eye to follow: the column is there at once.
       for (const running of el.getAnimations({ subtree: true })) running.finish();
       at = (el.clientHeight - height) / 2;
-      appear(el);
+      column.since = performance.now();
     }
-    // The month before folds above it and its own opens: the column goes along, and the row stays where it is.
+    const gone = (performance.now() - column.since) / TIME.move;
+    if (gone < 1) arrive(el, gone);
+    // The month before folds above it and its own opens: the column goes along, and the row stays where it is, until the
+    // reader moves the column themselves.
     const until = performance.now() + 2 * TIME.move;
     let frame = 0;
     const hold = () => {
@@ -159,10 +163,11 @@ function Column({ kind, index, lit, children }: { kind: ReportKind; index: Repor
     };
     hold();
     const letGo = () => cancelAnimationFrame(frame);
-    el.addEventListener("wheel", letGo, { once: true, passive: true });
+    const own = ["wheel", "pointerdown", "keydown"] as const;
+    for (const kind of own) el.addEventListener(kind, letGo, { passive: true });
     return () => {
       letGo();
-      el.removeEventListener("wheel", letGo);
+      for (const kind of own) el.removeEventListener(kind, letGo);
       column.lit = lit;
       column.row = top();
     };
