@@ -1,4 +1,5 @@
 // HTTP 200 can be a publisher's error page, including behind a paid browser renderer.
+import { Parser } from "htmlparser2";
 import { parseHTML } from "linkedom";
 import { collapseWhitespace, stripTags } from "./text.ts";
 
@@ -54,27 +55,34 @@ function leadText(page: PageNode): string {
 }
 
 /**
- * Finding the article reads the text of every element, and so each word once for every level it lies under: 12 KB of
- * "<div>a", 2,000 deep, took minutes. No page we follow comes near either number.
+ * Building the tree takes time by the square of its depth, and finding the article reads each word once for every
+ * level it lies under: 12 KB of "<div>a", 2,000 deep, took minutes. Both are counted while the tags stream by, before
+ * a tree is built. An act of 4,500 sections or a table of 5,000 rows stays well inside.
  */
 const MAX_DEPTH = 256;
-const MAX_LEVELS_READ = 1_000_000;
+const MAX_NODES = 300_000;
+const MAX_LEVELS_READ = 4_000_000;
 
-function nestedTooDeep(page: PageNode): boolean {
-  let read = 0;
-  let level = [page];
-  for (let depth = 0; level.length; depth++) {
-    read += depth * level.length;
-    if (depth > MAX_DEPTH || read > MAX_LEVELS_READ) return true;
-    level = level.flatMap((node) => Array.from(node.childNodes).filter((child) => child.nodeType === 1));
-  }
-  return false;
+function assertReadableSize(html: string): void {
+  let depth = 0,
+    nodes = 0,
+    levels = 0;
+  const node = (under: number) => {
+    levels += under;
+    if (under > MAX_DEPTH || ++nodes > MAX_NODES || levels > MAX_LEVELS_READ) throw new UnavailablePageError("nested too deep or too large to be read");
+  };
+  // The parser the tree is built with: what it closes by itself is closed here too.
+  new Parser({
+    onopentagname: () => node(++depth),
+    ontext: () => node(0),
+    onclosetag: () => depth--,
+  }).end(html);
 }
 
 /** The page, parsed once, after its title, main heading and opening text passed the boundary check. */
 export function contentDocument(html: string) {
+  assertReadableSize(html);
   const { document } = parseHTML(html);
-  if (nestedTooDeep(document as unknown as PageNode)) throw new UnavailablePageError("nested too deep to be read");
   const body = document.querySelector("body");
   assertPageContent(document.querySelector("title")?.textContent ?? "", body ? leadText(body as unknown as PageNode) : stripTags(html));
   assertPageContent(document.querySelector("h1")?.textContent ?? "", "");

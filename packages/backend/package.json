@@ -107,6 +107,7 @@
     "domhandler": "5.0.3",
     "fast-xml-parser": "5.12.1",
     "fastify": "5.12.8",
+    "htmlparser2": "10.1.0",
     "linkedom": "0.18.14",
     "pdfjs-dist": "6.4.299",
     "pg-boss": "12.34.0",

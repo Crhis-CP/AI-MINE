@@ -22,6 +22,8 @@ const pages = [
   long("<meta "),
   long("<br>"),
   long("<div>a"),
+  long("<b>"),
+  long("<p><li>a"),
   long("<table>"),
   long("["),
   long("!["),
@@ -44,7 +46,7 @@ const readers: Record<string, (page: string) => unknown> = {
   parseRobots: (page) => parseRobots(page, "*"),
   extractJson: (page) => extractJson(`\`\`\`json ${page}`),
   readable: (page) => readable(`<html><body><p>a</p><script>${page}</script></body></html>`, "https://a.example/"),
-  body: (page) => readable(`<html><body>${page.slice(0, 100_000)}</body></html>`, "https://a.example/"),
+  body: (page) => readable(`<html><body>${page}</body></html>`, "https://a.example/"),
   markdownToHtml,
   fromMarkdown: (page) => fromMarkdown(page, "https://a.example/", { ...(list as object), config: { linksStartLine: true } } as never),
   imagesFrom: (page) => imagesFrom(page, "https://a.example/"),
@@ -63,3 +65,15 @@ for (const [name, read] of Object.entries(readers))
       assert.ok(ms < 2_000, `${name}: ${Math.round(ms)} ms for ${JSON.stringify(page.slice(0, 20))}…`);
     }
   });
+
+test("a whole act and a long tariff table are read, however many sections and rows they have", () => {
+  const page = (body: string) => `<html><head><title>T</title></head><body><div><div><main><article>${body}</article></main></div></div></body></html>`;
+  const line = "The holder of a mining concession shall pay the canon each year. ";
+  const sections = Array.from(
+    { length: 4_500 },
+    (_, i) => `<div><h3><span>Section ${i}</span></h3><div><p><span>(1)</span> ${line}</p><p><span>(2)</span> ${line}</p></div></div>`,
+  );
+  const rows = Array.from({ length: 5_000 }, (_, i) => `<tr>${`<td>${i} ore</td>`.repeat(8)}</tr>`);
+  assert.match(readable(page(sections.join("")), "https://a.example/")!.text, /Section 4499/);
+  assert.match(readable(page(`<table><tbody>${rows.join("")}</tbody></table>`), "https://a.example/")!.text, /4999 ore/);
+});
