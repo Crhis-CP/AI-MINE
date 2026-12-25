@@ -62,7 +62,7 @@
 | `jobs` | 队列封装与任务编排 |
 | `accuracy` | 每周抽样核对和考试读数的算法 |
 
-引擎代码只能经 `packages/backend/src/policy` 和 `packages/backend/src/publication/policies.ts`、`packages/backend/src/publication/policies-reports.ts` 找法规模块，`scripts/verify/boundaries.ts` 会拦。
+引擎代码只能经 `packages/backend/src/policy` 和 `packages/backend/src/publication/policies.ts`、`packages/backend/src/publication/policies-reports.ts` 找法规模块，`scripts/verify/tests/structure.test.ts` 会拦。
 
 ## `apps/web` 里有什么
 
@@ -73,13 +73,13 @@
 | `apps/web/shared` | 两边都用的少数几样：调接口、缓存头、安全头、字体、站名标识、日期数字 |
 
 - 打成两个包：读者包和后台包，由 `apps/web/server.ts` 按地址分派。读者下载不到后台的任何代码，`scripts/verify/web-split.ts` 对着打好的包核对。
-- `reader` 和 `admin` 互不引用，也不引用后端；要共用就放进 `shared`，`scripts/verify/boundaries.ts` 会拦。
+- `reader` 和 `admin` 互不引用，也不引用后端；要共用就放进 `shared`，`scripts/verify/tests/structure.test.ts` 会拦。
 - 新加一页要同时在 `modules/site-admin/backend/visit-rules.ts` 登记，不然访问数不计。
 
 ## 改之前要知道的三个机关
 
 1. **评分确认值。** 评分提示词和 `industry/selection.ts` 算出一个版本号；线上只在 `SELECTION_CONFIRMED_VERSION` 等于它时才评分。改一个字，线上就**悄悄停止评分**，直到发布时更新这个值。
-2. **登记表。** 新增一张表，要同时登记 `database/migration-inventory.json`、`database/roles/table-grants.json`，并更新 `scripts/verify/tests/migration-inventory.test.ts`、`tests/db-role-matrix.test.ts`、`tests/db-role-plan.test.ts`。
+2. **登记表。** 新增一张表，要同时登记 `database/migration-inventory.json`、`database/roles/table-grants.json`，并更新 `tests/db-role-matrix.test.ts`、`tests/db-role-plan.test.ts`。
 3. **接口是严格的。** `packages/contracts/src/http` 里没登记的字段，后端多返回一个就报错。改了 v3 就跑 `npm run contracts:gen`。
 
 ## 一个词好几个意思

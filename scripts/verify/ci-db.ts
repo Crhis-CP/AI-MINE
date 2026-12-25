@@ -1,47 +1,50 @@
-// The database for a GitHub Actions run of make verify (TASK-0015). Its image is the one docker-compose.yml's
-// `db` service runs, so the image is written in one place: a card that changes the database image (TASK-0006)
-// edits compose and the workflow follows, without touching .github/. Started with `docker run` on
-// 127.0.0.1:5432 with trust authentication and no password, then waited for with the runner's pg_isready over
-// TCP: on its first start the image runs a temporary server on the socket only, so a TCP answer means the real
-// server. make verify then names a *_ci database there (VERIFY_DATABASE_URL in the workflow).
-//   node scripts/verify/ci-db.ts      prints the image, starts the container amp-ci-db, waits up to 120 s, then
-//                                     prints the runner's psql version (make verify uses that client; README §7)
+// A throwaway PostgreSQL from the very image the site runs (docker-compose.yml, service db), for the checks on GitHub.
+// It shares the machine's network and its folder for temporary files, so the image's own pg_dump and pg_restore see the
+// same addresses and files as the tests that call them; the machine's own client may be older than the server.
+//   node scripts/verify/ci-db.ts      starts it on 127.0.0.1:5432 and puts the two tools on the path of the next steps
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { parse } from "yaml";
 import { ROOT } from "./lib.ts";
-import { PINNED_IMAGE } from "./toolchain.ts";
-import { installPgTools } from "./pg-tools.ts";
 
-/** The image of the compose file's `db` service, which must name a patch version and its sha256 digest. */
-export function composeDbImage(text: string): string {
-  const doc = parse(text) as { services?: Record<string, { image?: unknown } | null> } | null;
-  const image = doc?.services?.db?.image;
-  if (typeof image !== "string" || !image) throw new Error("docker-compose.yml: service db has no image");
-  if (!PINNED_IMAGE.test(image)) throw new Error(`docker-compose.yml: service db: image must name a patch version and its sha256 digest: ${image}`);
-  return image;
+/** The arguments of `docker` for a server that keeps nothing: it need not wait for the disk. */
+export function databaseContainer(name: string, port: number, extra: string[] = []): string[] {
+  // Read without a package, so that this runs before npm ci.
+  const image = /^ {2}db:\n(?: {4}.*\n)*? {4}image: (\S+)$/m.exec(readFileSync(path.join(ROOT, "docker-compose.yml"), "utf8"))?.[1];
+  if (!image) throw new Error("docker-compose.yml: service db has no image");
+  const machine = ["--network", "host", "--volume", `${tmpdir()}:${tmpdir()}`, "--env", "POSTGRES_HOST_AUTH_METHOD=trust"];
+  const settings = { port, listen_addresses: "127.0.0.1", max_connections: 300, fsync: "off", synchronous_commit: "off", full_page_writes: "off" };
+  return ["run", "--name", name, ...machine, ...extra, image, "postgres", ...Object.entries(settings).flatMap(([key, value]) => ["-c", `${key}=${value}`])];
+}
+
+/** pg_dump and pg_restore of that server, as programs in `directory`. */
+export function databaseTools(name: string, directory: string): string {
+  mkdirSync(directory, { recursive: true });
+  for (const tool of ["pg_dump", "pg_restore"]) {
+    const file = path.join(directory, tool);
+    writeFileSync(file, `#!/bin/sh\nexec docker exec --interactive --user "$(id -u):$(id -g)" ${name} ${tool} "$@"\n`);
+    chmodSync(file, 0o755);
+  }
+  return directory;
 }
 
 if (import.meta.main) {
-  const image = composeDbImage(readFileSync(path.join(ROOT, "docker-compose.yml"), "utf8"));
-  console.log(`database image (docker-compose.yml, service db): ${image}`);
-  const args = ["run", "--detach", "--name", "amp-ci-db", "--publish", "127.0.0.1:5432:5432", "--env", "POSTGRES_HOST_AUTH_METHOD=trust", image];
-  const started = spawnSync("docker", args, { stdio: "inherit" });
+  const name = "amp-ci-db";
+  const started = spawnSync("docker", databaseContainer(name, 5432, ["--detach"]), { stdio: "inherit" });
   if (started.status !== 0) process.exit(started.status ?? 1);
+  // On its first start the image runs a temporary server on the socket only, so an answer over TCP is the real one.
   for (let second = 0; second < 120; second++) {
-    if (spawnSync("pg_isready", ["-h", "127.0.0.1", "-p", "5432", "-U", "postgres"], { stdio: "ignore" }).status === 0) {
-      const client = spawnSync("psql", ["--version"], { encoding: "utf8" }).stdout?.trim() || "not found";
-      console.log(`database ready on 127.0.0.1:5432; the runner's psql client: ${client}`);
-      const bin = installPgTools("amp-ci-db", 5432, image, path.join(ROOT, ".verify", "pg-tools", "bin"));
-      if (process.env.GITHUB_PATH) appendFileSync(process.env.GITHUB_PATH, `${bin}\n`);
-      console.log(`matching pg_dump/pg_restore for this test container: ${bin}`);
+    if (spawnSync("pg_isready", ["-h", "127.0.0.1", "-p", "5432", "-U", "postgres"]).status === 0) {
+      const tools = databaseTools(name, path.join(ROOT, ".verify/pg-tools"));
+      if (process.env.GITHUB_PATH) appendFileSync(process.env.GITHUB_PATH, `${tools}\n`);
+      console.log(`database ready on 127.0.0.1:5432; its pg_dump and pg_restore are in ${tools}`);
       process.exit(0);
     }
     await sleep(1000);
   }
-  spawnSync("docker", ["logs", "amp-ci-db"], { stdio: "inherit" });
+  spawnSync("docker", ["logs", name], { stdio: "inherit" });
   console.error("the database did not accept connections within 120 s");
   process.exit(1);
 }

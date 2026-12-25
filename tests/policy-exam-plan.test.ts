@@ -8,7 +8,7 @@ import { Approval, approvalWords, notCovered } from "../modules/policy/backend/p
 import type { Paper } from "../modules/policy/backend/pipeline/exam/paper.ts";
 import { type Due, dueSitting, FULL_A_WEEK, LONGEST_SITTING_MS, type PastSitting, spotDocuments } from "../modules/policy/backend/pipeline/exam/plan.ts";
 import { examinedProgram, INTERPRETING, interpretingProgram, programFiles } from "../modules/policy/backend/pipeline/exam/program.ts";
-import { readModuleSyntax } from "../scripts/verify/boundary-imports.ts";
+import { importsOf } from "../scripts/verify/imports.ts";
 import { FACTS, NOISE, paperOf, type Source } from "./policy-exam-fixture.ts";
 
 const NOW = new Date("2026-12-28T00:00:00Z"),
@@ -128,7 +128,7 @@ test("an approval covers the paper it was given for, and one that adds to it or 
   assert.match(notCovered(paperOf(refused[2]![1]), word, null)!, /不是同一份.*没有认可的那一份/u);
 });
 
-test("the examined program is every file of this module that a page is made with, as the compiler sees the imports", () => {
+test("the examined program is every file of this module that a page is made with, read on its own", () => {
   const root = new URL("../", import.meta.url),
     industry = JSON.parse(readFileSync(new URL("industry/package.json", root), "utf8")).exports as Record<string, string>;
   const code = ["modules/policy/backend/", "industry/"].flatMap((dir) =>
@@ -136,13 +136,13 @@ test("the examined program is every file of this module that a page is made with
       /(?<!\.d)\.ts$/u.test(name) && !name.includes("node_modules") ? [dir + name] : [],
     ),
   );
-  const imports = readModuleSyntax(Object.fromEntries(code.map((name) => [name, readFileSync(new URL(name, root), "utf8")])));
+  const imports = new Map(code.map((name) => [name, importsOf(readFileSync(new URL(name, root), "utf8"))]));
   const seen = new Set<string>(),
     open = ["modules/policy/backend/exam-page.ts", "modules/policy/backend/pipeline/exam/sitting.ts"];
   for (let name = open.pop(); name; name = open.pop()) {
     if (seen.has(name)) continue;
     seen.add(name);
-    for (const from of imports.get(name)?.imports ?? [])
+    for (const from of imports.get(name) ?? [])
       if (from.startsWith(".")) open.push(path.posix.join(path.posix.dirname(name), from));
       else if (from.startsWith("@amp/industry/")) open.push(path.posix.join("industry", industry[from.replace("@amp/industry", ".")]!));
   }

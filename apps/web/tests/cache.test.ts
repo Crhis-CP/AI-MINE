@@ -54,7 +54,7 @@ let timelineMode: "empty" | "ok" | "bad" | "busy" | "missing" | "invalid" = "emp
 let statsSelected = 0;
 const timelineCalls: Array<{ path: string; accept: string | undefined; ssr: string | undefined }> = [];
 const timeline = publicSchemas.TimelineResponse.parse(
-  JSON.parse(readFileSync(new URL("../../../scripts/verify/tests/fixtures/timeline-response.json", import.meta.url), "utf8")),
+  JSON.parse(readFileSync(new URL("../../../tests/fixtures/timeline-response.json", import.meta.url), "utf8")),
 );
 const poolCalls: Array<{ path: string; accept: string | undefined; ssr: string | undefined }> = [];
 /** A detail page that renders (the phone footer test reads it). */

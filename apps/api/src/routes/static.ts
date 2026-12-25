@@ -39,7 +39,7 @@ async function loadFile(file: string) {
 }
 
 async function sendFile(req: FastifyRequest, reply: FastifyReply, file: string, opts: { type?: string; cacheControl: string }) {
-  let entry;
+  let entry: Awaited<ReturnType<typeof loadFile>>;
   try {
     entry = await loadFile(file);
   } catch {
@@ -77,8 +77,8 @@ function manifest() {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#f9f6f0",
-    theme_color: "#f9f6f0",
+    background_color: "#f4f1eb",
+    theme_color: "#f4f1eb",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icon.png", sizes: "512x512", type: "image/png" },

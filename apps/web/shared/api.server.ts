@@ -35,7 +35,7 @@ export async function apiGet<T>(
     const retry = res.headers.get("retry-after");
     throw new ApiError(res.status, code, retry ? Number(retry) : null);
   }
-  res.headers.forEach((value, name) => init?.responseHeaders?.set(name, value));
+  if (init?.responseHeaders) for (const [name, value] of res.headers) init.responseHeaders.set(name, value);
   return (await res.json()) as T;
 }
 

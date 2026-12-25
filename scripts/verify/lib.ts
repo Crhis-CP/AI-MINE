@@ -1,6 +1,4 @@
-// Shared helpers for the verify entry point (scripts/verify/README.md): commands
-// whose output goes to a stage log, git queries, the path patterns of the check lists, and
-// hashing. Node built-ins only.
+// What the checks share: commands whose output goes to a stage's log, git queries, hashing. Node built-ins only.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
@@ -140,34 +138,19 @@ export function capture(cmd: string, args: string[], opts: RunOptions): Promise<
   });
 }
 
-/**
- * A path pattern of a check list as a RegExp over repository-relative paths: `**` spans
- * directories, `*` and `?` stay inside one path segment, everything else is literal (so `(public)` is a
- * folder name). As in .gitignore, a pattern that matches a directory also covers everything below it.
- */
-export function patternRegExp(pattern: string): RegExp {
-  const p = pattern
-    .trim()
-    .replace(/^\.?\//, "")
-    .replace(/\/+$/, "");
-  let re = "";
-  for (let i = 0; i < p.length; i++) {
-    const c = p[i];
-    if (c === "*" && p[i + 1] === "*") {
-      if (p[i + 2] === "/") {
-        re += "(?:.*/)?";
-        i += 2;
-      } else {
-        re += ".*";
-        i += 1;
-      }
-    } else if (c === "*") re += "[^/]*";
-    else if (c === "?") re += "[^/]";
-    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${re}(?:/.*)?$`);
+/** Stops a site's processes and waits until they are gone, so the next stage finds its ports and database free. */
+export async function stopSite(children: readonly ChildProcess[], graceMs = 5000): Promise<void> {
+  await Promise.all(
+    children.map(async (child) => {
+      if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
+      const gone = new Promise((resolve) => child.once("close", resolve));
+      const timer = setTimeout(() => stop(child, "SIGKILL"), graceMs);
+      stop(child);
+      await gone;
+      clearTimeout(timer);
+    }),
+  );
 }
 
-export function matchesAny(file: string, patterns: readonly string[]): boolean {
-  return patterns.some((p) => patternRegExp(p).test(file));
-}
+/** Tracked paths as they are (`-z`: no quoting of non-ASCII or special characters). */
+export const trackedFiles = (root = ROOT) => git(["ls-files", "-z"], root).split("\0").filter(Boolean);

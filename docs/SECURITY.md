@@ -26,7 +26,7 @@
 | 抓来的网页里夹带脚本 | 入库前清洗，页面有 CSP，外文 HTML 不原样输出 | `packages/backend/src/content` |
 | 抓来的文章里写着给 AI 的指令 | 文章只当材料，不当指令；模型只产出候选，公开由程序判断；有专门的假稿子题库 | `packages/backend/src/editorial` |
 | 刷爆付费调用 | 读者的请求不直接调模型；非精选的外文稿被点开后排队翻译，每篇只译一次；每次付费先立回执再发；按分钟、小时、天限次；异常自动停 | `packages/backend/src/providers` |
-| 恶意依赖 | 只有一份锁文件；新版本发布满 1 天才能装；不跑安装脚本；基础镜像锁定摘要；合并前审计 | `.npmrc`、`scripts/verify/toolchain.ts` |
+| 恶意依赖 | 只有一份锁文件；新版本发布满 1 天才能装；不跑安装脚本；基础镜像锁定摘要；合并前审计 | `.npmrc`、`scripts/verify/tests/pins.test.ts` |
 | 往仓库里塞密钥 | PR 里扫这次改动的每个提交，main 上扫最后一个提交；更早的历史不重扫 | `scripts/verify/secrets.ts` |
 | 冒充一次发布 | 发布单用一次性证书签名，服务器离线核对仓库、工作流、分支和触发方式，再等 60 分钟才装 | `deploy/auto_update.py` |
 

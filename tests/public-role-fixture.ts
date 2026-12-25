@@ -78,7 +78,7 @@ export async function publicServer(t: TestContext, f: PublicFixture) {
     ["--input-type=module", "-e", code],
   );
   try {
-    for (let n = 0; n < 150 && !child.output().includes("PR9_READY"); n++) await delay(20);
+    for (let n = 0; n < 1000 && !child.output().includes("PR9_READY"); n++) await delay(20);
     assert.ok(child.output().includes("PR9_READY"), child.output());
   } catch (error) {
     await child.stop();

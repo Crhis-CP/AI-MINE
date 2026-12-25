@@ -1,6 +1,6 @@
 # Takes back a release the server was offered (docs/runbooks/auto-update.md): one that still waits is dropped, one that was
 # installed by itself in the last 24 hours goes back to the version before it. Needs no release run and waits for none.
-# This file is compared whole by toolchain rule 14 (TASK-1051).
+# scripts/verify/tests/workflow.test.ts compares this file whole (TASK-1051).
 name: Take back a release
 
 on:

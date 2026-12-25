@@ -282,7 +282,7 @@ function ChangedText({ policy, first }: { policy: string; first: TextChanges | n
             {all ? words.fewer : words.moreRules(rest)}
           </button>
         )}
-        <Link reloadDocument to={to(`/policies/${encodeURIComponent(policy)}/history`)} className={TEXT_BUTTON}>
+        <Link to={to(`/policies/${encodeURIComponent(policy)}/history`)} className={TEXT_BUTTON}>
           {words.allCopies}
           <Icon name="chevronRight" size={16} />
         </Link>
