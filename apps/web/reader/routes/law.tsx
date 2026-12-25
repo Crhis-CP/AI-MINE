@@ -28,7 +28,7 @@ import {
   Sets,
   Why,
 } from "../laws/document.tsx";
-import { BackBar, LawError, useJump, useStillTrue } from "../laws/frame.tsx";
+import { BackBar, jumpTo, LawError, useStillTrue } from "../laws/frame.tsx";
 import { lawPath } from "../laws/address.ts";
 import { type Brief, blockOf, briefOutline, otherDates, takesComments } from "../laws/model.ts";
 import { held, plain } from "../lib/held.ts";
@@ -154,8 +154,7 @@ function LawBody({ brief, title, base, text }: { brief: Brief; title: string[]; 
     [brief, words, url, view],
   );
 
-  const jump = useJump();
-  const readFull = text === null ? undefined : () => jump(TEXT_SECTION);
+  const readFull = text === null ? undefined : () => jumpTo(TEXT_SECTION);
   // On phones the two columns dissolve and `order` puts the sections of both in one reading order (sectionsOf).
   return (
     <div className="pb-6 lg:pb-10">
@@ -192,7 +191,7 @@ function LawBody({ brief, title, base, text }: { brief: Brief; title: string[]; 
         open={more}
         onClose={() => setMore(false)}
         sections={sectionsOf(brief, text, words)}
-        onSection={jump}
+        onSection={jumpTo}
       />
     </div>
   );

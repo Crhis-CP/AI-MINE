@@ -11,7 +11,7 @@ import { MoreSheet } from "../parts/share.tsx";
 import { HeadingActions, PhoneActions, type Shared } from "../laws/actions.tsx";
 import { DatesCard, PathCard } from "../laws/blocks.tsx";
 import { ruleSetPath } from "../laws/address.ts";
-import { BackBar, LawError, useJump, useStillTrue } from "../laws/frame.tsx";
+import { BackBar, jumpTo, LawError, useStillTrue } from "../laws/frame.tsx";
 import { generalDocuments, projectsOf, type RuleSet, setOutline } from "../laws/model.ts";
 import { Projects, Rules, SET_SECTION, SetHeading, SetNews, setPath } from "../laws/rules.tsx";
 import { LawViewProvider, useLawView } from "../laws/view.tsx";
@@ -84,7 +84,6 @@ function RuleSetBody({ set, on, title, base }: { set: RuleSet; on: string | null
   const view = useLawView();
   const { words, english, to, today } = view;
   const [more, setMore] = useState(false);
-  const jump = useJump();
   const [day, setDay] = useState(on ?? today);
   // The address keeps the day for a reload, a shared link and the way back, without a step of its own in the history.
   const onDay = useCallback(
@@ -112,15 +111,15 @@ function RuleSetBody({ set, on, title, base }: { set: RuleSet; on: string | null
   const order = "lg:order-none";
   return (
     <div className="pb-6 lg:pb-10">
-      <BackBar to="/policies/rules" onMore={() => setMore(true)} />
+      <BackBar to="/policies/rules" name={words.lists.rules} onMore={() => setMore(true)} />
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_392px]">
         <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
-          <SetHeading set={set} parts={english ? [name] : title} onJump={jump} className={`order-1 ${order}`}>
+          <SetHeading set={set} parts={english ? [name] : title} className={`order-1 ${order}`}>
             <HeadingActions {...shared} />
           </SetHeading>
           <SinceLast id={shared.id} olderId={null} className={`order-1 ${order}`} />
           <SetNews set={set} className={`order-1 ${order}`} />
-          <Rules set={set} day={day} onDay={onDay} onJump={jump} className={`order-3 ${order}`} />
+          <Rules set={set} day={day} onDay={onDay} className={`order-3 ${order}`} />
         </div>
         <Beside>
           <DatesCard id={SET_SECTION.next} dates={set.dates} className={`order-2 ${order}`} />
@@ -142,7 +141,7 @@ function RuleSetBody({ set, on, title, base }: { set: RuleSet; on: string | null
         open={more}
         onClose={() => setMore(false)}
         sections={sectionsOf(set, words, english)}
-        onSection={jump}
+        onSection={jumpTo}
       />
     </div>
   );

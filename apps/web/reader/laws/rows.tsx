@@ -1,21 +1,35 @@
 // The list of what is new in the laws (TASK-1071): a row a document, most important first or by the month. A row says
 // what it comes to, where, and what must be done soon; what the rules were and what they are now opens in place.
 import { markRead } from "../../app/lib/local-state.ts";
-import { useReveal } from "../lib/reveal.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
 import { OpenRow, ROW_CARD, ROWS } from "../parts/list.tsx";
+import { useMore } from "../parts/more.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { olderIdOf } from "./actions.tsx";
 import { KeepButton } from "../parts/keep.tsx";
 import { lawPath } from "./address.ts";
 import type { useOpenRows } from "./blocks.tsx";
+import { MORE_FOOT, MORE_IN_CARD } from "./common.tsx";
 import { type LawRow, nextNote } from "./lists.ts";
 import { Begins, Grow, LawDot, Wording } from "./parts.tsx";
 import { useLawView } from "./view.tsx";
 
-/** A few rules, each with what it was and what it is; `phone` of them on a phone, where every one is several lines. */
-export function ChangeLines({ changes, phone = changes.length, className = "" }: { changes: LawRow["changes"]; phone?: number; className?: string }) {
+/**
+ * A few rules, each with what it was and what it is; `phone` of them on a phone, where every one is several lines.
+ * `lead`: the page begins with them.
+ */
+export function ChangeLines({
+  changes,
+  phone = changes.length,
+  lead,
+  className = "",
+}: {
+  changes: LawRow["changes"];
+  phone?: number;
+  lead?: boolean;
+  className?: string;
+}) {
   const { words, contentLang } = useLawView();
   return (
     <ul className={`law-lines ${className}`}>
@@ -38,7 +52,7 @@ export function ChangeLines({ changes, phone = changes.length, className = "" }:
               </span>
             )}
             {fresh && <span className="law-line-was text-[15px] leading-6 text-ink-4">{words.change.new}</span>}
-            {(was || fresh) && <Grow />}
+            {(was || fresh) && <Grow arrive={lead} />}
           </li>
         );
       })}
@@ -115,32 +129,28 @@ export interface PlacedRow {
 }
 /** Rows in one card; past `limit` the rest wait behind a button. */
 export function LawRows({
+  name,
   rows,
   limit,
-  whole,
-  onWhole,
   read,
   open,
 }: {
+  name: string;
   rows: readonly PlacedRow[];
   limit: number;
-  whole: boolean;
-  onWhole: () => void;
   read: ReadonlySet<string>;
   open: ReturnType<typeof useOpenRows>;
 }) {
   const { words, contentLang, today, to } = useLawView();
-  const { list, revealFrom } = useReveal<HTMLOListElement>();
-  // One more than the limit is not worth a button.
-  const shown = whole || rows.length <= limit + 1 ? rows : rows.slice(0, limit);
+  const { list, shown, more } = useMore<HTMLOListElement>({ name, total: rows.length, first: limit, say: words.moreDocuments, className: MORE_IN_CARD });
   return (
-    <div className={ROW_CARD}>
+    <div data-rows="" className={ROW_CARD}>
       <ol ref={list} className={ROWS}>
-        {shown.map(({ row, place }) => {
+        {rows.slice(0, shown).map(({ row, place }) => {
           const isOpen = open.isOpen(row.id),
             isRead = read.has(row.id) && !isOpen;
           return (
-            <li key={row.id}>
+            <li key={row.id} data-glide={row.id} className="bg-surface">
               <OpenRow
                 place={place}
                 title={row.headline}
@@ -163,20 +173,7 @@ export function LawRows({
           );
         })}
       </ol>
-      {shown.length < rows.length && (
-        <div className="flex justify-center border-t border-line-soft p-1">
-          <button
-            type="button"
-            onClick={() => {
-              revealFrom(shown.length);
-              onWhole();
-            }}
-            className={`${TEXT_BUTTON} !my-0 px-4`}
-          >
-            {words.moreDocuments(rows.length - shown.length)} <Icon name="chevronDown" size={16} />
-          </button>
-        </div>
-      )}
+      {more && <div className={MORE_FOOT}>{more}</div>}
     </div>
   );
 }

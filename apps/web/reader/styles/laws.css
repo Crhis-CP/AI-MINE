@@ -21,7 +21,7 @@
     background: var(--bead);
   }
 
-  /* From what it was to what it is: three beads, each larger than the one before. They arrive one after another, once. */
+  /* From what it was to what it is: three beads, each larger than the one before. */
   .law-grow {
     display: inline-grid;
     grid-template-columns: 4px 6px 9px;
@@ -32,24 +32,16 @@
     aspect-ratio: 1;
     border-radius: 50%;
     background: var(--gold);
-    animation: law-arrive 0.5s var(--ease-ios) backwards;
   }
   .law-grow > i:nth-child(1) {
     opacity: 0.5;
-    animation-delay: 0.1s;
   }
   .law-grow > i:nth-child(2) {
     opacity: 0.75;
-    animation-delay: 0.2s;
+    animation-delay: 80ms;
   }
   .law-grow > i:nth-child(3) {
-    animation-delay: 0.3s;
-  }
-  @keyframes law-arrive {
-    from {
-      opacity: 0;
-      transform: translateX(-10px);
-    }
+    animation-delay: 160ms;
   }
 
   /* The words of a rule that were not there before. */
@@ -64,17 +56,20 @@
   }
 
   /* One rule: its name, what it was, what it is. On a phone the new wording comes first and the old under it. Opened, the
-     row and the official words under it are one panel. */
+     row and the official words under it are one panel. What makes room for it is under it: the row itself stays put. */
   .law-item {
     margin-inline: -12px;
     border-radius: var(--radius-card);
-    transition: background-color 0.24s;
+    box-shadow: inset 0 0 0 1px transparent;
+    transition:
+      background-color var(--move) ease,
+      box-shadow var(--move) ease,
+      margin-top var(--move) var(--ease-ios);
   }
   .law-item[data-open] {
     background: var(--surface-2);
     box-shadow: inset 0 0 0 1px var(--line-soft);
   }
-  .law-item + .law-item[data-open],
   .law-item[data-open] + .law-item {
     margin-top: 6px;
   }
@@ -87,10 +82,12 @@
     border-radius: inherit;
     text-align: left;
     text-wrap: pretty;
-    transition: background-color 0.2s;
   }
-  .law-item:not([data-open]) > button.law-row:hover {
-    background: var(--accent-softer);
+  @media (hover: hover) {
+    .law-item:not([data-open]) > button.law-row:hover,
+    .law-project:hover {
+      background: var(--accent-softer);
+    }
   }
   .law-row > :not(.law-row-more) {
     grid-column: 1;
@@ -100,7 +97,6 @@
     grid-row: 1 / span 4;
     align-self: center;
     color: var(--ink-4);
-    transition: rotate 0.24s var(--ease-ios);
   }
   [aria-expanded="true"] > .law-row-more {
     rotate: 180deg;
@@ -114,7 +110,7 @@
   .law-proof {
     padding: 4px 12px 14px;
   }
-  @media (min-width: 1024px) {
+  @media (min-width: 961px) {
     .law-row,
     .law-proof {
       display: grid;
@@ -269,9 +265,9 @@
     border-radius: 50%;
     background: var(--bead);
     transition:
-      background-color 0.2s,
-      box-shadow 0.2s,
-      scale 0.24s var(--ease-ios);
+      background-color var(--quick) ease,
+      box-shadow var(--quick) ease,
+      scale var(--move) var(--ease-ios);
   }
   .law-axis > i[data-begun] {
     background: color-mix(in srgb, var(--gold) 52%, var(--surface));
@@ -322,7 +318,7 @@
     background: linear-gradient(var(--surface), transparent);
     pointer-events: none;
   }
-  @media (min-width: 1024px) {
+  @media (min-width: 961px) {
     .law-axis > i {
       width: calc(var(--d) * 1px);
     }
@@ -334,17 +330,6 @@
       z-index: 10;
       margin-inline: -28px;
       padding: 6px 28px 0;
-    }
-  }
-
-  /* The wording of another day coming in where it differs. */
-  .law-turn {
-    animation: law-turn 0.36s var(--ease-ios);
-  }
-  @keyframes law-turn {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
     }
   }
 
@@ -364,6 +349,7 @@
     outline: none;
     scroll-margin-top: 116px;
     overflow-wrap: anywhere;
+    transition: background-color var(--move) ease;
   }
   .law-block b {
     color: var(--ink);
@@ -376,9 +362,10 @@
   .law-block[data-heading]:first-child {
     margin-top: 0;
   }
-  /* A quotation led here. */
+  /* A quotation led here: it lights up as the page gets there. */
   .law-block[data-found] {
     background: var(--accent-soft);
+    transition-delay: 200ms;
   }
   .law-text ::highlight(law-quote) {
     background-color: color-mix(in srgb, var(--gold) 34%, transparent);
@@ -470,7 +457,7 @@
     background: linear-gradient(var(--surface), transparent);
     pointer-events: none;
   }
-  @media (min-width: 1024px) {
+  @media (min-width: 961px) {
     .law-block {
       scroll-margin-top: 76px;
     }
@@ -498,10 +485,6 @@
     column-gap: 12px;
     padding: 7px 12px;
     border-radius: inherit;
-    transition: background-color 0.2s;
-  }
-  .law-project:hover {
-    background: var(--accent-softer);
   }
   .law-project i {
     width: calc(var(--d) * 1px);
@@ -544,15 +527,15 @@
     font-weight: 600;
     color: var(--ink);
     opacity: 0;
-    transition: opacity 0.16s;
+    transition: opacity var(--quick) ease;
   }
   .law-month > i {
     border-radius: 50%;
     background: var(--gold);
     opacity: 0.55;
     transition:
-      opacity 0.16s,
-      transform 0.24s var(--ease-ios);
+      opacity var(--quick) ease,
+      transform var(--move) var(--ease-ios);
     transform-origin: 50% 100%;
   }
   .law-month[data-none] > i {
@@ -582,7 +565,7 @@
     font-weight: 600;
     color: var(--accent-ink);
   }
-  @media (min-width: 1024px) {
+  @media (min-width: 961px) {
     .law-month-row {
       margin-inline: 0;
       padding-inline: 0;
@@ -601,7 +584,7 @@
   .law-lines > li > .law-grow {
     display: none;
   }
-  @media (min-width: 1024px) {
+  @media (min-width: 961px) {
     .law-lines > li {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 27px minmax(0, 1.6fr);
       align-items: baseline;
