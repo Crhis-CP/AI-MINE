@@ -10,7 +10,7 @@ import {
 import { originalPostReadVersion } from "../lib/original-post-admission.ts";
 import { sharedSearch } from "../lib/cache.ts";
 // Public pool (/all) with numeric pages, and search in its two orderings.
-import { loadReportGroupedPage, readWatermark, startReadingPlansWarming } from "./report-group-reading.ts";
+import { loadReportGroupedPage, readWatermark } from "./report-group-reading.ts";
 import { watermarkCache } from "./watermark-cache.ts";
 import type { PoolResponse, TimelineFilters } from "@amp/contracts/site";
 import { addDays, isValidDate, beijingDate, beijingMidnight } from "@amp/contracts/time";
@@ -78,14 +78,14 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
   const size = query.lean ? LEAN_POOL_SIZE : POOL_PAGE_SIZE;
   // Freshness and source facets do not depend on the page: browsing reads them alongside it, while a search keeps
   // them behind its capacity admission, as before.
-  const side = (at = now) => Promise.all([poolUpdatedAt(), query.lean ? null : poolFacets(query, at)]);
+  const side = () => Promise.all([poolUpdatedAt(), query.lean ? null : poolFacets(query, now)]);
   // Browsing (no search, the live clock) reads them from the whole scope on every page: they are shared like the
-  // grouped list itself (watermark-cache.ts), and kept warm like it (startListWarming).
-  const sideValue = async (at: Date) => {
-    const value = await side(at);
-    return { value, rows: 1 + (value[1]?.sources.length ?? 0) };
-  };
-  const sharedSide = () => poolSideCache.read(originalPostReadVersion(JSON.stringify(sideKey(query))), now, sql, () => sideValue(now), sideValue);
+  // grouped list itself (watermark-cache.ts).
+  const sharedSide = () =>
+    poolSideCache.read(originalPostReadVersion(JSON.stringify(sideKey(query))), now, sql, async () => {
+      const value = await side();
+      return { value, rows: 1 + (value[1]?.sources.length ?? 0) };
+    });
   const early = q ? null : query.now ? side() : sharedSide();
   early?.catch(() => {});
   const grouped = await (q ? withSearchCapacity : withCustomPlans)((db) =>
@@ -136,17 +136,6 @@ function sideKey(query: PoolQuery) {
   const { page: _page, q: _q, tab: _tab, now: _now, ...filters } = query;
   return Object.fromEntries(Object.entries(filters).sort(([a], [b]) => a.localeCompare(b)));
 }
-/**
- * Keep recently opened list pages ready (TASK-0799): their grouped lists (startReadingPlansWarming) and side reads are
- * computed again in the background before their five seconds end. The API process starts this; returns the stop.
- */
-export function startListWarming(): () => void {
-  const stops = [startReadingPlansWarming(), poolSideCache.warm({ windowMs: 180_000, maxKeys: 4, leadMs: 1_000, intervalMs: 500, run: (fn) => fn(sql) })];
-  return () => {
-    for (const stop of stops) stop();
-  };
-}
-
 /** Tests: forget every shared side read. */
 export function clearPoolSideCache() {
   poolSideCache.clear();

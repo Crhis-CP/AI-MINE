@@ -22,7 +22,6 @@ export async function startApi(env: Readonly<Record<string, string | undefined>>
   const { startHeartbeat } = await import("@amp/backend/operations/heartbeat");
   const { startWorkerWatchdog } = await import("@amp/backend/operations/watch");
   const { buildApp } = await import("./app.ts");
-  const { startListWarming } = await import("@amp/backend/publication/pool");
   const { SERVER_MODULES } = await import("@amp/site/modules/server");
   const { installModules } = await import("@amp/backend/modules");
   installModules(SERVER_MODULES);
@@ -41,15 +40,11 @@ export async function startApi(env: Readonly<Record<string, string | undefined>>
   }
   // Existing operational readers use this persisted heartbeat key across upgrades.
   const timers = [startHeartbeat(`private-api:${config.apiPort}`), startWorkerWatchdog()];
-  // Recently opened list pages are kept ready between readers (TASK-0799). Off unless LIST_WARMING=on: with few readers
-  // it recomputes every few seconds and cost production far more database time than it saved (#348 7534253513).
-  const stopListWarming = env.LIST_WARMING === "on" ? startListWarming() : () => {};
   let stopping = false;
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
     for (const timer of timers) clearInterval(timer);
-    stopListWarming();
     // The web process keeps connections open for its next request: each is closed as soon as its answer is out.
     setInterval(() => app?.server.closeIdleConnections(), 50).unref();
     try {
