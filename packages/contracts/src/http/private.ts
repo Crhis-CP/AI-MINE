@@ -4,8 +4,8 @@ export * from "./notify-scopes.ts";
 export * from "./report-revisions.ts";
 import { adminMaintenanceRoutes, adminMaintenanceSchemas } from "./admin-maintenance.ts";
 export * from "./admin-maintenance.ts";
-import { GroupingOverview, schemas as groupingSchemas } from "./private-grouping.ts";
-export { NewsGroupingDiagnostic, GroupingOverview, GroupingQueueItem } from "./private-grouping.ts";
+import { schemas as groupingSchemas } from "./private-grouping.ts";
+export { NewsGroupingDiagnostic } from "./private-grouping.ts";
 import { withdrawalSchemas, withdrawalRoutes } from "./withdrawals.ts";
 export * from "./withdrawals.ts";
 import { sourceCoverageSchemas, sourceCoverageRoutes } from "./source-coverage.ts";
@@ -111,8 +111,7 @@ export const DeliveryIssue = z.looseObject({
   retry_at: z.iso.datetime({ offset: true }).nullable().optional(),
   abandoned_at: z.iso.datetime({ offset: true }).nullable().optional(),
 });
-const ReceiptReconciliationResponseCore = z.looseObject({
-  grouping: GroupingOverview.optional(),
+export const ReceiptReconciliationResponse = z.looseObject({
   receipts: z.strictObject({ counts: z.record(z.string(), z.number().int().nonnegative()), issues: z.array(ReceiptIssue) }),
   deliveries: z.array(DeliveryIssue),
 });
@@ -208,25 +207,6 @@ export const SourceDetailResponse = z.strictObject({
   ),
   republish: JsonObject.nullable(),
 });
-
-/** TASK-0022 future private diagnostic fields, not registered on the running route yet. */
-export const SourceDateQueue = z.strictObject({
-  alertAfterDays: z.number().int().positive().nullable(),
-  items: z.array(
-    z.strictObject({
-      articleId: z.string(),
-      sourceId: z.string(),
-      waitingSince: z.iso.datetime(),
-      reason: z.string(),
-      attempts: z.number().int().nonnegative(),
-      retryAt: z.iso.datetime().nullable(),
-      overdue: z.boolean(),
-    }),
-  ),
-});
-export const SourceDatedReceiptReconciliationResponse = ReceiptReconciliationResponseCore.extend({ sourceDates: SourceDateQueue });
-
-export const ReceiptReconciliationResponse = ReceiptReconciliationResponseCore;
 
 export const schemas = {
   ...notifyScopeSchemas,

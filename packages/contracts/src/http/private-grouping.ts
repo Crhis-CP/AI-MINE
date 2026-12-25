@@ -17,28 +17,5 @@ export const NewsGroupingDiagnostic = z
     "A completed grouping decision requires current material identity and an explicit value judgement",
   );
 
-export const GroupingQueueItem = z
-  .strictObject({
-    articleId: z.string().min(1),
-    title: z.string(),
-    since: z.iso.datetime({ offset: true }),
-    failed: z.boolean(),
-    recovery: z.enum(["automatic", "receipt", "manual"]),
-    receiptId: z.number().int().positive().nullable(),
-    error: z.string().nullable(),
-  })
-  .refine((value) => value.recovery !== "receipt" || value.receiptId !== null, "Receipt recovery requires a receipt identifier");
-export const GroupingOverview = z
-  .strictObject({
-    waiting: z.number().int().nonnegative(),
-    needsAttention: z.number().int().nonnegative(),
-    items: z.array(GroupingQueueItem).max(100),
-  })
-  .refine(
-    (value) => value.needsAttention <= value.waiting && value.items.length <= value.waiting,
-    "Displayed and attention-needed items are subsets of waiting work",
-  );
-
 export type NewsGroupingDiagnostic = z.infer<typeof NewsGroupingDiagnostic>;
-export type GroupingOverview = z.infer<typeof GroupingOverview>;
-export const schemas = { NewsGroupingDiagnostic, GroupingQueueItem, GroupingOverview };
+export const schemas = { NewsGroupingDiagnostic };

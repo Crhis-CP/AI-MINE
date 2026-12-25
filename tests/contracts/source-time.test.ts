@@ -645,7 +645,6 @@ test("date profile identity excludes polling/body edits and preserves inherited 
 
 test("source-time compatibility accepts optional evidence while preserving legacy required fields", async () => {
   const { FeedItemSummary, TimelineResponse, SourceDatedFeedItemSummary } = await import("../../packages/contracts/src/http/public.ts");
-  const { SourceDatedReceiptReconciliationResponse, ReceiptReconciliationResponse } = await import("../../packages/contracts/src/http/private.ts");
   const oldItem = {
     id: "synthetic",
     title: "合成矿业条目",
@@ -676,8 +675,4 @@ test("source-time compatibility accepts optional evidence while preserving legac
   };
   assert.equal(TimelineResponse.safeParse(oldTimeline).success, true);
   assert.equal(TimelineResponse.safeParse({ ...oldTimeline, cards: [{ ...oldTimeline.cards[0], item }] }).success, true);
-  const oldRuns = { receipts: { counts: {}, issues: [] }, deliveries: [] };
-  assert.equal(ReceiptReconciliationResponse.safeParse(oldRuns).success, true);
-  assert.equal(SourceDatedReceiptReconciliationResponse.safeParse(oldRuns).success, false);
-  assert.equal(SourceDatedReceiptReconciliationResponse.safeParse({ ...oldRuns, sourceDates: { alertAfterDays: null, items: [] } }).success, true);
 });

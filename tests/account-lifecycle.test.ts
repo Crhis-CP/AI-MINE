@@ -290,7 +290,7 @@ test("private HTTP binds one-use login nonce, forced-change scope, Owner account
   const send = (url: string, more = {}) => app.inject({ method: "POST", url, headers: { ...headers, ...more }, payload: large });
   assert.equal((await send("/api/admin/content/none/override")).statusCode, 401);
   assert.equal((await send("/api/admin/content/none/override", { cookie: again })).statusCode, 403, "read, and then without the CSRF token");
-  assert.equal((await send("/api/admin/sources/preview", { cookie: again })).statusCode, 413);
+  assert.equal((await send("/api/admin/sources/none/preview", { cookie: again })).statusCode, 413);
   dispose();
   const fail = installTestConnections((() => {
     throw new Error("synthetic unavailable");
