@@ -327,7 +327,7 @@ test("a release note registered again by a later release shows once, at its late
   });
   const merged = mergeReleaseRecords(valid(), [
     record("2026-11-13", "11:53", "首页先看本国", ["本国 5 条。", "开场动画。"], 1),
-    record("2026-11-14", "08:40", "首页先看本国", ["本国 5 条。", "开场动画。", "金属走势线。"], 2),
+    record("2026-11-14", "08:40", "首页先看本国", ["本国 5 条。", "开场动画；可以跳过。", "金属走势线。"], 2),
     // Same title, but a line the later note does not carry: a different update, both stay.
     record("2026-11-12", "10:00", "首页先看本国", ["已撤下的说法。"], 3),
   ]);
